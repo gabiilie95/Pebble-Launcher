@@ -24,11 +24,11 @@ object CloudBackup {
     /** Bump when the payload layout changes in a way older builds cannot read. */
     const val SCHEMA = 1
 
-    private fun exportFile(context: Context) = File(context.cacheDir, "pebble-sync-export.zip")
+    private fun exportFile(context: Context) = File(context.cacheDir, "harbor-sync-export.zip")
 
-    private fun importFile(context: Context) = File(context.cacheDir, "pebble-sync-import.zip")
+    private fun importFile(context: Context) = File(context.cacheDir, "harbor-sync-import.zip")
 
-    private fun conflictBackupFile(context: Context) = File(context.filesDir, "pebble-sync/conflict-backup.zip")
+    private fun conflictBackupFile(context: Context) = File(context.filesDir, "harbor-sync/conflict-backup.zip")
 
     /** Makes sure recent writes are in the main database files before they are copied or hashed. */
     suspend fun checkpoint(context: Context) {

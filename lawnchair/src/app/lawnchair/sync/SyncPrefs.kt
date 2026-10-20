@@ -72,7 +72,7 @@ class SyncPrefs(context: Context) {
         set(value) = sp.edit { putLong(KEY_CONFLICT_BACKUP_AT, value) }
 
     private companion object {
-        const val FILE = "pebble_cloud_sync"
+        const val FILE = "harbor_cloud_sync"
         const val KEY_DEVICE_ID = "deviceId"
         const val KEY_ENABLED = "enabled"
         const val KEY_GROUP_ID = "groupId"

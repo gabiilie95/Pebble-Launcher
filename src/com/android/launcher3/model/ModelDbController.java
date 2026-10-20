@@ -82,7 +82,7 @@ import app.lawnchair.LawnchairAppKt;
 @LauncherAppSingleton
 public class ModelDbController {
 
-    /** [Pebble] Notified whenever the favorites table is written; used by cloud sync to notice layout changes. */
+    /** [Harbor] Notified whenever the favorites table is written; used by cloud sync to notice layout changes. */
     public interface ChangeListener {
         void onFavoritesChanged();
     }

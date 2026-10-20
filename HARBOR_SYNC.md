@@ -1,11 +1,11 @@
-# Cloud sync fork of Lawnchair
+# Harbor: Lawnchair with cloud sync
 
 This tree is [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) (branch `16-dev`), a Launcher3-based
 launcher that follows the Pixel Launcher closely, plus **account-based cloud sync with sync groups** built on
 Firebase. Everything added by this fork is listed under [What was added](#what-was-added); the rest is upstream.
 
-The working name is a placeholder (`dev.pebble.launcher`). Pick the final name and application ID **before**
-registering the app in Firebase, because Firebase ties an Android app to its package name.
+Harbor's application ID is `io.github.gabiilie95.harbor` (debug builds add `.debug`). Firebase ties an Android app to its
+package name, so register exactly that.
 
 ## Status: read this first
 
@@ -18,8 +18,8 @@ registering the app in Firebase, because Firebase ties an Android app to its pac
 
 ## Setting up Firebase
 
-1. Create a Firebase project and add an **Android app** with your application ID (`dev.pebble.launcher`, and
-   `dev.pebble.launcher.debug` too if you install debug builds). Add the signing key's SHA-1 (needed for Google
+1. Create a Firebase project and add an **Android app** with your application ID (`io.github.gabiilie95.harbor`, and
+   `io.github.gabiilie95.harbor.debug` too if you install debug builds). Add the signing key's SHA-1 (needed for Google
    sign-in only):
    `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
 2. **Authentication → Sign-in method**: enable *Email/Password*, and *Google* if you want it. For Google, copy the
@@ -38,10 +38,10 @@ Needs JDK 21 and the Android SDK that Lawnchair's `build.gradle` asks for (compi
 Fetch the submodule first: `git submodule update --init --depth 1`.
 
 ```
-./gradlew assembleLawnWithQuickstepPebbleDebug
+./gradlew assembleLawnWithQuickstepHarborDebug
 ```
 
-The `pebble` flavor is the default channel, with its own application ID so it installs next to official Lawnchair.
+The `harbor` flavor is the default channel, with its own application ID so it installs next to official Lawnchair.
 To use the launcher, set it as the default Home app.
 
 ## Using it
@@ -88,7 +88,7 @@ Settings → **Cloud sync** → sign in.
 | `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | The settings screen. |
 | `lawnchair/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
 | `firebase/` | `firestore.rules`, `firebase.json`. |
-| `build.gradle`, `settings.gradle`, `gradle/libs.versions.toml` | Firebase dependencies, `pebble` flavor, `firebase.properties` handling, `sync-core` module. |
+| `build.gradle`, `settings.gradle`, `gradle/libs.versions.toml` | Firebase dependencies, `harbor` flavor, `firebase.properties` handling, `sync-core` module. |
 | `ModelDbController.java` | A change listener, fired on layout writes. |
 | `LawnchairApp`, `LawnchairLauncher`, `PreferenceActivity`, navigation/dashboard | Small hooks and the new menu entry. |
 

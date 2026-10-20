@@ -141,14 +141,14 @@ final def isReleaseBuild = ciBuild
 final def devReleaseName = ciBuild ? "Dev.(#${ciRunNumber})" : "Dev.(${buildCommit})"
 
 // Firebase is configured without the google-services plugin: values come from firebase.properties
-// (see firebase.properties.example) or PEBBLE_FIREBASE_* environment variables. With none set the app
+// (see firebase.properties.example) or HARBOR_FIREBASE_* environment variables. With none set the app
 // still builds and runs; cloud sync just reports "not configured".
 final def firebaseProps = new Properties()
 rootProject.file("firebase.properties").with { f ->
     if (f.exists()) f.withInputStream { firebaseProps.load(it) }
 }
 final def firebaseValue = { String key ->
-    (firebaseProps.getProperty(key) ?: System.getenv("PEBBLE_FIREBASE_" + key.toUpperCase(Locale.ROOT)) ?: "").trim()
+    (firebaseProps.getProperty(key) ?: System.getenv("HARBOR_FIREBASE_" + key.toUpperCase(Locale.ROOT)) ?: "").trim()
 }
 
 final def version = "16"
@@ -244,7 +244,7 @@ android {
 
         debug {
             applicationIdSuffix ".debug"
-            resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            resValue("string", "derived_app_name", "Harbor (Debug)")
             if (firebaseValue('appIdDebug')) {
                 buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appIdDebug')}\""
             }
@@ -256,7 +256,7 @@ android {
         }
 
         release {
-            resValue("string", "derived_app_name", "Lawnchair")
+            resValue("string", "derived_app_name", "Harbor")
             minifyEnabled true
             shrinkResources true
             pseudoLocalesEnabled false
@@ -303,8 +303,8 @@ android {
 
         // This fork: own package id so it installs next to (and never clashes with) official Lawnchair,
         // and a Firebase app can be registered for it. Behaves like the full-featured github channel.
-        pebble {
-            applicationId 'dev.pebble.launcher'
+        harbor {
+            applicationId 'io.github.gabiilie95.harbor'
             dimension "channel"
             isDefault true
         }
@@ -346,7 +346,7 @@ android {
             manifest.srcFile "github/AndroidManifest.xml"
         }
 
-        pebble {
+        harbor {
             manifest.srcFile "github/AndroidManifest.xml"
         }
 
@@ -367,7 +367,7 @@ android {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
-        lawnWithQuickstepPebble {
+        lawnWithQuickstepHarbor {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
@@ -384,7 +384,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         def channel = variant.productFlavors.last().second
         variant.outputs.forEach { output ->
-            output.outputFileName.set("Lawnchair.${output.versionName.get()}.$channel.${variant.buildType}.apk")
+            output.outputFileName.set("Harbor.${output.versionName.get()}.$channel.${variant.buildType}.apk")
         }
 
         // Lawnchair-TODO: A better way to sync proto file to the IDE preventing missing or outdated result. Please remove if this is the best solution we have right now
