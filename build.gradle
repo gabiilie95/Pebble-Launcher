@@ -12,6 +12,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.google.ksp)
     alias(libs.plugins.google.protobuf)
     alias(libs.plugins.cash.licensee)
@@ -139,6 +140,17 @@ final def isReleaseBuild = ciBuild
         || ciRef.endsWith("-stable"))
 final def devReleaseName = ciBuild ? "Dev.(#${ciRunNumber})" : "Dev.(${buildCommit})"
 
+// Firebase is configured without the google-services plugin: values come from firebase.properties
+// (see firebase.properties.example) or PEBBLE_FIREBASE_* environment variables. With none set the app
+// still builds and runs; cloud sync just reports "not configured".
+final def firebaseProps = new Properties()
+rootProject.file("firebase.properties").with { f ->
+    if (f.exists()) f.withInputStream { firebaseProps.load(it) }
+}
+final def firebaseValue = { String key ->
+    (firebaseProps.getProperty(key) ?: System.getenv("PEBBLE_FIREBASE_" + key.toUpperCase(Locale.ROOT)) ?: "").trim()
+}
+
 final def version = "16"
 final def releaseName = "Beta 1"
 final def versionDisplayName = "${version}.${isReleaseBuild ? releaseName : devReleaseName}"
@@ -160,6 +172,11 @@ android {
         buildConfigField "String", "MAJOR_VERSION", "\"${majorVersion}\""
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
+
+        buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseValue('apiKey')}\""
+        buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appId')}\""
+        buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseValue('projectId')}\""
+        buildConfigField "String", "FIREBASE_WEB_CLIENT_ID", "\"${firebaseValue('webClientId')}\""
 
         manifestPlaceholders.quickstepMinSdk = quickstepMinSdk
         manifestPlaceholders.quickstepMaxSdk = quickstepMaxSdk
@@ -228,6 +245,9 @@ android {
         debug {
             applicationIdSuffix ".debug"
             resValue("string", "derived_app_name", "Lawnchair (Debug)")
+            if (firebaseValue('appIdDebug')) {
+                buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appIdDebug')}\""
+            }
 
             manifestPlaceholders.quickstepMinSdk = "0"
             manifestPlaceholders.quickstepMaxSdk = "100000"
@@ -279,6 +299,13 @@ android {
         play {
             applicationId "app.lawnchair.play"
             dimension "channel"
+        }
+
+        // This fork: own package id so it installs next to (and never clashes with) official Lawnchair,
+        // and a Firebase app can be registered for it. Behaves like the full-featured github channel.
+        pebble {
+            applicationId 'dev.pebble.launcher'
+            dimension "channel"
             isDefault true
         }
 
@@ -319,6 +346,10 @@ android {
             manifest.srcFile "github/AndroidManifest.xml"
         }
 
+        pebble {
+            manifest.srcFile "github/AndroidManifest.xml"
+        }
+
         nightly {
             manifest.srcFile "nightly/AndroidManifest.xml"
             res.srcDirs = ["nightly/res"]
@@ -333,6 +364,10 @@ android {
         }
 
         lawnWithQuickstepPlay {
+            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+        }
+
+        lawnWithQuickstepPebble {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
@@ -430,6 +465,15 @@ dependencies {
 
     implementation libs.javax.inject
     implementation libs.kotlinx.coroutines.android
+
+    // Cloud sync
+    implementation projects.syncCore
+    implementation platform(libs.firebase.bom)
+    implementation libs.firebase.auth
+    implementation libs.firebase.firestore
+    implementation libs.androidx.credentials
+    implementation libs.androidx.credentials.play.services.auth
+    implementation libs.google.googleid
     implementation libs.kotlinx.serialization.json
     implementation libs.chickenhook.restrictionbypass
     implementation libs.rikka.refine.runtime
@@ -535,6 +579,7 @@ licensee {
     allowUrl("https://github.com/patrykmichalik/opto/blob/master/LICENSE")
     allowUrl("https://github.com/RikkaApps/HiddenApiRefinePlugin/blob/main/LICENSE")
     allowUrl("https://opensource.org/licenses/mit-license.php")
+    allowUrl("https://developer.android.com/studio/terms.html")
 
     bundleAndroidAsset = true
     androidAssetReportPath = 'licenses.json'

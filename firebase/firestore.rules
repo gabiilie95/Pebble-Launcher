@@ -1,0 +1,62 @@
+rules_version = '2';
+
+// Each account may only read and write its own data under users/{uid}.
+//
+//   users/{uid}/groups/{groupId}                       a sync group ("Work phone", "Tablet", ...)
+//   users/{uid}/devices/{deviceId}                     one device; groupId is the ONE group it belongs to
+//   users/{uid}/groups/{groupId}/state/current         metadata of the group's synced layout
+//   users/{uid}/groups/{groupId}/state/current/chunks/{n}   the layout bytes, split to fit the 1 MiB limit
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+
+      match /groups/{groupId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'createdAtMs'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120;
+
+        match /state/{docId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && request.resource.data.keys().hasOnly([
+              'revision', 'updatedAtMs', 'deviceId', 'deviceName',
+              'schema', 'appVersion', 'size', 'sha256', 'chunks'
+            ])
+            && request.resource.data.revision is int
+            && request.resource.data.chunks is int
+            && request.resource.data.chunks >= 1
+            && request.resource.data.chunks <= 8;
+
+          match /chunks/{chunkId} {
+            allow read, delete: if isOwner(uid);
+            allow create, update: if isOwner(uid)
+              && request.resource.data.keys().hasOnly(['i', 'revision', 'data'])
+              && request.resource.data.data is bytes
+              && request.resource.data.data.size() <= 900000;
+          }
+        }
+      }
+
+      match /devices/{deviceId} {
+        allow read, delete: if isOwner(uid);
+        // A device can only point at a group that exists once this write (or batch) has been applied,
+        // and has exactly one groupId, so it can never belong to two groups.
+        allow create, update: if isOwner(uid)
+          && request.resource.data.keys().hasOnly(['name', 'groupId', 'lastSeenMs', 'model'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 120
+          && (request.resource.data.groupId == null
+              || existsAfter(/databases/$(database)/documents/users/$(uid)/groups/$(request.resource.data.groupId)));
+      }
+    }
+  }
+}

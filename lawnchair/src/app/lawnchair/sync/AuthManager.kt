@@ -1,0 +1,117 @@
+package app.lawnchair.sync
+
+import android.app.Activity
+import android.content.Context
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.NoCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+sealed interface AuthState {
+    data object NotConfigured : AuthState
+
+    data object SignedOut : AuthState
+
+    data class SignedIn(val uid: String, val email: String?, val displayName: String?) : AuthState
+}
+
+/** Thin wrapper over Firebase Auth: email/password and Google sign-in via Credential Manager. */
+class AuthManager(private val context: Context) {
+    private val _state = MutableStateFlow<AuthState>(AuthState.NotConfigured)
+    val state: StateFlow<AuthState> = _state
+
+    fun start() {
+        if (!FirebaseConfig.ensureInitialized(context)) {
+            _state.value = AuthState.NotConfigured
+            return
+        }
+        val auth = FirebaseAuth.getInstance()
+        _state.value = auth.currentUser.toState()
+        auth.addAuthStateListener { _state.value = it.currentUser.toState() }
+    }
+
+    private fun FirebaseUser?.toState(): AuthState =
+        if (this == null) AuthState.SignedOut else AuthState.SignedIn(uid, email, displayName)
+
+    suspend fun signInWithEmail(email: String, password: String): Result<Unit> = attempt {
+        FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
+        Unit
+    }
+
+    suspend fun createAccount(email: String, password: String): Result<Unit> = attempt {
+        FirebaseAuth.getInstance().createUserWithEmailAndPassword(email.trim(), password).await()
+        Unit
+    }
+
+    suspend fun sendPasswordReset(email: String): Result<Unit> = attempt {
+        FirebaseAuth.getInstance().sendPasswordResetEmail(email.trim()).await()
+        Unit
+    }
+
+    suspend fun signInWithGoogle(activity: Activity): Result<Unit> = attempt {
+        check(FirebaseConfig.canUseGoogleSignIn) { "Google sign-in is not configured (webClientId is missing)." }
+        val option = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(false)
+            .setServerClientId(FirebaseConfig.webClientId)
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+        check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            "Unexpected credential type returned by Google sign-in."
+        }
+        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+        FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
+        Unit
+    }
+
+    fun signOut() {
+        if (FirebaseConfig.isConfigured) FirebaseAuth.getInstance().signOut()
+    }
+
+    private suspend inline fun <T> attempt(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        Result.failure(e)
+    }
+
+    companion object {
+        /** A message fit for showing to the user, or null when the failure was the user backing out. */
+        fun describe(error: Throwable): String? = when (error) {
+            is GetCredentialCancellationException -> null
+            is NoCredentialException -> "No Google account is available on this device."
+            is FirebaseNetworkException -> "No network connection. Try again when you are online."
+            is FirebaseAuthException -> when (error.errorCode) {
+                "ERROR_INVALID_EMAIL" -> "That email address does not look right."
+                "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND" -> "Wrong email or password."
+                "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with that email already exists. Sign in instead."
+                "ERROR_WEAK_PASSWORD" -> "Choose a stronger password (at least 6 characters)."
+                "ERROR_USER_DISABLED" -> "This account has been disabled."
+                "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Wait a moment and try again."
+                else -> error.message ?: "Sign-in failed."
+            }
+            is FirebaseFirestoreException -> when (error.code) {
+                FirebaseFirestoreException.Code.PERMISSION_DENIED ->
+                    "The cloud rejected the request. Deploy firestore.rules from the project to your Firebase project."
+                FirebaseFirestoreException.Code.UNAVAILABLE,
+                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+                -> "Could not reach the cloud. Check your connection."
+                else -> error.message ?: "Cloud error."
+            }
+            else -> error.message ?: error.javaClass.simpleName
+        }
+    }
+}

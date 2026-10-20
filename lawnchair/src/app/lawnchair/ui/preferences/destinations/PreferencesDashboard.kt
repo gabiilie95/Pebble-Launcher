@@ -74,6 +74,7 @@ import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.AppDrawer
 import app.lawnchair.ui.preferences.navigation.BackupAndRestore
+import app.lawnchair.ui.preferences.navigation.CloudSync
 import app.lawnchair.ui.preferences.navigation.DebugMenu
 import app.lawnchair.ui.preferences.navigation.Dock
 import app.lawnchair.ui.preferences.navigation.ExperimentalFeatures
@@ -211,6 +212,14 @@ fun PreferencesDashboard(
                     isSelected = currentRoute is Quickstep,
                 )
             }
+
+            PreferenceCategory(
+                label = stringResource(R.string.cloud_sync_label),
+                description = stringResource(R.string.cloud_sync_description),
+                iconResource = R.drawable.ic_cloud_sync,
+                onNavigate = { onNavigate(CloudSync) },
+                isSelected = currentRoute is CloudSync,
+            )
 
             PreferenceCategory(
                 label = stringResource(R.string.backup_and_restore_label),

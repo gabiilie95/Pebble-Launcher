@@ -1,0 +1,99 @@
+# Cloud sync fork of Lawnchair
+
+This tree is [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) (branch `16-dev`), a Launcher3-based
+launcher that follows the Pixel Launcher closely, plus **account-based cloud sync with sync groups** built on
+Firebase. Everything added by this fork is listed under [What was added](#what-was-added); the rest is upstream.
+
+The working name is a placeholder (`dev.pebble.launcher`). Pick the final name and application ID **before**
+registering the app in Firebase, because Firebase ties an Android app to its package name.
+
+## Status: read this first
+
+| Piece | State |
+|---|---|
+| `sync-core` (sync decisions, groups, chunking, hashing, compatibility) | **Built and tested**: 49 unit tests pass (`sync-core/src/test`). |
+| Android code (`lawnchair/src/app/lawnchair/sync/`, the settings screen, hooks) | **Written, not compiled, not run on a device.** It was written in an environment that could not download the Android Gradle Plugin or SDK. It was checked statically: the Groovy build scripts parse, the version catalog and resources are valid, every Lawnchair API it calls was verified to exist, and the Kotlin has no syntax errors. Expect to fix a few compile errors on the first real build. |
+| `firebase/firestore.rules` | **Not tested** (no emulator was available). |
+| Dependency versions (Firebase BOM 34.3.0, Credential Manager 1.5.0, Google ID 1.1.1) | Pinned from memory of the last releases I knew. Bump them if Gradle cannot resolve them; the code only uses long-stable APIs. |
+
+## Setting up Firebase
+
+1. Create a Firebase project and add an **Android app** with your application ID (`dev.pebble.launcher`, and
+   `dev.pebble.launcher.debug` too if you install debug builds). Add the signing key's SHA-1 (needed for Google
+   sign-in only):
+   `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
+2. **Authentication → Sign-in method**: enable *Email/Password*, and *Google* if you want it. For Google, copy the
+   *Web client ID* from the Web SDK configuration.
+3. **Firestore Database**: create a database, then publish the rules in `firebase/firestore.rules`
+   (paste them in the console's Rules tab, or `cd firebase && firebase deploy --only firestore:rules`).
+4. Copy `firebase.properties.example` to `firebase.properties` (git-ignored) and fill it in. The three values are in
+   the `google-services.json` you can download from the console: `project_info.project_id`,
+   `client[0].client_info.mobilesdk_app_id` (appId) and `client[0].api_key[0].current_key` (apiKey).
+   No `google-services` Gradle plugin is used. With no `firebase.properties` the launcher still builds and runs,
+   and the Cloud sync screen says it is not set up.
+
+## Building
+
+Needs JDK 21 and the Android SDK that Lawnchair's `build.gradle` asks for (compileSdk 37.2, build-tools 37.0.0).
+Fetch the submodule first: `git submodule update --init --depth 1`.
+
+```
+./gradlew assembleLawnWithQuickstepPebbleDebug
+```
+
+The `pebble` flavor is the default channel, with its own application ID so it installs next to official Lawnchair.
+To use the launcher, set it as the default Home app.
+
+## Using it
+
+Settings → **Cloud sync** → sign in.
+
+* A **sync group** is a set of devices that share one home screen layout and one set of launcher settings, for
+  example "Work phone" or "Tablet". A device is in **one group at a time**; moving it leaves the old group.
+  Different groups are completely independent, so a tablet can keep a different layout from your phones.
+* The first device creates a group, which uploads its layout. On another device, sign in and join that group. You are
+  asked whether to **use the group's layout** (this device's current layout is saved so you can restore it) or
+  **keep this device's layout** (it replaces the group's).
+* After that it is automatic. Rename or delete groups, move a device, or remove old devices from the same screen.
+
+## How it behaves
+
+* **What syncs**: the home screen layout (apps, folders, widgets, dock) and launcher settings, using Lawnchair's own
+  backup format (layout database, preferences, icon overrides). The wallpaper is not synced.
+* **Restoring on a different device** goes through Launcher3's restore path: the layout is re-fitted to that device's
+  grid, apps that are not installed appear as "restoring" icons that open their Play Store page, and widgets may need
+  to be re-added.
+* **When it syncs**: local edits are pushed a few seconds after you stop, and when you leave the launcher. A newer
+  layout from another device is applied immediately if it arrives right after you open the launcher, otherwise when
+  you leave it. Applying restarts the launcher, which is why it never happens in the middle of use.
+* **Conflicts**: if both sides changed, the most recent edit wins and the overwritten layout is kept; **Restore my
+  previous layout** brings it back and makes it the group's layout again.
+* **Safety**: a payload from a newer app version is refused instead of misread; the downloaded bytes are
+  hash-checked; the first sync of a device that already has a layout always asks before overwriting anything.
+
+## Limits worth knowing
+
+* **Gesture navigation and Recents**: no third-party launcher gets the Pixel's system-level swipe-up/Recents
+  integration. Lawnchair works around parts of this; see its documentation for what is possible on your Android version.
+* Data is protected by your account and Firestore rules, but it is **not end-to-end encrypted**: it contains the
+  packages on your home screen and your launcher preferences.
+* A device that is offline keeps working and catches up the next time it is online.
+
+## What was added
+
+| Path | Purpose |
+|---|---|
+| `sync-core/` | Pure Kotlin: `SyncDecider`, group rules (`Groups.kt`), chunking/hash/fingerprint, payload metadata. Unit-tested. |
+| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `AuthManager`, `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
+| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | The settings screen. |
+| `lawnchair/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
+| `firebase/` | `firestore.rules`, `firebase.json`. |
+| `build.gradle`, `settings.gradle`, `gradle/libs.versions.toml` | Firebase dependencies, `pebble` flavor, `firebase.properties` handling, `sync-core` module. |
+| `ModelDbController.java` | A change listener, fired on layout writes. |
+| `LawnchairApp`, `LawnchairLauncher`, `PreferenceActivity`, navigation/dashboard | Small hooks and the new menu entry. |
+
+## Licensing
+
+Lawnchair's `LICENSE.txt` is Apache-2.0, but 12 source files carry GPL-3 headers. For a private fork you use
+yourself that is fine; if you ever distribute builds, the GPL obligations apply to the combined work. Keep
+`LICENSE.txt` and Lawnchair's attribution in the tree.

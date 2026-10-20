@@ -26,6 +26,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
 import androidx.core.content.edit
 import app.lawnchair.smartspace.provider.OnboardingProvider
+import app.lawnchair.sync.CloudSyncManager
 import app.lawnchair.ui.preferences.navigation.PreferenceRoute
 import app.lawnchair.ui.theme.EdgeToEdge
 import app.lawnchair.ui.theme.LawnchairTheme
@@ -64,6 +65,12 @@ class PreferenceActivity : ComponentActivity() {
                 true,
             )
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Settings live in the synced backup; let cloud sync check whether anything changed.
+        CloudSyncManager.INSTANCE.get(this).onSettingsChanged()
     }
 
     companion object {

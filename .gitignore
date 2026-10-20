@@ -20,3 +20,6 @@ __pycache__
 .vscode
 .fleet
 lawnWithQuickstep/release
+
+# Cloud sync secrets (see firebase.properties.example)
+firebase.properties

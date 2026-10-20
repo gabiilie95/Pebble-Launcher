@@ -1,0 +1,16 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+}
+
+java {
+    sourceCompatibility = libs.versions.jdkRelease.get()
+    targetCompatibility = libs.versions.jdkRelease.get()
+}
+
+dependencies {
+    testImplementation(kotlin("test"))
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}

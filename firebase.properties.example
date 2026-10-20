@@ -1,0 +1,10 @@
+# Copy to firebase.properties (git-ignored) and fill in from the Firebase console:
+#   Project settings > General > Your apps > the Android app for dev.pebble.launcher
+#   (use the same app for debug builds, or register dev.pebble.launcher.debug and set appIdDebug).
+apiKey=AIza...
+appId=1:1234567890:android:abcdef0123456789
+projectId=your-project-id
+# OAuth *Web* client ID (Authentication > Sign-in method > Google > Web SDK configuration).
+# Needed only for "Sign in with Google"; email/password works without it.
+webClientId=1234567890-xxxxxxxx.apps.googleusercontent.com
+# appIdDebug=1:1234567890:android:fedcba9876543210

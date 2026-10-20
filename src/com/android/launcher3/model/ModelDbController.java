@@ -81,6 +81,24 @@ import app.lawnchair.LawnchairAppKt;
  */
 @LauncherAppSingleton
 public class ModelDbController {
+
+    /** [Pebble] Notified whenever the favorites table is written; used by cloud sync to notice layout changes. */
+    public interface ChangeListener {
+        void onFavoritesChanged();
+    }
+
+    private static volatile ChangeListener sChangeListener;
+
+    public static void setChangeListener(ChangeListener listener) {
+        sChangeListener = listener;
+    }
+
+    private static void notifyChanged() {
+        ChangeListener listener = sChangeListener;
+        if (listener != null) {
+            listener.onFavoritesChanged();
+        }
+    }
     private static final String TAG = "ModelDbController";
 
     private static final String EMPTY_DATABASE_CREATED = "EMPTY_DATABASE_CREATED";
@@ -197,6 +215,7 @@ public class ModelDbController {
         int rowId = mOpenHelper.dbInsertAndCheck(db, TABLE_NAME, initialValues);
         if (rowId >= 0) {
             onAddOrDeleteOp(db);
+            notifyChanged();
         }
         return rowId;
     }
@@ -212,6 +231,7 @@ public class ModelDbController {
         int count = db.delete(TABLE_NAME, selection, selectionArgs);
         if (count > 0) {
             onAddOrDeleteOp(db);
+            notifyChanged();
         }
         return count;
     }
@@ -225,7 +245,11 @@ public class ModelDbController {
 
         addModifiedTime(values);
         SQLiteDatabase db = mOpenHelper.getWritableDatabase();
-        return db.update(TABLE_NAME, values, selection, selectionArgs);
+        int count = db.update(TABLE_NAME, values, selection, selectionArgs);
+        if (count > 0) {
+            notifyChanged();
+        }
+        return count;
     }
 
     /**
