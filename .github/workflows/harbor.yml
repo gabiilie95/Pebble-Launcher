@@ -80,6 +80,12 @@ jobs:
               prop storeFile "$RUNNER_TEMP/harbor.jks"
             } > keystore.properties
             # Check the store password before the build spends 9 minutes on it.
+            for name in STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+              if [ -z "${!name}" ]; then
+                echo "::error::HARBOR_KEYSTORE is set, but the HARBOR_${name/STORE_PASSWORD/KEYSTORE_PASSWORD} secret is empty or missing."
+                exit 1
+              fi
+            done
             if ! keytool -list -keystore "$RUNNER_TEMP/harbor.jks" -storepass:env STORE_PASSWORD > /dev/null 2>&1; then
               echo "::error::HARBOR_KEYSTORE_PASSWORD does not open HARBOR_KEYSTORE."
               exit 1
