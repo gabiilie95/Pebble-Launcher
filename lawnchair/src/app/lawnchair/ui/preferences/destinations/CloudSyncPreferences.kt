@@ -294,6 +294,8 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
         }
     }
 
+    CloudBackupSection(state, manager)
+
     PreferenceGroup(heading = stringResource(R.string.cloud_sync_danger_heading)) {
         ClickablePreference(
             label = stringResource(R.string.cloud_sync_delete_data),

@@ -71,6 +71,11 @@ class SyncPrefs(context: Context) {
         get() = sp.getLong(KEY_CONFLICT_BACKUP_AT, 0)
         set(value) = sp.edit { putLong(KEY_CONFLICT_BACKUP_AT, value) }
 
+    /** Upload a cloud backup of this device's layout before a sync replaces its unsynced edits. */
+    var autoBackupBeforePull: Boolean
+        get() = sp.getBoolean(KEY_AUTO_BACKUP, true)
+        set(value) = sp.edit { putBoolean(KEY_AUTO_BACKUP, value) }
+
     private companion object {
         const val FILE = "harbor_cloud_sync"
         const val KEY_DEVICE_ID = "deviceId"
@@ -82,5 +87,6 @@ class SyncPrefs(context: Context) {
         const val KEY_FINGERPRINT = "fingerprint"
         const val KEY_SETTLE_PENDING = "settlePending"
         const val KEY_CONFLICT_BACKUP_AT = "conflictBackupAtMs"
+        const val KEY_AUTO_BACKUP = "autoBackupBeforePull"
     }
 }

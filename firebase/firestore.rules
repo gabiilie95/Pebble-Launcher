@@ -6,6 +6,8 @@ rules_version = '2';
 //   users/{uid}/devices/{deviceId}                     one device; groupId is the ONE group it belongs to
 //   users/{uid}/groups/{groupId}/state/current         metadata of the group's synced layout
 //   users/{uid}/groups/{groupId}/state/current/chunks/{n}   the layout bytes, split to fit the 1 MiB limit
+//   users/{uid}/backups/{backupId}                     a cloud backup (restore point) of one device's layout
+//   users/{uid}/backups/{backupId}/chunks/{n}          its bytes, split the same way
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -42,6 +44,39 @@ service cloud.firestore {
               && request.resource.data.data is bytes
               && request.resource.data.data.size() <= 900000;
           }
+        }
+      }
+
+      // Cloud backups (restore points). Each one is written once, in a single batch, and never
+      // changed afterwards, so updates are not allowed. The app keeps the newest 10.
+      match /backups/{backupId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+            'name', 'kind', 'createdAtMs', 'deviceId', 'deviceName', 'groupId', 'groupName',
+            'schema', 'appVersion', 'size', 'sha256', 'chunks'
+          ])
+          && request.resource.data.keys().hasAll(['createdAtMs', 'deviceId', 'sha256', 'chunks'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.kind is string
+          && request.resource.data.kind.size() <= 40
+          && request.resource.data.createdAtMs is int
+          && request.resource.data.sha256 is string
+          && request.resource.data.sha256.size() == 64
+          && request.resource.data.chunks is int
+          && request.resource.data.chunks >= 1
+          && request.resource.data.chunks <= 8;
+
+        match /chunks/{chunkId} {
+          allow read, delete: if isOwner(uid);
+          allow create: if isOwner(uid)
+            && request.resource.data.keys().hasOnly(['i', 'data'])
+            && request.resource.data.i is int
+            && request.resource.data.i >= 0
+            && request.resource.data.i < 8
+            && request.resource.data.data is bytes
+            && request.resource.data.data.size() <= 900000;
         }
       }
 

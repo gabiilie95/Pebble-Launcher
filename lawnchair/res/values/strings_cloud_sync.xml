@@ -66,6 +66,29 @@
     <string name="cloud_sync_choice_use_cloud">Use group layout</string>
     <string name="cloud_sync_choice_keep">Keep this device’s layout</string>
 
+    <string name="cloud_backup_heading">Cloud backups</string>
+    <string name="cloud_backup_description">Restore points of this device’s home screen and settings, saved to your account. The newest %1$d are kept.</string>
+    <string name="cloud_backup_now">Back up now</string>
+    <string name="cloud_backup_now_description">Save this device’s current layout and settings</string>
+    <string name="cloud_backup_name_optional">Name (optional)</string>
+    <string name="cloud_backup_create">Back up</string>
+    <string name="cloud_backup_loading">Loading backups…</string>
+    <string name="cloud_backup_none">No backups yet</string>
+    <string name="cloud_backup_kind_manual">Backup</string>
+    <string name="cloud_backup_kind_before_pull">Automatic: before a sync replaced changes</string>
+    <string name="cloud_backup_kind_before_restore">Automatic: before restoring a backup</string>
+    <string name="cloud_backup_unknown_device">Unknown device</string>
+    <string name="cloud_backup_subtitle">%1$s · %2$s</string>
+    <string name="cloud_backup_subtitle_group">%1$s · %2$s · %3$s</string>
+    <string name="cloud_backup_restore">Restore</string>
+    <string name="cloud_backup_restore_title">Restore “%1$s”?</string>
+    <string name="cloud_backup_restore_confirm">This replaces this device’s layout and settings, then becomes its group’s layout. The launcher restarts.</string>
+    <string name="cloud_backup_restore_confirm_auto">This replaces this device’s layout and settings, then becomes its group’s layout. The current layout is backed up first, and the launcher restarts.</string>
+    <string name="cloud_backup_delete">Delete backup</string>
+    <string name="cloud_backup_delete_confirm">Delete “%1$s” from your account? This can’t be undone.</string>
+    <string name="cloud_backup_auto">Back up before replacing changes</string>
+    <string name="cloud_backup_auto_description">Save a cloud backup when a sync or a restore is about to replace this device’s layout</string>
+
     <string name="cloud_sync_cancel">Cancel</string>
     <string name="cloud_sync_save">Save</string>
     <string name="cloud_sync_remove">Remove</string>

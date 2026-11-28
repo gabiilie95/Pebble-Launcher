@@ -17,6 +17,7 @@ import androidx.core.view.children
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.LawnchairLauncher
 import app.lawnchair.animateToAllApps
+import app.lawnchair.harbor.SearchPermissionPrompt
 import app.lawnchair.launcher
 import app.lawnchair.preferences.observeAsState
 import app.lawnchair.preferences.preferenceManager
@@ -105,6 +106,10 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
                             onQsbClick = {
                                 val launcher = context.launcher
                                 launcher.lifecycleScope.launch {
+                                    if (prefs2.matchHotseatQsbStyle.firstCached() || searchProvider == AppSearch) {
+                                        // [Harbor] Ask once for contacts and media access so people and file results work.
+                                        SearchPermissionPrompt.askOnce(launcher)
+                                    }
                                     if (prefs2.matchHotseatQsbStyle.firstCached()) {
                                         val searchUiManager = launcher.appsView.searchUiManager
                                         searchUiManager.setDirectFocus(true)
