@@ -87,6 +87,12 @@ data object CloudSync : PreferenceRootRoute, PreferenceDeepLink {
     override val deepLink = "$URI/cloud-sync"
 }
 
+// [Harbor] Harbor's own app updater.
+@Serializable
+data object AppUpdates : PreferenceRootRoute, PreferenceDeepLink {
+    override val deepLink = "$URI/app-updates"
+}
+
 // [Harbor] Import a layout from screenshots or screen recordings.
 @Serializable
 data object LayoutImport : PreferenceRootRoute, PreferenceDeepLink {

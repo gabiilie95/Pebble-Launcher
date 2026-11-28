@@ -171,6 +171,11 @@ android {
         buildConfigField "String", "VERSION_DISPLAY_NAME", "\"${versionDisplayName}\""
         buildConfigField "String", "MAJOR_VERSION", "\"${majorVersion}\""
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
+        // [Harbor] App updater: the repository whose GitHub Releases it reads, the tag a release build was made
+        // from (set by harbor.yml) and the CI run number of a dev build.
+        buildConfigField "String", "HARBOR_UPDATE_REPO", "\"${System.getenv("HARBOR_UPDATE_REPO") ?: "gabiilie95/Pebble-Launcher"}\""
+        buildConfigField "String", "HARBOR_RELEASE_TAG", "\"${System.getenv("HARBOR_RELEASE_TAG") ?: ""}\""
+        buildConfigField "int", "HARBOR_RUN_NUMBER", "${ciRunNumber.isInteger() ? ciRunNumber : "0"}"
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
 
         buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseValue('apiKey')}\""
@@ -347,7 +352,8 @@ android {
         }
 
         harbor {
-            manifest.srcFile "github/AndroidManifest.xml"
+            // [Harbor] Own manifest: adds the app updater's components and install permission.
+            manifest.srcFile "harbor/AndroidManifest.xml"
         }
 
         nightly {

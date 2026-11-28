@@ -28,6 +28,7 @@ import app.lawnchair.ui.preferences.components.search.SearchProviderId
 import app.lawnchair.ui.preferences.components.search.SearchProviderPreferenceScreen
 import app.lawnchair.ui.preferences.destinations.AppDrawerFoldersPreference
 import app.lawnchair.ui.preferences.destinations.AppDrawerPreferences
+import app.lawnchair.ui.preferences.destinations.AppUpdatesPreferences
 import app.lawnchair.ui.preferences.destinations.BackupAndRestorePreference
 import app.lawnchair.ui.preferences.destinations.CloudSyncPreferences
 import app.lawnchair.ui.preferences.destinations.CustomIconShapePreference
@@ -216,6 +217,10 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(LayoutImport),
         ) { LayoutImportPreferences() }
         composable<LayoutImportWelcome> { LayoutImportWelcomeScreen() }
+        // [Harbor] App updates.
+        composable<AppUpdates>(
+            deepLinks = getDeepLink(AppUpdates),
+        ) { AppUpdatesPreferences() }
 
         composable<About>(
             deepLinks = getDeepLink(About),
