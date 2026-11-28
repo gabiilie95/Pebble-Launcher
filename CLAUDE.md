@@ -1,8 +1,8 @@
 # Harbor (fork of Lawnchair 16-dev)
 
 Harbor is a personal Pixel-style Android launcher: Lawnchair (Launcher3-based) plus Firebase cloud sync with sync
-groups. **Full context, decisions, status and next steps: `docs/PROJECT_NOTES.md`.** User-facing setup:
-`HARBOR_SYNC.md`.
+groups. **Full context, decisions, status and next steps: `claude-project/PROJECT_NOTES.md`.** User-facing setup:
+`claude-project/HARBOR_SYNC.md`.
 
 ## Where the fork's code is
 
@@ -22,7 +22,7 @@ git submodule update --init --depth 1
 ```
 
 - Needs JDK 21 and the Android SDK packages `platforms;android-37.2` and `build-tools;37.0.0` (install commands are
-  in `docs/PROJECT_NOTES.md` §5).
+  in `claude-project/PROJECT_NOTES.md` §5).
 - Cloud sessions need the `pebble-launcher` environment (it allows `dl.google.com` and `jitpack.io`).
 - Maven Central often rate-limits (429). Retry, and use `--refresh-dependencies` on the first attempt only.
 
@@ -35,4 +35,4 @@ git submodule update --init --depth 1
 - Lawnchair's `IconShape.Pebble` / `icon_shape_pebble` is an unrelated icon shape. Do not rename it.
 - Never decompile or copy proprietary code (Pixel Launcher included).
 - Report honestly what was compiled, tested or run on a device. The Android code has not been compiled yet (see
-  `docs/PROJECT_NOTES.md` §6).
+  `claude-project/PROJECT_NOTES.md` §6).

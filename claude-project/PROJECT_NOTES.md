@@ -67,7 +67,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
 | `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
 | `lawnchair/res/values/strings_cloud_sync.xml`, `lawnchair/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
 | `firebase/firestore.rules`, `firebase/firebase.json` | Security rules. |
-| `HARBOR_SYNC.md` | User-facing setup and behaviour guide. |
+| `claude-project/` | These notes, `HARBOR_SYNC.md` (the user-facing setup and behaviour guide) and `PROJECT_INSTRUCTIONS.md`. |
 | Small upstream edits | See the list below. |
 
 Small edits to upstream files:
@@ -282,13 +282,7 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
   kept in new files on purpose, so this stays easy.
 - Dependency versions in `libs.versions.toml` were pinned from memory. They resolved, but bump them freely.
 
-## 9. Suggested Claude project instructions
+## 9. Claude project instructions
 
-> You are helping build **Harbor**, a personal Android launcher. It is a fork of Lawnchair 16-dev (Launcher3-based,
-> Pixel-like) with Firebase cloud sync organised in sync groups (each device belongs to exactly one group), Firebase
-> social login, and cloud backups. The repo is github.com/gabiilie95/Pebble-Launcher (private).
-> Read PROJECT_NOTES.md first: it holds the decisions, architecture, status and next steps.
-> - Do not decompile or copy Pixel Launcher or other proprietary code.
-> - Keep fork changes in new files where possible, and mark any upstream edit with a `[Harbor]` comment.
-> - Put pure logic in `sync-core` with unit tests.
-> - Be explicit about what was actually compiled, tested or run on a device, and what was not.
+The text to paste into the project's custom instructions is in `PROJECT_INSTRUCTIONS.md`, next to
+this file.
