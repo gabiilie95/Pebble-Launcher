@@ -107,8 +107,8 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
                                 val launcher = context.launcher
                                 launcher.lifecycleScope.launch {
                                     if (prefs2.matchHotseatQsbStyle.firstCached() || searchProvider == AppSearch) {
-                                        // [Harbor] Ask for contacts once so people results work.
-                                        SearchPermissionPrompt.askForContactsOnce(launcher)
+                                        // [Harbor] Ask once for contacts and media access so people and file results work.
+                                        SearchPermissionPrompt.askOnce(launcher)
                                     }
                                     if (prefs2.matchHotseatQsbStyle.firstCached()) {
                                         val searchUiManager = launcher.appsView.searchUiManager

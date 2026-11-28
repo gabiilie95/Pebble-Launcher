@@ -157,10 +157,12 @@ class PreferenceManager @Inject constructor(
     val searchResultCalculator = BoolPref("pref_searchResultCalculator", true)
 
     val searchResultApps = BoolPref("pref_searchResultApps", true, recreate)
-    val searchResultFilesToggle = BoolPref("pref_searchResultFiles", false, recreate)
-    val searchResultAllFiles = BoolPref("pref_searchResultAllFiles", false, recreate)
-    val searchResultAudio = BoolPref("pref_searchResultAudio", false, recreate)
-    val searchResultVisualMedia = BoolPref("pref_searchResultVisualMedia", false, recreate)
+
+    // [Harbor] File search on by default; results only appear for the access the user grants.
+    val searchResultFilesToggle = BoolPref("pref_searchResultFiles", true, recreate)
+    val searchResultAllFiles = BoolPref("pref_searchResultAllFiles", true, recreate)
+    val searchResultAudio = BoolPref("pref_searchResultAudio", true, recreate)
+    val searchResultVisualMedia = BoolPref("pref_searchResultVisualMedia", true, recreate)
     val searchResultStartPageSuggestion = BoolPref("pref_searchResultStartPageSuggestion", true, recreate)
     val searchResultSettingsEntry = BoolPref("pref_searchResultSettingsEntry", true, recreate) // [Harbor] was false
     val searchResulRecentSuggestion = BoolPref("pref_searchResultRecentSuggestion", true, recreate) // [Harbor] was false
