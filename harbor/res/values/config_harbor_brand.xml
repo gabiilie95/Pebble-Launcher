@@ -3,4 +3,6 @@
 <resources>
     <!-- Lawnchair's live announcements (from lawnchair.app) are about Lawnchair releases, not Harbor's. -->
     <bool name="config_default_live_information_enabled">false</bool>
+    <!-- Like Pixel Launcher, show the Google feed to the left of the home screen by default. -->
+    <bool name="config_default_enable_feed">true</bool>
 </resources>

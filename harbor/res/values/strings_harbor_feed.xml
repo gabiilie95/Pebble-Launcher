@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Feed strings for the harbor flavor. -->
+<resources>
+    <!-- Overrides upstream's "No feed apps installed": release builds need Harbor's companion app. -->
+    <string name="minus_one_unavailable">Install Harbor Feed (from Harbor\'s GitHub release) to show the Google feed</string>
+</resources>

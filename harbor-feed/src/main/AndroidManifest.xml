@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- The Google app hosts the feed; Harbor Feed binds to its overlay service. -->
+    <queries>
+        <package android:name="com.google.android.googlequicksearchbox" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/ic_harbor_feed"
+        android:label="@string/harbor_feed_app_name"
+        android:supportsRtl="true"
+        tools:ignore="HardcodedDebugMode,MissingApplicationIcon">
+
+        <!--
+            Harbor finds this service the same way it finds any feed provider: an exported service for
+            com.android.launcher3.WINDOW_OVERLAY with an app:// data URI naming the launcher. Every call that comes
+            through it is checked against Harbor Feed's own signing key (see FeedProxy).
+        -->
+        <service
+            android:name=".FeedBridgeService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.android.launcher3.WINDOW_OVERLAY" />
+                <data android:scheme="app" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

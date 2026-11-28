@@ -68,6 +68,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
 | `lawnchair/res/values/strings_cloud_sync.xml`, `lawnchair/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
 | `firebase/firestore.rules`, `firebase/firebase.json` | Security rules. |
 | `sync-core/.../layoutimport/core/`, `lawnchair/src/app/lawnchair/layoutimport/`, `LayoutImportPreferences.kt` | Import a home screen from screenshots or screen recordings (on-device OCR, icon matching, preview, apply). See `LAYOUT_IMPORT.md`. |
+| `harbor-feed/`, `lawnchair/src/app/lawnchair/harbor/HarborFeed.kt` | Harbor Feed, the companion app release builds use to show the Google feed (Lawnfeed only serves Lawnchair). `FeedBridge` trusts it when it has the same signing key. See `FEED.md`. |
 | `claude-project/` | These notes, `HARBOR_SYNC.md` (the user-facing setup and behaviour guide) and `PROJECT_INSTRUCTIONS.md`. |
 | Small upstream edits | See the list below. |
 

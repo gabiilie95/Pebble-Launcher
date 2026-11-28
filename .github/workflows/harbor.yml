@@ -2,7 +2,8 @@
 # - Every push to `dev`: builds the debug APK, uploads it as a workflow artifact, and replaces the rolling
 #   `dev-latest` pre-release with it.
 # - Every pushed tag `v*`: builds the release APK and attaches it to a GitHub Release for that tag
-#   (v0.1.0 is a release; a suffixed tag such as v0.1.0-rc1 is a pre-release).
+#   (v0.1.0 is a release; a suffixed tag such as v0.1.0-rc1 is a pre-release), together with the Harbor Feed
+#   companion APK (harbor-feed/), which release builds need to show the Google feed.
 # - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
 #   branch's head (Actions > Harbor APK > Run workflow).
 #
@@ -72,9 +73,13 @@ jobs:
       - name: Build APK
         run: |
           if [ "$IS_TAG" = "true" ]; then
-            ./gradlew assembleLawnWithQuickstepHarborRelease
+            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease
             src=build/outputs/apk/lawnWithQuickstepHarbor/release
             name="Harbor-${TAG}.apk"
+            # Signed with the same key as the launcher, which Harbor checks before using it.
+            mkdir -p out
+            cp harbor-feed/build/outputs/apk/release/*.apk "out/HarborFeed-${TAG}.apk"
+            echo "FEED_APK=out/HarborFeed-${TAG}.apk" >> "$GITHUB_ENV"
           else
             ./gradlew assembleLawnWithQuickstepHarborDebug
             src=build/outputs/apk/lawnWithQuickstepHarbor/debug
@@ -104,8 +109,8 @@ jobs:
           # Tags with a suffix (v0.1.0-rc1, v0.2.0-beta) become pre-releases.
           pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/$APK_NAME" --clobber
+            gh release upload "$TAG" "out/$APK_NAME" "$FEED_APK" --clobber
           else
             # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
-            gh release create "$TAG" "out/$APK_NAME" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
+            gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
           fi
