@@ -69,8 +69,7 @@ object MediaFrames {
         }
     }
 
-    private fun Bitmap.toArgb(): Bitmap =
-        if (config == Bitmap.Config.ARGB_8888) this else copy(Bitmap.Config.ARGB_8888, false)
+    private fun Bitmap.toArgb(): Bitmap = if (config == Bitmap.Config.ARGB_8888) this else copy(Bitmap.Config.ARGB_8888, false)
 
     /** A small grayscale copy for telling frames apart; big enough to see a page change. */
     private fun Bitmap.thumbnailLuma(): IntArray {

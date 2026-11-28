@@ -83,6 +83,7 @@ data class ImportDraft(
                 page.items.mapNotNull { (cell, entry) ->
                     when (entry) {
                         is DraftEntry.App -> entry.appKey?.let { cell to ImportItem.App(it) }
+
                         is DraftEntry.Folder -> {
                             val apps = (entry.appKeys + extraFolderApps[entry.name].orEmpty()).distinct()
                             when (apps.size) {

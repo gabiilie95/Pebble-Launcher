@@ -83,6 +83,7 @@ object LayoutImportWriter {
                 controller.removeGhostWidgets()
                 0
             }
+
             Mode.ADD_PAGES -> maxScreen(context) + 1
         }
 
@@ -109,6 +110,7 @@ object LayoutImportWriter {
                 is ImportItem.App -> appValues(item.key, container, screen, x, y, 0)?.let {
                     if (controller.insert(it) >= 0) written++
                 }
+
                 is ImportItem.Folder -> {
                     val folderId = controller.generateNewItemId()
                     val folder = ContentValues().apply {
@@ -146,6 +148,7 @@ object LayoutImportWriter {
         val prefs = LauncherPrefs.get(context)
         val order = when (mode) {
             Mode.REPLACE -> screens
+
             Mode.ADD_PAGES -> {
                 val existing = prefs.get(LauncherPrefs.WORKSPACE_SCREEN_ORDER)
                     .split(",").mapNotNull { it.trim().toIntOrNull() }
@@ -157,18 +160,16 @@ object LayoutImportWriter {
         return written
     }
 
-    private fun countWhere(context: Context, selection: String): Int =
-        LauncherAppState.getInstance(context).model.modelDbController
-            .query(arrayOf(Favorites._ID), selection, null, null).use { it.count }
+    private fun countWhere(context: Context, selection: String): Int = LauncherAppState.getInstance(context).model.modelDbController
+        .query(arrayOf(Favorites._ID), selection, null, null).use { it.count }
 
     private fun maxScreen(context: Context): Int = desktopScreens(context).maxOrNull() ?: -1
 
-    private fun desktopScreens(context: Context): List<Int> =
-        LauncherAppState.getInstance(context).model.modelDbController
-            .query(arrayOf(Favorites.SCREEN), "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}", null, null)
-            .use { cursor ->
-                val screens = sortedSetOf<Int>()
-                while (cursor.moveToNext()) screens += cursor.getInt(0)
-                screens.toList()
-            }
+    private fun desktopScreens(context: Context): List<Int> = LauncherAppState.getInstance(context).model.modelDbController
+        .query(arrayOf(Favorites.SCREEN), "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}", null, null)
+        .use { cursor ->
+            val screens = sortedSetOf<Int>()
+            while (cursor.moveToNext()) screens += cursor.getInt(0)
+            screens.toList()
+        }
 }

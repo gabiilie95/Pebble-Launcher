@@ -99,9 +99,13 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
     ) {
         when (val phase = state.phase) {
             Phase.Idle -> IntroSection(onPick = pick)
+
             is Phase.Working -> WorkingSection(phase.step)
+
             is Phase.Failed -> FailedSection(phase.reason, onRetry = pick)
+
             is Phase.Done -> DoneSection(phase.written, onAgain = { session.reset() })
+
             is Phase.Review -> ReviewSection(
                 draft = phase.draft,
                 state = state,
@@ -128,28 +132,48 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                 apps = apps,
                 title = stringResource(R.string.layout_import_pick_dock_app),
                 initialQuery = "",
-                onPick = { session.setDockEntry(target.slot, it); editing = null },
-                onRemove = { session.setDockEntry(target.slot, null); editing = null },
+                onPick = {
+                    session.setDockEntry(target.slot, it)
+                    editing = null
+                },
+                onRemove = {
+                    session.setDockEntry(target.slot, null)
+                    editing = null
+                },
                 onDismiss = { editing = null },
             )
+
             is EditTarget.Item -> when (val entry = target.entry) {
                 is DraftEntry.App -> AppPickerDialog(
                     apps = apps,
                     title = stringResource(R.string.layout_import_pick_app, entry.label),
                     initialQuery = entry.label,
-                    onPick = { session.setEntry(target.pageId, target.cell, entry.copy(appKey = it, confidence = 1f)); editing = null },
-                    onRemove = { session.setEntry(target.pageId, target.cell, null); editing = null },
+                    onPick = {
+                        session.setEntry(target.pageId, target.cell, entry.copy(appKey = it, confidence = 1f))
+                        editing = null
+                    },
+                    onRemove = {
+                        session.setEntry(target.pageId, target.cell, null)
+                        editing = null
+                    },
                     onDismiss = { editing = null },
                     onMakeFolder = {
                         session.setEntry(target.pageId, target.cell, DraftEntry.Folder(entry.label, entry.label, listOfNotNull(entry.appKey)))
                         editing = null
                     },
                 )
+
                 is DraftEntry.Folder -> FolderDialog(
                     apps = apps,
                     folder = entry,
-                    onSave = { session.setEntry(target.pageId, target.cell, it); editing = null },
-                    onRemove = { session.setEntry(target.pageId, target.cell, null); editing = null },
+                    onSave = {
+                        session.setEntry(target.pageId, target.cell, it)
+                        editing = null
+                    },
+                    onRemove = {
+                        session.setEntry(target.pageId, target.cell, null)
+                        editing = null
+                    },
                     onDismiss = { editing = null },
                 )
             }
@@ -357,7 +381,7 @@ private fun PageCard(
 }
 
 @Composable
-private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modifier, onClick: () -> Unit) {
+private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
         modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -369,6 +393,7 @@ private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modi
                 Box(iconModifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape))
                 label = ""
             }
+
             is DraftEntry.App -> {
                 val app = entry.appKey?.let { apps[it] }
                 if (app != null) {
@@ -382,6 +407,7 @@ private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modi
                     label = entry.label
                 }
             }
+
             is DraftEntry.Folder -> {
                 Surface(iconModifier, shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -473,7 +499,10 @@ private fun FolderDialog(
             apps = apps,
             title = stringResource(R.string.layout_import_add_to_folder, name),
             initialQuery = "",
-            onPick = { keys = (keys + it).distinct(); adding = false },
+            onPick = {
+                keys = (keys + it).distinct()
+                adding = false
+            },
             onRemove = { adding = false },
             onDismiss = { adding = false },
         )

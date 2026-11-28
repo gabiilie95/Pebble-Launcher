@@ -57,4 +57,11 @@
     <string name="layout_import_again">Import more</string>
     <string name="layout_import_undo">Undo last import</string>
     <string name="layout_import_undo_description">Puts back the home screen from before the last import. The launcher restarts.</string>
+
+    <!-- First-run step -->
+    <string name="layout_import_welcome_title">Bring your home screen from your old launcher</string>
+    <string name="layout_import_welcome_body">Pick screenshots of your old home screen pages, or a screen recording of you swiping through them and opening your folders. Harbor finds the same apps and puts them in the same places.</string>
+    <string name="layout_import_welcome_import">Import from screenshots</string>
+    <string name="layout_import_welcome_skip">Skip</string>
+    <string name="layout_import_welcome_later">You can do this later in Settings → Import from screenshots.</string>
 </resources>

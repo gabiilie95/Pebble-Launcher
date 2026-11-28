@@ -6,6 +6,9 @@ of it instead.
 
 ## Using it
 
+On first run Harbor offers this once ("Bring your home screen from your old launcher", Import or
+Skip). After that it is in Settings → Import from screenshots.
+
 1. On the old launcher, take a screenshot of each home screen page. Or record the screen while you
    swipe slowly through the pages and open each folder, pausing about a second on each.
 2. In Harbor: Settings → Import from screenshots → **Choose screenshots or recordings**. Pick the
@@ -53,4 +56,5 @@ the Android code is in `lawnchair/src/app/lawnchair/layoutimport/` and the scree
   only for the dock and for folder previews.
 - Folders only get the apps visible in their 2×2 preview, unless a screenshot or recording of the
   opened folder is included.
-- Tested so far only by unit tests on the pure logic; not yet on a device.
+- Verified so far: the sync-core unit tests pass and the debug APK builds (with the first-compile
+  fixes from the build thread applied locally). Not yet tried on a device.

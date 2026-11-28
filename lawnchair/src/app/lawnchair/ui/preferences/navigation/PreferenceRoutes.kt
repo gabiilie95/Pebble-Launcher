@@ -93,6 +93,10 @@ data object LayoutImport : PreferenceRootRoute, PreferenceDeepLink {
     override val deepLink = "$URI/layout-import"
 }
 
+// [Harbor] First-run "bring your home screen" step.
+@Serializable
+data object LayoutImportWelcome : PreferenceRoute
+
 @Serializable
 data object Gestures : PreferenceRootRoute, PreferenceDeepLink {
     override val deepLink = "$URI/gestures"

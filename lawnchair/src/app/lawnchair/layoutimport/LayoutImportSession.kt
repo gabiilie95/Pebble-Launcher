@@ -90,8 +90,7 @@ class LayoutImportSession(context: Context) {
         s.copy(phase = Phase.Review(block(review.draft)))
     }
 
-    private fun ImportDraft.editPage(pageId: Int, block: (DraftPage) -> DraftPage) =
-        copy(pages = pages.map { if (it.id == pageId) block(it) else it })
+    private fun ImportDraft.editPage(pageId: Int, block: (DraftPage) -> DraftPage) = copy(pages = pages.map { if (it.id == pageId) block(it) else it })
 
     fun setEntry(pageId: Int, cell: Cell, entry: DraftEntry?) = editDraft { draft ->
         draft.editPage(pageId) { page ->

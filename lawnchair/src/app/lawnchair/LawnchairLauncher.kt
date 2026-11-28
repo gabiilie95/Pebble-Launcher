@@ -169,6 +169,8 @@ class LawnchairLauncher : QuickstepLauncher() {
             defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
+        // [Harbor] First run: offer to bring the home screen over from the previous launcher.
+        app.lawnchair.layoutimport.onboarding.LayoutImportOnboarding.maybeShow(this)
 
         if (prefs.autoLaunchRoot.get()) {
             lifecycleScope.launch {
