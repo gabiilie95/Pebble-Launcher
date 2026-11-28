@@ -202,9 +202,11 @@ mirror below. It is safe to run again. The `pebble-launcher` cloud environment r
   `assembleLawnWithQuickstepHarborRelease` (R8), and CI's variants `GithubDebug`, `PlayDebug` and `NightlyRelease`.
   The Kotlin sync code compiled on the first try, with only warnings (redundant `Unit` in `AuthManager`, deprecated
   `LauncherAppState` in `CloudBackup` and `LocalFingerprint`).
-- `sync-core`'s 49 unit tests pass. They cover the decisions, the group rules (including a 2,000-step randomized
+- `sync-core`'s unit tests pass (49 for sync, 66 with the backup tests merged from `dev`). They cover the decisions, the group rules (including a 2,000-step randomized
   check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
 - `./gradlew spotlessCheck` passes (CI's check-style job).
+- `dev` with the cloud backups (PR #2) and Pixel parity (PR #3) work merged also compiles. It needed one fix:
+  `PermissionRequestActivity` passed `getStringArrayExtra`'s `Array<out String?>` where `Array<String>` is expected.
 
 **What the first build needed (all in build files, no sync code changes):**
 - `checkDuplicateClasses` failed: Firestore 26's `protolite-well-known-types` 18.0.1 bundles
@@ -251,8 +253,8 @@ throwaway key, so APKs from different runs will not install over each other. The
    - move a device between groups, delete a group, remove a device;
    - check behaviour offline;
    - on a device with a different grid size, check that the layout re-fits and missing apps become Play Store icons.
-4. **Cloud backups (restore points)**: implemented on branch `claude/project-thread-4l5370` (see §4). Not yet
-   compiled or run on a device. The original design was:
+4. **Cloud backups (restore points)**: implemented and merged into `dev` (see §4). Compiles, and its sync-core tests
+   pass; not yet run on a device. The original design was:
    - Reuse `CloudBackup.export` plus `Chunker` and `PayloadMeta`.
    - Store them at `users/{uid}/backups/{backupId}` (metadata: name, createdAtMs, deviceName, groupId, size, sha256,
      chunks), with chunks under `.../chunks/{n}`.
