@@ -12,7 +12,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
   launcher settings follow you ("seamless device switching").
 - **Sync groups**: the user defines groups such as "Work phone" or "Tablet". **Each device belongs to exactly one
   group**, and every group has its own synced layout.
-- **Firebase with social login, and backups**: sign in with Google (done) and other social providers (to do), and
+- **Firebase with social login, and backups**: sign in with Google (done), GitHub, Microsoft and Apple (written, not compiled), Facebook (left out), and
   keep restorable cloud backups, not just the live sync copy (to do).
 - Requested scope, in the owner's words: "all Pixel Launcher functionality plus cross device sync".
 
@@ -149,6 +149,14 @@ The conflict backup itself is the file `filesDir/harbor-sync/conflict-backup.zip
 - email/password: sign in, create account, reset password;
 - Google sign-in via Credential Manager. This needs `webClientId` in `firebase.properties` and the signing key's
   SHA-1 registered in Firebase.
+- GitHub, Microsoft and Apple via `OAuthProvider` + `FirebaseAuth.startActivityForSignInWithProvider` (enum
+  `OAuthSignIn`). No config beyond enabling them in the console (`HARBOR_SYNC.md` has the steps). The buttons always
+  show; a disabled provider reports `ERROR_OPERATION_NOT_ALLOWED` with a clear message.
+- `ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL` is kept as `AuthManager.pendingLink` (provider, email, and the
+  exception's `updatedCredential`). The sign-in screen explains it and prefills the email; once signed in the old way,
+  the signed-in screen shows an "Add X sign-in?" dialog that calls `linkWithCredential`, falling back to
+  `startActivityForLinkWithProvider` when the credential is missing or expired. `start()` also checks
+  `pendingAuthResult` for a flow interrupted by process death.
 
 ## 5. Building
 
@@ -247,7 +255,7 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
      and Delete.
    - Keep the last N backups (for example 10), plus an optional automatic backup before every pull that discards
      local edits. Extend the rules to match.
-5. **More social logins.**
+5. **More social logins.** Written (GitHub, Microsoft, Apple and linking; see §4 Auth), not compiled or tested.
    - GitHub, Microsoft and Apple through Firebase's built-in OAuth providers:
      `OAuthProvider.newBuilder("github.com" / "microsoft.com" / "apple.com")` with
      `FirebaseAuth.startActivityForSignInWithProvider(activity, provider)`. These need no extra SDK, only the

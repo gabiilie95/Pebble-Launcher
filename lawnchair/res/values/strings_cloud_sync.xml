@@ -16,6 +16,15 @@
     <string name="cloud_sync_forgot_password">Forgot password</string>
     <string name="cloud_sync_reset_sent">Password reset email sent.</string>
     <string name="cloud_sync_google">Continue with Google</string>
+    <!-- %1$s is a sign-in provider: GitHub, Microsoft or Apple. -->
+    <string name="cloud_sync_continue_with">Continue with %1$s</string>
+    <string name="cloud_sync_link_needed">You already have an account for %1$s. Sign in the way you did before, and you can then add %2$s to it.</string>
+    <string name="cloud_sync_link_needed_no_email">That email already has an account. Sign in the way you did before, and you can then add %1$s to it.</string>
+    <string name="cloud_sync_link_cancel">Don’t add %1$s</string>
+    <string name="cloud_sync_link_title">Add %1$s sign-in?</string>
+    <string name="cloud_sync_link_body">Link your %1$s account to %2$s. After that, either way of signing in opens the same synced layouts.</string>
+    <string name="cloud_sync_link">Link</string>
+    <string name="cloud_sync_not_now">Not now</string>
 
     <string name="cloud_sync_account_heading">Account</string>
     <string name="cloud_sync_signed_in_as">Signed in as %1$s</string>

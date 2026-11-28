@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import app.lawnchair.sync.AuthManager
 import app.lawnchair.sync.AuthState
 import app.lawnchair.sync.CloudSyncManager
+import app.lawnchair.sync.OAuthSignIn
+import app.lawnchair.sync.PendingLink
 import app.lawnchair.sync.SyncUiState
 import app.lawnchair.sync.core.DeviceRecord
 import app.lawnchair.sync.core.SyncGroup
@@ -108,6 +111,12 @@ private fun SignInSection(state: SyncUiState, manager: CloudSyncManager) {
     var info by rememberSaveable { mutableStateOf<String?>(null) }
     var working by rememberSaveable { mutableStateOf(false) }
     val resetSentText = stringResource(R.string.cloud_sync_reset_sent)
+    val pendingLink by manager.auth.pendingLink.collectAsState()
+
+    // After a "this email already has an account" failure, prefill the email so signing in the old way is quick.
+    LaunchedEffect(pendingLink) {
+        pendingLink?.email?.let { if (email.isBlank()) email = it }
+    }
 
     fun run(action: suspend () -> Result<Unit>, onSuccess: () -> Unit = {}) {
         scope.launch {
@@ -129,6 +138,19 @@ private fun SignInSection(state: SyncUiState, manager: CloudSyncManager) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            pendingLink?.let { link ->
+                Text(
+                    text = if (link.email != null) {
+                        stringResource(R.string.cloud_sync_link_needed, link.email, link.provider.label)
+                    } else {
+                        stringResource(R.string.cloud_sync_link_needed_no_email, link.provider.label)
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = manager.auth::dismissPendingLink) {
+                    Text(stringResource(R.string.cloud_sync_link_cancel, link.provider.label))
+                }
+            }
             OutlinedTextField(
                 value = email,
                 onValueChange = { email = it },
@@ -176,6 +198,15 @@ private fun SignInSection(state: SyncUiState, manager: CloudSyncManager) {
                     },
                 ) { Text(stringResource(R.string.cloud_sync_google)) }
             }
+            for (provider in OAuthSignIn.entries) {
+                OutlinedButton(
+                    enabled = !working,
+                    onClick = {
+                        val activity = context.findActivity() ?: return@OutlinedButton
+                        run({ manager.auth.signInWithProvider(activity, provider) })
+                    },
+                ) { Text(stringResource(R.string.cloud_sync_continue_with, provider.label)) }
+            }
         }
     }
 }
@@ -195,6 +226,7 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
     var removingDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
     var renamingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var deletingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingLink by manager.auth.pendingLink.collectAsState()
 
     PreferenceGroup(heading = stringResource(R.string.cloud_sync_account_heading)) {
         ClickablePreference(
@@ -304,6 +336,10 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
 
     // ---- dialogs
 
+    pendingLink?.let { link ->
+        LinkAccountDialog(link, accountName = signedIn.email ?: signedIn.displayName ?: signedIn.uid, manager = manager)
+    }
+
     if (renamingDevice) {
         TextInputDialog(
             title = stringResource(R.string.cloud_sync_device_name),
@@ -412,6 +448,44 @@ private fun deviceSubtitle(device: DeviceRecord, group: SyncGroup?): String {
         "–"
     }
     return "$groupName\n" + stringResource(R.string.cloud_sync_device_subtitle, device.model.ifBlank { "–" }, lastSeen)
+}
+
+/** Offers to add the provider whose sign-in hit an existing account to the account the user is now in. */
+@Composable
+private fun LinkAccountDialog(link: PendingLink, accountName: String, manager: CloudSyncManager) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!working) manager.auth.dismissPendingLink() },
+        title = { Text(stringResource(R.string.cloud_sync_link_title, link.provider.label)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.cloud_sync_link_body, link.provider.label, accountName))
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !working,
+                onClick = {
+                    val activity = context.findActivity() ?: return@TextButton
+                    scope.launch {
+                        working = true
+                        error = null
+                        manager.auth.linkPending(activity).onFailure { error = AuthManager.describe(it) }
+                        working = false
+                    }
+                },
+            ) { Text(stringResource(R.string.cloud_sync_link)) }
+        },
+        dismissButton = {
+            TextButton(enabled = !working, onClick = manager.auth::dismissPendingLink) {
+                Text(stringResource(R.string.cloud_sync_not_now))
+            }
+        },
+    )
 }
 
 @Composable

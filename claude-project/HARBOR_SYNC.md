@@ -23,7 +23,8 @@ package name, so register exactly that.
    sign-in only):
    `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
 2. **Authentication → Sign-in method**: enable *Email/Password*, and *Google* if you want it. For Google, copy the
-   *Web client ID* from the Web SDK configuration.
+   *Web client ID* from the Web SDK configuration. GitHub, Microsoft and Apple are optional; see
+   [GitHub, Microsoft and Apple sign-in](#github-microsoft-and-apple-sign-in).
 3. **Firestore Database**: create a database, then publish the rules in `firebase/firestore.rules`
    (paste them in the console's Rules tab, or `cd firebase && firebase deploy --only firestore:rules`).
 4. Copy `firebase.properties.example` to `firebase.properties` (git-ignored) and fill it in. The three values are in
@@ -31,6 +32,54 @@ package name, so register exactly that.
    `client[0].client_info.mobilesdk_app_id` (appId) and `client[0].api_key[0].current_key` (apiKey).
    No `google-services` Gradle plugin is used. With no `firebase.properties` the launcher still builds and runs,
    and the Cloud sync screen says it is not set up.
+
+### GitHub, Microsoft and Apple sign-in
+
+The sign-in screen always shows **Continue with GitHub / Microsoft / Apple**. They use Firebase's built-in OAuth
+providers, which open the provider's page in a browser tab, so there is nothing to add to `firebase.properties`.
+A button whose provider is not enabled says so when tapped. Each one needs:
+
+* the provider enabled under **Authentication → Sign-in method → Add new provider**;
+* the app's **SHA-1** added in Project settings (the same one as for Google, see step 1);
+* the **callback URL** that Firebase shows when you enable the provider, which looks like
+  `https://YOUR-PROJECT-ID.firebaseapp.com/__/auth/handler`. You paste it into the provider's developer console.
+
+**GitHub** (free):
+1. On GitHub: **Settings → Developer settings → OAuth Apps → New OAuth App**. Any name and homepage URL; set the
+   **Authorization callback URL** to Firebase's callback URL.
+2. Copy the **Client ID**, then **Generate a new client secret** and copy it.
+3. In Firebase, enable **GitHub** and paste both.
+
+**Microsoft** (free; personal and work/school accounts):
+1. In the [Azure portal](https://portal.azure.com): **Microsoft Entra ID → App registrations → New registration**.
+   For *Supported account types* choose **Accounts in any organizational directory and personal Microsoft
+   accounts**. Under *Redirect URI* pick **Web** and paste Firebase's callback URL.
+2. Copy the **Application (client) ID** from the overview page.
+3. **Certificates & secrets → New client secret**, and copy its **Value** (not the Secret ID). Secrets expire, at
+   most after two years; set a reminder to replace it.
+4. In Firebase, enable **Microsoft** and paste the client ID and secret.
+
+**Apple** (needs a paid Apple Developer Program membership):
+1. At [developer.apple.com](https://developer.apple.com/account/resources/identifiers/list): **Certificates, IDs &
+   Profiles → Identifiers**. Register an **App ID** with *Sign in with Apple* enabled (Apple needs one as the
+   "primary" ID, even though Harbor is not an iOS app).
+2. Register a **Services ID** (for example `io.github.gabiilie95.harbor.signin`). This is the client ID. Enable
+   *Sign in with Apple* on it, click **Configure**, choose the App ID from step 1, and add the domain
+   `YOUR-PROJECT-ID.firebaseapp.com` and Firebase's callback URL as the return URL.
+3. **Keys → +**: create a key with *Sign in with Apple* enabled, linked to the same App ID. Download the `.p8`
+   file (it can be downloaded only once) and note the **Key ID**. Your **Team ID** is at the top right of the page.
+4. In Firebase, enable **Apple**: enter the Services ID, and under *OAuth code flow configuration* the Team ID,
+   Key ID and the contents of the `.p8` file.
+
+Apple gives the user's name only on the first sign-in, and may give a private relay address
+(`...@privaterelay.appleid.com`) instead of the real email, if the user chooses to hide it.
+
+**Same email, different sign-in method.** Firebase's default (Authentication → Settings → *User account linking*:
+"Link accounts that use the same email") keeps one account per email. If you first signed up with email and password
+or Google, and later tap GitHub with the same address, Firebase refuses the new sign-in. Harbor then says the account
+already exists and fills in the email. Sign in the way you did before, and Harbor asks **Add GitHub sign-in?**; tap
+**Link**, and after that either method opens the same account and groups. **Not now** skips it; you can repeat the
+GitHub sign-in later to be asked again.
 
 ## Building
 
@@ -84,7 +133,7 @@ Settings → **Cloud sync** → sign in.
 | Path | Purpose |
 |---|---|
 | `sync-core/` | Pure Kotlin: `SyncDecider`, group rules (`Groups.kt`), chunking/hash/fingerprint, payload metadata. Unit-tested. |
-| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `AuthManager`, `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
+| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `AuthManager` (email, Google, GitHub, Microsoft, Apple, account linking), `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
 | `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | The settings screen. |
 | `lawnchair/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
 | `firebase/` | `firestore.rules`, `firebase.json`. |
