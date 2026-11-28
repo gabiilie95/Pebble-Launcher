@@ -95,7 +95,7 @@ data class ImportDraft(
                 },
             )
         }
-        val dockItems = SourceDock(dockSlots, dock.mapNotNull { (slot, e) -> e.appKey?.let { slot to ImportItem.App(it) } })
+        val dockItems = SourceDock<ImportItem>(dockSlots, dock.mapNotNull { (slot, e) -> e.appKey?.let { slot to ImportItem.App(it) } })
         return LayoutMapper.map(target, homePages, dockItems)
     }
 }

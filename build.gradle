@@ -583,6 +583,8 @@ licensee {
     allowUrl("https://github.com/RikkaApps/HiddenApiRefinePlugin/blob/main/LICENSE")
     allowUrl("https://opensource.org/licenses/mit-license.php")
     allowUrl("https://developer.android.com/studio/terms.html")
+    // [Harbor] ML Kit text recognition (layout import from screenshots)
+    allowUrl("https://developers.google.com/ml-kit/terms")
 
     bundleAndroidAsset = true
     androidAssetReportPath = 'licenses.json'
