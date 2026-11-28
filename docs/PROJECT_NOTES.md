@@ -1,0 +1,294 @@
+# Harbor launcher: project notes
+
+Handoff notes for continuing this project in a new Claude project or session. Everything here was true on
+2026-11-28. Where something is unverified, it says so.
+
+## 1. What we are building
+
+An Android launcher for personal use on the owner's own devices (private repo):
+
+- **Looks and feels like Pixel Launcher**, with improvements on top.
+- **Cross-device sync through a Firebase account**: sign in on a new device and your home screen layout and
+  launcher settings follow you ("seamless device switching").
+- **Sync groups**: the user defines groups such as "Work phone" or "Tablet". **Each device belongs to exactly one
+  group**, and every group has its own synced layout.
+- **Firebase with social login, and backups**: sign in with Google (done) and other social providers (to do), and
+  keep restorable cloud backups, not just the live sync copy (to do).
+- Requested scope, in the owner's words: "all Pixel Launcher functionality plus cross device sync".
+
+| | |
+|---|---|
+| Name | **Harbor** (the earlier working name was Pebble, so the repo is still called Pebble-Launcher) |
+| Repo | `github.com/gabiilie95/Pebble-Launcher` (private), branch `main` |
+| Application ID | `io.github.gabiilie95.harbor` (debug builds: `io.github.gabiilie95.harbor.debug`) |
+| Base | Lawnchair `16-dev` at upstream commit `fc100ae9095a83b8b51c447a3b0a4ce2b399ad59` |
+
+## 2. Decisions and why
+
+1. **No decompiling or cloning Pixel Launcher.** The owner offered an APK. It was declined: it is proprietary Google
+   code, an R8-obfuscated APK does not rebuild into maintainable source, and its gesture navigation, Recents and
+   Google integrations depend on system privileges and Google signatures a repackaged app does not get.
+2. **Base = Lawnchair 16-dev.** Lawnchair is a Launcher3 + Quickstep fork (Launcher3 is the open-source code Pixel
+   Launcher is built on) with a working Gradle build and many Pixel-style features already in place.
+   Alternatives considered and dropped:
+   - plain AOSP Launcher3, which needs a full AOSP tree to build;
+   - a from-scratch Jetpack Compose launcher. A prototype layout engine was built and tested, then abandoned
+     because it could never feel identical to Pixel Launcher. It is not in the repo.
+3. **Licensing.** Lawnchair's `LICENSE.txt` is Apache-2.0, but 12 source files carry GPL-3 headers. That is fine for
+   private use. Distributing builds would bring in GPL obligations. Keep `LICENSE.txt` and Lawnchair's attribution.
+4. **Sync payload = Lawnchair's own backup zip** (`LawnchairBackup`):
+   - `launcher.db` (the layout), the launcher preference files, and the Room DB named `preferences` (icon and
+     folder overrides). The wallpaper is not included.
+   - Restoring goes through Launcher3's `RestoreDbTask`, so the layout is re-fitted to the target device's grid,
+     apps that are not installed become "restoring" icons that open the Play Store, and widgets may need re-adding.
+5. **Firestore, not Cloud Storage**, for the payload: Storage needs the paid Blaze plan for new projects. Payloads
+   are split into ≤700 KB chunk documents to stay under Firestore's 1 MiB document limit.
+6. **Firebase configured without the google-services Gradle plugin.**
+   - Values come from an untracked `firebase.properties` (template: `firebase.properties.example`) or
+     `HARBOR_FIREBASE_*` environment variables, are baked into `BuildConfig`, and are used for
+     `FirebaseApp.initializeApp`.
+   - Why: it avoids the plugin's compatibility risk with AGP 9, and the app still builds and runs with no config
+     (the sync screen then says "not set up").
+7. **Conflict model: whole-payload, last writer wins**, with revision numbers.
+   - The push decision is re-made inside a Firestore transaction, so a racing push from another device is caught.
+   - The first sync of a device that already has a layout always asks the user before overwriting either side.
+   - A layout overwritten by a conflict is kept locally as a "restore previous layout" backup.
+8. **Git history.**
+   - The upstream tree was imported as one snapshot root commit, because the original shallow clone could not be
+     pushed to an empty repo.
+   - Remote `upstream` points at Lawnchair. Fork changes sit as separate commits on top (see §8, updating upstream).
+
+## 3. Repository map (what the fork added)
+
+| Path | What it is |
+|---|---|
+| `sync-core/` | Pure-Kotlin JVM module, unit-tested. `SyncDecider` (push/pull/ask decisions), `Groups.kt` (group and device rules), `Chunker` and `Fingerprint` (chunking, SHA-256, change fingerprints), `PayloadMeta` (metadata plus version gating). |
+| `lawnchair/src/app/lawnchair/sync/` | Android side. `CloudSyncManager` (policy and orchestration, singleton via `MainThreadInitializedObject`), `CloudStore` (Firestore I/O), `AuthManager` (email/password and Google via Credential Manager), `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs` (device-local bookkeeping), `FirebaseConfig`, `TaskExt` (`Task.await()`). |
+| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
+| `lawnchair/res/values/strings_cloud_sync.xml`, `lawnchair/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
+| `firebase/firestore.rules`, `firebase/firebase.json` | Security rules. |
+| `HARBOR_SYNC.md` | User-facing setup and behaviour guide. |
+| Small upstream edits | See the list below. |
+
+Small edits to upstream files:
+
+- `build.gradle`: `harbor` flavor and application ID, app label "Harbor", APK name, Firebase `BuildConfig` fields,
+  dependencies, licensee allowance.
+- `settings.gradle`: `include ':sync-core'`.
+- `gradle/libs.versions.toml`: Firebase, Credential Manager, Google ID, and the `kotlin-jvm` plugin.
+- `ModelDbController.java`: a static change listener fired on favorites-table writes, marked `[Harbor]`.
+- `LawnchairApp.kt`: starts the sync manager.
+- `LawnchairLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
+- `PreferenceActivity.kt`: `onStop` calls `onSettingsChanged`.
+- Navigation route, graph entry and dashboard entry for the new screen.
+
+## 4. How sync works
+
+**Firestore layout** (everything under the signed-in user; the rules allow only the owner):
+
+```
+users/{uid}/groups/{groupId}                          name, createdAtMs
+users/{uid}/devices/{deviceId}                        name, groupId (the ONE group), lastSeenMs, model
+users/{uid}/groups/{groupId}/state/current            PayloadMeta: revision, updatedAtMs, deviceId, deviceName,
+                                                      schema, appVersion, size, sha256, chunks
+users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
+```
+
+**Groups.**
+- Group membership is stored only as the single `groupId` field on each device record, so a device can never be in
+  two groups.
+- The rules use `existsAfter()`, so a device can only point at a group that exists once its batch is applied.
+- Limits: at most 10 groups; names of 1 to 40 characters, unique ignoring case and spacing.
+- Deleting a group unassigns its devices.
+- A device can remove other devices, but not itself (it signs out instead).
+- Changing group resets the local sync bookkeeping (`forGroupChange`), so the next sync asks "use the group's
+  layout or keep this device's".
+
+**Decision table** (`SyncDecider`, tested):
+
+| Situation | Decision |
+|---|---|
+| No cloud copy | Push, unless this is a pristine install that has never synced. |
+| Cloud copy present, never synced here | Pull if pristine, otherwise ask. In practice the app always passes "not pristine", so it always asks. |
+| Same revision | Push if there are local edits, otherwise nothing. |
+| Newer cloud revision, no local edits | Pull. |
+| Newer cloud revision with local edits | The most recent edit wins. If the cloud wins, the local layout is kept as a conflict backup. |
+| Echo of our own write | Adopt its revision. |
+| Cloud revision older than ours (cloud was reset) | Push if there are local edits, else pull. |
+
+**When things happen** (`CloudSyncManager`):
+- **Local edits** are pushed 8 seconds after they stop, and again when the app goes to the background (2 seconds
+  after the last activity stops).
+- **Incoming layouts** are applied immediately only within 10 seconds of the launcher coming to the foreground (and
+  only without a conflict), otherwise when the user leaves the launcher, or right away on "Sync now".
+- **Applying a pulled layout restarts the launcher process.** `LawnchairBackup.restore` replaces the databases
+  directory underneath the running app, so the restart is unavoidable.
+- **After a restore**, the baseline fingerprint is captured 2 seconds after the workspace finishes binding, so that
+  restore-time grid migration does not look like a user edit.
+- **Live updates:** while the app is in the foreground, a snapshot listener on the group's `state/current` triggers
+  a sync.
+
+**What counts as a local edit**:
+- `ModelDbController` writes trigger a check, but the real test is a fingerprint over:
+  - canonical favorites rows, leaving out the modified time, restored flags, widget IDs and icon blobs;
+  - the backed-up launcher preferences, sorted;
+  - the DataStore file;
+  - the Room DB.
+- The Room DB is checkpointed (`PRAGMA wal_checkpoint(FULL)`) before it is hashed or copied.
+
+**Device-local state** (`SyncPrefs`, preference file `harbor_cloud_sync`, untouched by restores):
+- the random device ID;
+- the enabled flag;
+- the cached group ID;
+- the base revision, fingerprint and settle flag;
+- the conflict-backup time.
+
+The conflict backup itself is the file `filesDir/harbor-sync/conflict-backup.zip`.
+
+**Auth** (`AuthManager`):
+- email/password: sign in, create account, reset password;
+- Google sign-in via Credential Manager. This needs `webClientId` in `firebase.properties` and the signing key's
+  SHA-1 registered in Firebase.
+
+## 5. Building
+
+- **Toolchain:** JDK 21. Gradle wrapper 9.8.1, AGP 9.4.1, Kotlin 2.4.21 (all pinned by Lawnchair).
+- **SDK:** `platforms;android-37.2` and `build-tools;37.0.0`; minSdk is 26.
+- **Variant:** flavor dimensions are app (`lawn`), recents (`withQuickstep`) and channel (`harbor` is the default;
+  `github`, `nightly` and `play` remain from upstream).
+
+```
+git submodule update --init --depth 1        # platform_frameworks_libs_systemui (16-dev, 24bfa2e)
+./gradlew assembleLawnWithQuickstepHarborDebug
+```
+
+The pure logic tests are in `sync-core/src/test`; run them with `./gradlew :sync-core:test`.
+
+**Android SDK on a Linux container** (the commands that worked):
+
+```
+curl -L -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+mkdir -p /root/android-sdk/cmdline-tools && unzip -q cmdtools.zip -d /root/android-sdk/cmdline-tools
+mv /root/android-sdk/cmdline-tools/cmdline-tools /root/android-sdk/cmdline-tools/latest
+export ANDROID_HOME=/root/android-sdk
+yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
+$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
+echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
+```
+
+**Cloud sessions (Claude Code on the web).**
+- Use the personal environment **`pebble-launcher`**. It allows `dl.google.com` (Google Maven and the SDK) and
+  `jitpack.io` (Lawnchair's `RestrictionBypass` and `libsu`), plus the default package registries.
+- The container is temporary: the SDK and the Gradle cache have to be reinstalled each time. Saving a setup script
+  on the environment once the build works would fix that.
+- Maven Central and the Gradle plugin portal often answer **429**, or the gateway drops connections
+  ("server_draining"). Gradle reports these as "plugin was not found" or "Could not resolve". Retry, using these
+  rules:
+  - use `--refresh-dependencies` on the first attempt only (on every retry it re-downloads what already succeeded,
+    and the build never converges);
+  - use `--max-workers=1 --no-parallel` to trip the rate limit less;
+  - wait 45 to 60 seconds between attempts.
+
+## 6. Status on 2026-11-28
+
+**Verified:**
+- `sync-core` builds, and its 49 unit tests pass. They cover the decisions, the group rules (including a
+  2,000-step randomized check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
+- The Groovy build scripts parse.
+- The version catalog is valid TOML and the new resources are valid XML.
+- Every string the UI uses exists.
+- Every Lawnchair API the sync code calls exists with the expected visibility.
+- The Kotlin has no syntax errors (checked with a compiler pass without the Android libraries).
+- The real Gradle build gets through configuration and all dependency resolution. The pinned Firebase versions
+  resolve (BOM 34.3.0, which gives Auth 24.0.1 and Firestore 26.0.1), as do Credential Manager 1.5.0 and Google ID
+  1.1.1.
+- `jitpack.io` now answers on the new environment.
+
+**Not verified yet:**
+- **Compiling the Android code**, mine and Lawnchair's together. The build never reached compilation: it was
+  blocked by JitPack, which is now unblocked. Expect a few compile errors in the sync code on the first run.
+- Running on a device: sign-in, push, pull, the group flows and restore.
+- `firestore.rules` (no emulator run).
+- The Google sign-in configuration.
+
+**Mistakes found and fixed so far:** `sync-core/build.gradle` used Kotlin-DSL `kotlin("test")` in a Groovy file
+(fixed in `6f11651`).
+
+**Commits:**
+- `99ad8e2` import Lawnchair 16-dev
+- `1f8498d` cloud sync with groups
+- `a13006f` rename to Harbor
+- `6f11651` sync-core build fix
+
+## 7. Next steps (in order)
+
+1. **First compile.** Rebuild the SDK as in §5, run `./gradlew assembleLawnWithQuickstepHarborDebug`, and fix the
+   compiler errors in the sync code. Then add a setup script to the `pebble-launcher` environment so future
+   sessions start ready to build.
+2. **Firebase project.**
+   - Create the project and an Android app for `io.github.gabiilie95.harbor` (and `.debug`), with the SHA-1.
+   - Enable Email/Password and Google sign-in.
+   - Create Firestore and publish `firebase/firestore.rules`.
+   - Fill in `firebase.properties`.
+3. **Device test pass:**
+   - sign in on two devices and create a group;
+   - join the group on the second device and check both choices of the first-sync dialog;
+   - edit on A and watch it appear on B (on leaving the launcher, or with "Sync now");
+   - force a conflict and check that "restore previous layout" works;
+   - move a device between groups, delete a group, remove a device;
+   - check behaviour offline;
+   - on a device with a different grid size, check that the layout re-fits and missing apps become Play Store icons.
+4. **Cloud backups (restore points)**, as requested ("Firebase … for backups"). Suggested design:
+   - Reuse `CloudBackup.export` plus `Chunker` and `PayloadMeta`.
+   - Store them at `users/{uid}/backups/{backupId}` (metadata: name, createdAtMs, deviceName, groupId, size, sha256,
+     chunks), with chunks under `.../chunks/{n}`.
+   - In the UI: "Back up now" (with an optional name), a list of backups showing device and date, Restore (which
+     goes through the same apply-and-restart path, then marks the result dirty so it becomes the group's layout),
+     and Delete.
+   - Keep the last N backups (for example 10), plus an optional automatic backup before every pull that discards
+     local edits. Extend the rules to match.
+5. **More social logins.**
+   - GitHub, Microsoft and Apple through Firebase's built-in OAuth providers:
+     `OAuthProvider.newBuilder("github.com" / "microsoft.com" / "apple.com")` with
+     `FirebaseAuth.startActivityForSignInWithProvider(activity, provider)`. These need no extra SDK, only the
+     provider enabled in the console.
+   - Handle `ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL` by offering to link accounts.
+   - Facebook would need the Facebook SDK and a Facebook app, so leave it out unless asked.
+6. **Pixel feature parity, a gap analysis.**
+   - Check against Lawnchair's docs what Lawnchair already gives: the Pixel-style home screen and app drawer,
+     themed icons, Material You colours, a Smartspace / At a Glance replacement, search, gestures, icon packs.
+   - Then list what is missing.
+   - Known hard limit: the Pixel's system gesture navigation and Recents (Quickstep) only work for the
+     system-designated Recents provider, which a normal app install is not. Lawnchair documents its workarounds.
+   - Google's own At a Glance and Discover feed are proprietary.
+7. **Optional.**
+   - Rename the GitHub repo to Harbor (then `git remote set-url origin ...`).
+   - Add tests for the Firestore rules with the Firebase emulator.
+   - Add instrumentation tests for the sync manager.
+
+## 8. Gotchas
+
+- Lawnchair has an unrelated **"pebble" icon shape** (`IconShape.Pebble`, `icon_shape_pebble` strings). Never rename
+  it as part of naming work.
+- `LawnchairBackup.restore` deletes the whole app `databases` directory before extracting, which is why applying a
+  pull always restarts the process.
+- The `ModelDbController` listener also fires on the loader's own writes during startup. That is why dirtiness is
+  decided by the fingerprint, not by the event.
+- The `play` flavor turns off file-access features (`isPlayStoreFlavor()`). `harbor` behaves like `github`.
+- `CloudSyncManager` uses its own `Application.ActivityLifecycleCallbacks` counter for foreground/background, with a
+  2-second delay to ride out rotations.
+- **Updating from upstream:** history was imported as a snapshot, so take a newer Lawnchair snapshot, import it the
+  same way, and re-apply the fork commits on top (`git format-patch 99ad8e2..main`, then `git am`). Fork changes are
+  kept in new files on purpose, so this stays easy.
+- Dependency versions in `libs.versions.toml` were pinned from memory. They resolved, but bump them freely.
+
+## 9. Suggested Claude project instructions
+
+> You are helping build **Harbor**, a personal Android launcher. It is a fork of Lawnchair 16-dev (Launcher3-based,
+> Pixel-like) with Firebase cloud sync organised in sync groups (each device belongs to exactly one group), Firebase
+> social login, and cloud backups. The repo is github.com/gabiilie95/Pebble-Launcher (private).
+> Read PROJECT_NOTES.md first: it holds the decisions, architecture, status and next steps.
+> - Do not decompile or copy Pixel Launcher or other proprietary code.
+> - Keep fork changes in new files where possible, and mark any upstream edit with a `[Harbor]` comment.
+> - Put pure logic in `sync-core` with unit tests.
+> - Be explicit about what was actually compiled, tested or run on a device, and what was not.
