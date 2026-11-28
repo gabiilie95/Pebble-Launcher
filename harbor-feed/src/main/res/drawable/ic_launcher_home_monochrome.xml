@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Harbor branding. Overrides the Lawnchair icon for the harbor flavor. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Mainsail -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M53,28C62,40 68,52 72,62L53,62Z" />
+    <!-- Jib -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,34L50,62L35,62C40,52 45,42 50,34Z" />
+    <!-- Hull -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,66L76,66C74,71 71,74 66,74L42,74C37,74 34,71 32,66Z" />
+    <!-- Wave -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M36,81q4.5,-4 9,0t9,0t9,0t9,0" />
+</vector>

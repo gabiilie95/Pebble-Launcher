@@ -6,4 +6,6 @@
     <bool name="config_default_live_information_enabled">false</bool>
     <bool name="config_default_live_information_show_announcements">false</bool>
     <string name="config_default_live_information_endpoint" translatable="false"></string>
+    <!-- Like Pixel Launcher, show the Google feed to the left of the home screen by default. -->
+    <bool name="config_default_enable_feed">true</bool>
 </resources>

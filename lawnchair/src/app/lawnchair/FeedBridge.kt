@@ -24,6 +24,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Process
 import android.util.Log
+import app.lawnchair.harbor.HarborFeed
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.util.SingletonHolder
 import app.lawnchair.util.ensureOnMainThread
@@ -40,6 +41,8 @@ class FeedBridge(private val context: Context) {
     private val prefs by lazy { PreferenceManager.getInstance(context) }
     private val bridgePackages by lazy {
         listOf(
+            // [Harbor] Harbor's own bridge comes first: Lawnfeed only serves Lawnchair's packages.
+            HarborBridgeInfo(),
             PixelBridgeInfo("com.google.android.apps.nexuslauncher", R.integer.bridge_signature_hash),
             BridgeInfo("app.lawnchair.lawnfeed", R.integer.lawnfeed_signature_hash),
         )
@@ -139,8 +142,15 @@ class FeedBridge(private val context: Context) {
                     Log.d(TAG, "Feed provider $packageName(0x$hash) isn't whitelisted")
                 }
             }
+            // [Harbor] Harbor Feed has no fixed hash; it is trusted when signed like this launcher.
+            if (packageName == HarborFeed.PACKAGE_NAME) return HarborFeed.isSignedLikeUs(context)
             return ignoreWhitelist || signatureHash != -1 && super.isSigned()
         }
+    }
+
+    // [Harbor] Harbor Feed is trusted when it is signed with the same key as this launcher.
+    private inner class HarborBridgeInfo : BridgeInfo(HarborFeed.PACKAGE_NAME, 0) {
+        override fun isSigned(): Boolean = HarborFeed.isSignedLikeUs(context)
     }
 
     private inner class PixelBridgeInfo(packageName: String, signatureHashRes: Int) : BridgeInfo(packageName, signatureHashRes) {

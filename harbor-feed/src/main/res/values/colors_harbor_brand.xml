@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Brand colours of the Harbor app icon. -->
+<resources>
+    <color name="harbor_icon_top">#1597A0</color>
+    <color name="harbor_icon_bottom">#0B3D5C</color>
+</resources>

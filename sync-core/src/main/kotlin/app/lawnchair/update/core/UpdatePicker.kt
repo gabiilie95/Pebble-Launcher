@@ -100,6 +100,7 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val su
 
 object UpdatePicker {
     const val DEV_TAG = "dev-latest"
+    private const val FEED_APK_PREFIX = "HarborFeed"
 
     private val DEV_RUN = Regex("""^Harbor-dev-(\d+)-""")
 
@@ -112,7 +113,7 @@ object UpdatePicker {
 
     private fun pickDev(releases: List<ReleaseInfo>, installed: InstalledBuild): UpdateCandidate? {
         val dev = releases.firstOrNull { it.tag == DEV_TAG && !it.draft } ?: return null
-        val asset = dev.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) } ?: return null
+        val asset = launcherApk(dev.assets) ?: return null
         val commit = installed.commit.trim().lowercase()
         val target = dev.targetCommitish.trim().lowercase()
         // A local build has no commit we can trust to compare against; don't nag it.
@@ -125,6 +126,11 @@ object UpdatePicker {
         return UpdateCandidate(dev, asset, label)
     }
 
+    /** The launcher APK of a release; releases also carry the Harbor Feed companion APK (`HarborFeed-*.apk`). */
+    private fun launcherApk(assets: List<ReleaseAsset>): ReleaseAsset? = assets.firstOrNull {
+        it.name.endsWith(".apk", ignoreCase = true) && !it.name.startsWith(FEED_APK_PREFIX, ignoreCase = true)
+    }
+
     private fun pickRelease(releases: List<ReleaseInfo>, installed: InstalledBuild, includePrereleases: Boolean): UpdateCandidate? {
         // A build without a release tag (built locally) has no version to compare.
         val current = ReleaseVersion.parse(installed.releaseTag) ?: return null
@@ -134,7 +140,7 @@ object UpdatePicker {
             .mapNotNull { r -> ReleaseVersion.parse(r.tag)?.let { v -> r to v } }
             .filter { (_, v) -> v > current }
             .mapNotNull { (r, v) ->
-                r.assets.firstOrNull { it.name.endsWith(".apk", ignoreCase = true) }?.let { Triple(r, v, it) }
+                launcherApk(r.assets)?.let { Triple(r, v, it) }
             }
             .maxByOrNull { it.second }
             ?.let { (r, v, a) -> UpdateCandidate(r, a, v.toString()) }
