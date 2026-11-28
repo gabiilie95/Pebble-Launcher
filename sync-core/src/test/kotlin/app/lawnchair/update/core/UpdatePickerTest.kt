@@ -62,6 +62,15 @@ class UpdatePickerTest {
     }
 
     @Test
+    fun picksLauncherApkNotHarborFeed() {
+        val r = release("v0.2.0").copy(assets = listOf(asset("HarborFeed-v0.2.0.apk"), asset("Harbor-v0.2.0.apk")))
+        val c = UpdatePicker.pick(listOf(r), installedRelease("v0.1.0"), includePrereleases = true)!!
+        assertEquals("Harbor-v0.2.0.apk", c.asset.name)
+        val feedOnly = release("v0.3.0", apk = "HarborFeed-v0.3.0.apk")
+        assertNull(UpdatePicker.pick(listOf(feedOnly), installedRelease("v0.1.0"), includePrereleases = true))
+    }
+
+    @Test
     fun skipsDraftsAndReleasesWithoutApk() {
         val list = listOf(release("v0.3.0", draft = true), release("v0.2.0", apk = null), release("v0.1.1"))
         assertEquals("v0.1.1", UpdatePicker.pick(list, installedRelease("v0.1.0"), includePrereleases = true)!!.release.tag)

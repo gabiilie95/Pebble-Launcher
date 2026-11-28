@@ -92,6 +92,19 @@ object MatchResolver {
     const val ICON_ONLY_MIN = 0.82f
     const val ACCEPT_MIN = 0.70f
 
+    /** A name read in full ("Google", "Photos"). */
+    const val FULL_NAME = 0.9f
+
+    /**
+     * An icon scoring below this against the app a full name points to is not that app's icon: a
+     * folder named after the app, most often. Different apps' icons score about 0.25 on average and a
+     * folder's icon at most about 0.55 against any app; the right app scores above 0.8.
+     */
+    const val ICON_VETO = 0.55f
+
+    /** A partly read name ("Proton" for Proton VPN) also needs an icon that looks like the app. */
+    const val PARTIAL_NAME_ICON = 0.7f
+
     data class Scored(val key: String, val nameScore: Float?, val iconScore: Float?) {
         val combined: Float
             get() = when {
@@ -100,15 +113,28 @@ object MatchResolver {
                 iconScore != null -> if (iconScore >= ICON_ONLY_MIN) iconScore else iconScore * 0.8f
                 else -> 0f
             }
+
+        /** Enough evidence to put this app there without asking; otherwise leave the item as "?". */
+        val accepted: Boolean
+            get() = when {
+                iconScore != null && iconScore >= ICON_ONLY_MIN -> true
+                nameScore == null || nameScore < NameMatcher.DEFAULT_MIN_SCORE -> false
+                iconScore == null -> nameScore >= FULL_NAME
+                nameScore >= FULL_NAME -> iconScore >= ICON_VETO
+                else -> iconScore >= PARTIAL_NAME_ICON && combined >= ACCEPT_MIN
+            }
     }
 
     /**
-     * Ranks candidates by combined score. A strong icon match can rescue a label OCR misread, and
-     * the icon breaks ties between similar names ("Messages" vs "Messenger").
+     * Ranks the accepted candidates by combined score. A strong icon match can rescue a label OCR
+     * misread, the icon breaks ties between similar names ("Messages" vs "Messenger"), and an icon
+     * that clearly is not the named app's keeps the name from deciding alone.
+     *
+     * @param icons icon scores for every app, not only the good ones, so a poor icon can veto a name.
      */
     fun resolve(names: Map<String, Float>, icons: Map<String, Float>): List<Scored> =
         (names.keys + icons.keys)
             .map { Scored(it, names[it], icons[it]) }
-            .filter { it.combined >= ACCEPT_MIN }
+            .filter { it.accepted }
             .sortedByDescending { it.combined }
 }

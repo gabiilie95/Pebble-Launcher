@@ -18,7 +18,7 @@ customization afterwards.
 | Swipe down for notifications, double-tap to sleep, other gestures | `gestures/` |
 | At a Glance replacement: date, Now Playing, battery/charging, flashlight | `smartspace/` (Lawnchair mode) |
 | At a Glance from the Google app (weather + Google cards) when the Google app is installed | `SmartspaceWidgetReader`, "Google" mode |
-| Swipe right for a feed | `FeedBridge` (needs a feed provider app; see limits) |
+| Swipe right for a feed | `FeedBridge`; on by default; release builds need the Harbor Feed app (`FEED.md`) |
 | Home screen rotation, add new apps to home, lock layout, hide apps | preferences |
 | Recents/Overview actions, app pairs, taskbar | `quickstep/`, only when Harbor is the system Recents provider (see limits) |
 
@@ -43,8 +43,9 @@ customization afterwards.
 - **Google's At a Glance cards** (flights, commute, doorbell, earthquake alerts, bedtime, packages) come from
   Google's private Smartspace service. Harbor can only show them by reading the Google app's At a Glance widget
   ("Google" mode, already present) or through Smartspacer.
-- **Discover feed** (swipe right) is Google's proprietary overlay. It needs a bridge app (Lawnfeed or similar) that
-  the Google app accepts; Harbor cannot embed it itself.
+- **Discover feed** (swipe right) is Google's proprietary overlay, shown by the Google app. The Google app only
+  attaches it for system, Google-signed or debuggable launchers. Debug builds of Harbor connect directly; release
+  builds go through Harbor's own bridge, the **Harbor Feed** companion app (`harbor-feed/`, see `FEED.md`).
 - **System app predictions** (`AppPredictionManager`) need a permission only system apps or ADB can grant. Harbor
   falls back to its own usage-based predictor, which needs Usage access.
 - **"Pause app"** in the long-press menu needs `SUSPEND_APPS`, a system-only permission.

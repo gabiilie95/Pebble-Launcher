@@ -1,0 +1,47 @@
+# The Google feed (Discover) in Harbor
+
+Swiping right from the first home screen page shows the Google feed, as on Pixel Launcher. The feed itself is the
+Google app's overlay: Harbor only asks the Google app to show it.
+
+## Why release builds need Harbor Feed
+
+The Google app only attaches its feed to launchers it trusts: system apps, Google-signed apps and debuggable apps.
+
+- **Debug builds** of Harbor (`Harbor-dev-...-debug.apk`, `io.github.gabiilie95.harbor.debug`) are debuggable, so
+  they connect to the Google app directly. Nothing else to install.
+- **Release builds** (`Harbor-v*.apk`) are not, so they connect through **Harbor Feed**
+  (`io.github.gabiilie95.harbor.feed`), a small companion app in `harbor-feed/`. It is debuggable on purpose,
+  connects to the Google app under its own name and forwards the overlay calls. It only relays binder calls (the feed
+  runs in the Google app), so it does not slow Harbor down.
+
+Lawnchair's own bridge, Lawnfeed, cannot be used: it only serves Lawnchair's package names.
+
+## Security
+
+Harbor Feed only serves apps signed with the same key as itself, and Harbor only uses a Harbor Feed signed with the
+same key as itself (`PackageManager.checkSignatures`). So both APKs must come from the same signing key: the same
+GitHub release, or two releases built with the `HARBOR_KEYSTORE` secret set.
+
+## Setup on a phone
+
+1. Install the Google app and sign in (it is preinstalled on Pixels).
+2. Install `Harbor-v*.apk` and `HarborFeed-v*.apk` from the same GitHub release.
+3. Harbor settings → Home screen → Feed: "Show feed" is on by default. "Feed provider" should say Harbor Feed.
+4. Go to the home screen (or restart Harbor) and swipe right from the first page.
+
+Harbor Feed has no icon in the app drawer; it shows up under Settings → Apps.
+
+## Troubleshooting
+
+- "Show feed" is greyed out with "Install Harbor Feed": Harbor Feed is missing or signed with another key.
+- Swiping right does nothing: update the Google app, then force-stop Harbor and open it again.
+  `adb logcat -s HarborFeed` shows whether the Google app accepted the connection.
+
+## Building
+
+```
+./gradlew :harbor-feed:assembleRelease   # harbor-feed/build/outputs/apk/release/
+```
+
+It is signed with `keystore.properties` when present (like Harbor), otherwise with the debug key. The Harbor APK
+workflow builds it for every tagged release and attaches it as `HarborFeed-<tag>.apk`.

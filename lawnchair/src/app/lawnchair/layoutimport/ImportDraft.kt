@@ -25,6 +25,8 @@ sealed interface DraftEntry {
         val name: String,
         val appKeys: List<String>,
         val id: String = name,
+        /** The user set the contents by hand: [appKeys] is the whole folder. */
+        val edited: Boolean = false,
     ) : DraftEntry
 }
 
@@ -61,14 +63,27 @@ data class ImportDraft(
             page.items.count { (_, e) -> e is DraftEntry.App && e.appKey == null }
         } + dock.count { it.second.appKey == null }
 
+    /** Apps from the opened-folder pages, by the folder they belong to. */
+    private val folderPageApps: Map<String, List<String>>
+        get() {
+            val names = folders.associate { it.id to it.name }
+            return pages
+                .filter { it.role == PageRole.FOLDER_CONTENTS && it.folderId in names }
+                .groupBy({ it.folderId!! }) { page -> page.items.mapNotNull { (_, e) -> (e as? DraftEntry.App)?.takeUnless { isTitleOf(it, names[page.folderId]) }?.appKey } }
+                .mapValues { (_, lists) -> lists.flatten() }
+        }
+
+    /**
+     * Everything that will go in [folder]: the apps of its opened pages, in their order, then any of
+     * its preview's apps those pages did not show.
+     */
+    fun appsIn(folder: DraftEntry.Folder): List<String> = appsIn(folder, folderPageApps)
+
+    private fun appsIn(folder: DraftEntry.Folder, pageApps: Map<String, List<String>>): List<String> = if (folder.edited) folder.appKeys else (pageApps[folder.id].orEmpty() + folder.appKeys).distinct()
+
     /** What will actually be written: folders filled from folder pages, unmatched entries left out. */
     fun toLayout(target: TargetGrid): MappedLayout<ImportItem> {
-        val names = folders.associate { it.id to it.name }
-        val extraFolderApps = pages
-            .filter { it.role == PageRole.FOLDER_CONTENTS && it.folderId in names }
-            .groupBy({ it.folderId!! }) { page -> page.items.mapNotNull { (_, e) -> (e as? DraftEntry.App)?.takeUnless { isTitleOf(it, names[page.folderId]) }?.appKey } }
-            .mapValues { (_, lists) -> lists.flatten() }
-
+        val pageApps = folderPageApps
         val homePages = pages.filter { it.role == PageRole.HOME }.map { page ->
             SourcePage(
                 columns = page.columns,
@@ -79,7 +94,7 @@ data class ImportDraft(
                         is DraftEntry.App -> entry.appKey?.let { cell to ImportItem.App(it) }
 
                         is DraftEntry.Folder -> {
-                            val apps = (entry.appKeys + extraFolderApps[entry.id].orEmpty()).distinct()
+                            val apps = appsIn(entry, pageApps)
                             when (apps.size) {
                                 0 -> null
                                 1 -> cell to ImportItem.App(apps.single())
