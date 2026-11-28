@@ -72,6 +72,23 @@ class IconDescriptorTest {
         // Weak evidence alone is not accepted.
         assertTrue(MatchResolver.resolve(emptyMap(), mapOf("x" to 0.6f)).isEmpty())
     }
+
+    @Test
+    fun `a full name with an icon that is clearly not the app's is left for the user`() {
+        // A folder named "Google": the name matches the Google app, its icon does not.
+        assertTrue(MatchResolver.resolve(mapOf("google" to 1f), mapOf("google" to 0.3f)).isEmpty())
+        assertEquals("google", MatchResolver.resolve(mapOf("google" to 1f), mapOf("google" to 0.85f)).first().key)
+        // No icon to check (cropped off the screenshot): a full name is enough, a partial one is not.
+        assertEquals("google", MatchResolver.resolve(mapOf("google" to 1f), emptyMap()).first().key)
+        assertTrue(MatchResolver.resolve(mapOf("protonvpn" to 0.8f), emptyMap()).isEmpty())
+    }
+
+    @Test
+    fun `a partly read name needs an icon that looks like the app`() {
+        // A folder named "Proton" next to the Proton VPN app.
+        assertTrue(MatchResolver.resolve(mapOf("protonvpn" to 0.8f), mapOf("protonvpn" to 0.45f)).isEmpty())
+        assertEquals("protonvpn", MatchResolver.resolve(mapOf("protonvpn" to 0.8f), mapOf("protonvpn" to 0.9f)).first().key)
+    }
 }
 
 class RealIconTest {
@@ -93,6 +110,17 @@ class RealIconTest {
         for (other in listOf("messages_p1", "firefox_p1", "reddit", "discord", "github", "playstore", "claude")) {
             val s = phone.similarity(d(other))
             assertTrue(s < MatchResolver.ICON_ONLY_MIN, "phone vs $other = $s")
+        }
+    }
+
+    @Test
+    fun `a folder's icon is not taken for an app it holds or is named after`() {
+        val apps = listOf("ytmusic_panel", "gmail_panel", "protonvpn_panel", "youtube_panel", "playstore", "claude", "github")
+        for (folder in listOf("folder_google", "folder_music", "folder_mail", "folder_proton")) {
+            for (app in apps) {
+                val s = d(folder).similarity(d(app))
+                assertTrue(s < MatchResolver.ICON_VETO, "$folder vs $app = $s")
+            }
         }
     }
 

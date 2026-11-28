@@ -14,7 +14,16 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
 }
 
 /** One line of text found by OCR, as the recognizer reports it. */
-data class TextLine(val text: String, val box: Box)
+data class TextLine(
+    val text: String,
+    val box: Box,
+    /**
+     * How bright the text is drawn (0..255, the brightest pixels in its box), or null when not
+     * measured. A launcher dims the home screen behind an opened folder, which tells its labels
+     * apart from the folder's.
+     */
+    val brightness: Float? = null,
+)
 
 /** A cell on a launcher grid. */
 data class Cell(val col: Int, val row: Int)

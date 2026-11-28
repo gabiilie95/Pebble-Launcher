@@ -168,6 +168,7 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                 is DraftEntry.Folder -> FolderDialog(
                     apps = apps,
                     folder = entry,
+                    contents = review.draft.appsIn(entry),
                     onSave = {
                         session.setEntry(target.pageId, target.cell, it)
                         editing = null
@@ -305,7 +306,7 @@ private fun ReviewSection(
     }
 
     draft.pages.forEachIndexed { number, page ->
-        PageCard(number + 1, page, draft.folders, apps, session, onEdit)
+        PageCard(number + 1, page, draft, apps, session, onEdit)
     }
 
     if (draft.dockSlots > 0 || draft.dock.isNotEmpty()) {
@@ -342,7 +343,7 @@ private fun ReviewSection(
 private fun PageCard(
     number: Int,
     page: DraftPage,
-    folders: List<DraftEntry.Folder>,
+    draft: ImportDraft,
     apps: InstalledAppIndex,
     session: LayoutImportSession,
     onEdit: (EditTarget) -> Unit,
@@ -350,6 +351,7 @@ private fun PageCard(
     val heading = page.frameTimeMs?.let {
         stringResource(R.string.layout_import_page_from_video, number, it / 60_000, (it / 1000) % 60)
     } ?: stringResource(R.string.layout_import_page, number)
+    val folders = draft.folders
     PreferenceGroup(heading = heading) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -384,7 +386,7 @@ private fun PageCard(
                             val entry = page.items.firstOrNull { it.first == cell }?.second
                             val isFolderTitle = page.role == PageRole.FOLDER_CONTENTS && entry != null &&
                                 ImportDraft.isTitleOf(entry, folders.firstOrNull { it.id == page.folderId }?.name)
-                            CellView(entry.takeUnless { isFolderTitle }, apps, Modifier.weight(1f)) {
+                            CellView(entry.takeUnless { isFolderTitle }, apps, Modifier.weight(1f), folderApps = (entry as? DraftEntry.Folder)?.let(draft::appsIn)) {
                                 if (entry != null) onEdit(EditTarget.Item(page.id, cell, entry))
                             }
                         }
@@ -396,7 +398,13 @@ private fun PageCard(
 }
 
 @Composable
-private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun CellView(
+    entry: DraftEntry?,
+    apps: InstalledAppIndex,
+    modifier: Modifier = Modifier,
+    folderApps: List<String>? = null,
+    onClick: () -> Unit,
+) {
     Column(
         modifier = modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -426,7 +434,7 @@ private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modi
             is DraftEntry.Folder -> {
                 Surface(iconModifier, shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                     Column(Modifier.padding(7.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        for (rowKeys in entry.appKeys.take(4).chunked(2)) {
+                        for (rowKeys in (folderApps ?: entry.appKeys).take(4).chunked(2)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                 for (key in rowKeys) {
                                     apps[key]?.let { Image(it.icon.asImageBitmap(), null, Modifier.size(14.dp)) }
@@ -502,12 +510,13 @@ private fun AppPickerDialog(
 private fun FolderDialog(
     apps: InstalledAppIndex,
     folder: DraftEntry.Folder,
+    contents: List<String>,
     onSave: (DraftEntry.Folder) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf(folder.name) }
-    var keys by remember { mutableStateOf(folder.appKeys) }
+    var keys by remember { mutableStateOf(contents) }
     var adding by remember { mutableStateOf(false) }
     if (adding) {
         AppPickerDialog(
@@ -550,7 +559,7 @@ private fun FolderDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(folder.copy(name = name.trim().ifEmpty { folder.name }, appKeys = keys)) }) {
+            TextButton(onClick = { onSave(folder.copy(name = name.trim().ifEmpty { folder.name }, appKeys = keys, edited = true)) }) {
                 Text(stringResource(R.string.layout_import_save))
             }
         },

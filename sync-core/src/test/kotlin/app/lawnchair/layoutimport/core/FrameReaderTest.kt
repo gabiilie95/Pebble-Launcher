@@ -53,4 +53,52 @@ class FrameReaderTest {
         val read = FrameReader.read(f.VIDEO_WIDTH, f.VIDEO_HEIGHT, listOf(f.videoHome[0], f.videoHome[0], f.videoHome[1]))
         assertTrue(read.all { it is FrameContent.Home })
     }
+
+    // ------------------------------------------------------------------ real recording, real OCR
+
+    private val r = RecordingFixture
+
+    private fun readRecording(): Map<String, FrameContent> {
+        val read = FrameReader.read(r.WIDTH, r.HEIGHT, r.frames.map { it.second })
+        return r.frames.map { it.first }.zip(read).toMap()
+    }
+
+    @Test
+    fun `recording - opened folders are found by the dimmed home screen behind them`() {
+        val read = readRecording()
+        val folders = read.filterValues { it is FrameContent.OpenFolder }.mapValues { (_, c) -> (c as FrameContent.OpenFolder).name }
+        assertEquals(
+            mapOf(
+                "1.25" to "Entertainment", "2.25" to "Entertainment", "4.0" to null, "7.4" to "Music", "9.0" to "YouTube",
+                "10.5" to "Mail", "14.25" to "Finance", "15.25" to "Finance", "17.75" to "", "20.25" to "Proton", "23.0" to null,
+            ),
+            folders,
+        )
+        val home = read.filterValues { it is FrameContent.Home }.keys
+        assertEquals(setOf("0.25", "13.25", "26.25", "28.25"), home)
+        assertTrue(read.values.none { it is FrameContent.Home && it.duplicateOf != null })
+    }
+
+    @Test
+    fun `recording - a folder's apps leave out the dimmed labels around it and text inside icons`() {
+        fun apps(time: String) = (readRecording().getValue(time) as FrameContent.OpenFolder).apps.map { it.text }
+        // Covered home labels show through as fragments ("Duc", "Ide", "DR" on the phone); they are dimmed.
+        assertEquals(listOf("Gmail", "Outlook", "Proton Mail"), apps("10.5"))
+        // "HBO max" and "prime video" drawn in icons are not apps.
+        assertEquals(
+            listOf("Plex", "Netflix", "Jellyfin", "Apple TV", "HBO Max", "Moonfin", "Prime Video", "Paramount+", "VOYO Rom..."),
+            apps("1.25"),
+        )
+        // A cut-off name that starts like a weekday is still a label.
+        assertTrue("Rocket Mon..." in apps("14.25"))
+        assertEquals(listOf("Proton Pass", "Proton Auth...", "Proton VPN", "Proton Drive"), apps("20.25"))
+        assertEquals(listOf("Termius", "aRDP Free"), apps("17.75"))
+    }
+
+    @Test
+    fun `recording - the same home page seen again is marked as a duplicate`() {
+        val frames = listOf(r.frame("13.25"), r.frame("28.25"), r.frame("13.25"))
+        val read = FrameReader.read(r.WIDTH, r.HEIGHT, frames)
+        assertEquals(listOf(null, null, 0), read.map { (it as FrameContent.Home).duplicateOf })
+    }
 }

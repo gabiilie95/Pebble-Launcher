@@ -37,8 +37,10 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         val lines = result.textBlocks.flatMap { block ->
             block.lines.mapNotNull { line ->
                 val box = line.boundingBox?.toBox() ?: return@mapNotNull null
-                val words = line.elements.mapNotNull { e -> e.boundingBox?.let { TextLine(e.text, it.toBox()) } }
-                OcrLine(line.text, box, words.ifEmpty { listOf(TextLine(line.text, box)) })
+                val words = line.elements.mapNotNull { e ->
+                    e.boundingBox?.let { TextLine(e.text, it.toBox(), image.bitmap.textBrightness(it)) }
+                }
+                OcrLine(line.text, box, words.ifEmpty { listOf(TextLine(line.text, box, image.bitmap.textBrightness(line.boundingBox!!))) })
             }
         }
         return Recognized(image, lines)
@@ -60,11 +62,14 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         var dock: List<Pair<Int, DraftEntry.App>> = emptyList()
         var dockSlots = 0
         val ignored = mutableListOf<String>()
-        val panelNames = HashMap<Int, String>()
-        val pages = recognized.mapIndexed { id, r ->
+        val ignoredLabels = mutableListOf<IgnoredLabel>()
+        val panelNames = HashMap<Int, String?>()
+        val pages = recognized.mapIndexedNotNull { id, r ->
             val bitmap = r.image.bitmap
             when (val content = contents.getValue(r)) {
                 is FrameContent.Home -> {
+                    // The same page again (swiping back, or after closing a folder) adds nothing.
+                    if (content.duplicateOf != null) return@mapIndexedNotNull null
                     val grid = content.grid
                     if (dock.isEmpty()) {
                         findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let {
@@ -74,7 +79,10 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                     }
                     val items = grid.labels.mapNotNull { label ->
                         val entry = resolve(bitmap, label)
-                        if (entry == null) ignored += label.text
+                        if (entry == null) {
+                            ignored += label.text
+                            if (!label.wide) ignoredLabels += IgnoredLabel(id, label.cell, label.text)
+                        }
                         entry?.let { label.cell to it }
                     }
                     DraftPage(
@@ -88,12 +96,14 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                 }
 
                 is FrameContent.OpenFolder -> {
-                    panelNames[id] = content.name
                     val items = content.apps.mapNotNull { label ->
                         val entry = resolve(bitmap, label, folders = false)
                         if (entry == null) ignored += label.text
                         entry?.let { label.cell to it }
                     }
+                    // A folder frame whose labels could not be read has nothing to add.
+                    if (items.isEmpty()) return@mapIndexedNotNull null
+                    panelNames[id] = content.name
                     DraftPage(
                         id = id,
                         sourceIndex = r.image.sourceIndex,
@@ -106,7 +116,10 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                 }
             }
         }
-        return linkFolderPages(ImportDraft(pages, dockSlots, dock, ignored), panelNames)
+        val draft = linkFolderPages(ImportDraft(pages, dockSlots, dock, emptyList()), panelNames, ignoredLabels)
+        // Labels that became folders once their opened panel was seen are no longer ignored.
+        val used = draft.folders.map { it.label }.toSet()
+        return draft.copy(ignored = ignored.filterNot { it in used })
     }
 
     /**
@@ -136,43 +149,70 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         return found
     }
 
+    /** A home label that matched no app, kept in case an opened folder shows it was a folder's name. */
+    private data class IgnoredLabel(val pageId: Int, val cell: Cell, val text: String)
+
     /**
      * Links each opened-folder page to its folder on the home pages: by name, or for a folder
-     * without one by the apps its icon showed. The next page of a big folder (swiped sideways in
-     * the panel) shows other apps, so it follows the page before it.
+     * without one (or whose title was not read) by the apps its icon showed. The next page of a big
+     * folder (swiped sideways in the panel) shows other apps, so it follows the page before it.
      */
-    private fun linkFolderPages(draft: ImportDraft, panelNames: Map<Int, String>): ImportDraft {
+    private fun linkFolderPages(draft: ImportDraft, panelNames: Map<Int, String?>, ignoredLabels: List<IgnoredLabel>): ImportDraft {
         var pages = draft.pages
         // The page just before: its id, its panel's name and the folder it was linked to.
-        var previous: Triple<Int, String, String>? = null
-        for (pageId in pages.map { it.id }.filter { it in panelNames }) {
-            val name = panelNames.getValue(pageId)
+        var previous: Triple<Int, String?, String>? = null
+        val pageIds = pages.map { it.id }
+        for (pageId in pageIds.filter { it in panelNames }) {
+            val name = panelNames[pageId]
             val page = pages.first { it.id == pageId }
             val homePages = pages.filter { it.role == PageRole.HOME }
             val folders = homePages.flatMap { p -> p.items.mapNotNull { it.second as? DraftEntry.Folder } }
             val keys = page.items.mapNotNull { (it.second as? DraftEntry.App)?.appKey }.toSet()
-            var folderId = if (name.isNotEmpty()) {
+            var folderId = if (!name.isNullOrEmpty()) {
                 folders.firstOrNull { NameMatcher.score(it.name, name) >= 0.9f }?.id
             } else {
-                folders.filter { it.name.isEmpty() }
+                folders.filter { name == null || it.name.isEmpty() }
                     .map { it to it.appKeys.count { key -> key in keys } }
                     .filter { it.second > 0 }
                     .maxByOrNull { it.second }?.first?.id
             }
             val before = previous
-            if (folderId == null && before != null && before.first == pageId - 1 && before.second == name) folderId = before.third
-            if (folderId == null && name.isNotEmpty()) {
-                // The folder's label was read as an app's (a folder named after an app it holds):
-                // its panel shows it is a folder.
-                val home = homePages.firstNotNullOfOrNull { p ->
-                    p.items.firstOrNull { (_, e) -> e is DraftEntry.App && NameMatcher.score(e.label, name) >= 0.9f }?.let { p to it }
+            // Ids are frame positions: a home frame in between (even a repeat that was dropped) means
+            // the folder was closed.
+            val follows = before != null && before.first == pageId - 1
+            if (folderId == null && follows && (before!!.second == name || name == null)) folderId = before.third
+            if (folderId == null && !name.isNullOrEmpty()) {
+                // The folder's label was read as an app's (a folder named after an app) or matched
+                // nothing: its opened panel shows it is a folder.
+                val asApp = homePages.firstNotNullOfOrNull { p ->
+                    p.items.firstOrNull { (_, e) -> e is DraftEntry.App && NameMatcher.score(e.label, name) >= 0.9f }?.let { p.id to it.first }
                 }
+                val home = asApp ?: ignoredLabels.firstOrNull { NameMatcher.score(it.text, name) >= 0.9f }
+                    ?.takeIf { label -> homePages.any { it.id == label.pageId } }?.let { it.pageId to it.cell }
                 if (home != null) {
-                    val (homePage, item) = home
-                    val folder = DraftEntry.Folder(item.second.label, item.second.label, emptyList(), id = "named-${homePage.id}-${item.first.col}-${item.first.row}")
+                    val (homePageId, cell) = home
+                    val label = homePages.first { it.id == homePageId }.items.firstOrNull { it.first == cell }?.second?.label
+                        ?: ignoredLabels.first { it.pageId == homePageId && it.cell == cell }.text
+                    val folder = DraftEntry.Folder(label, label, emptyList(), id = "named-$homePageId-${cell.col}-${cell.row}")
                     pages = pages.map { p ->
-                        if (p.id != homePage.id) p else p.copy(items = p.items.map { if (it === item) it.first to folder else it })
+                        if (p.id != homePageId) p else p.copy(items = p.items.filterNot { it.first == cell } + (cell to folder))
                     }
+                    folderId = folder.id
+                }
+            }
+            if (folderId == null) {
+                // Its folder was not recognised on any home page (an unnamed folder whose preview did
+                // not match, for one): keep the apps in a folder on the page it was opened from,
+                // in the first free cell. The user can move it after importing.
+                val homePage = pages.take(pages.indexOfFirst { it.id == pageId }).lastOrNull { it.role == PageRole.HOME }
+                val cell = homePage?.let { p ->
+                    val taken = p.items.map { it.first }.toSet()
+                    (0 until maxOf(p.rows, 1) + 1).asSequence().flatMap { row -> (0 until p.columns).asSequence().map { Cell(it, row) } }
+                        .firstOrNull { it !in taken }
+                }
+                if (homePage != null && cell != null) {
+                    val folder = DraftEntry.Folder(name.orEmpty(), name.orEmpty(), emptyList(), id = "opened-$pageId")
+                    pages = pages.map { p -> if (p.id == homePage.id) p.copy(items = p.items + (cell to folder)) else p }
                     folderId = folder.id
                 }
             }
@@ -201,12 +241,14 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         if (folderApps != null && (nameMatch == null || (icons[nameMatch] ?: 0f) < FOLDER_NOT_APP_ICON)) {
             return DraftEntry.Folder(text, text, folderApps)
         }
-        val strongIcons = icons.filterValues { it >= 0.7f }
-        val best = MatchResolver.resolve(names.filterValues { it >= NameMatcher.DEFAULT_MIN_SCORE }, strongIcons).firstOrNull()
-            ?: MatchResolver.resolve(names, strongIcons).firstOrNull()
+        // Every app's icon score goes in, so an icon that is clearly not the named app's can veto it.
+        val best = MatchResolver.resolve(names, icons).firstOrNull()
         return when {
             best != null -> DraftEntry.App(text, best.key, best.combined)
-            names.isNotEmpty() || strongIcons.isNotEmpty() -> DraftEntry.App(text, null, 0f)
+
+            // Ask only when there is real evidence; anything weaker is text that is not an app.
+            names.values.any { it >= NameMatcher.DEFAULT_MIN_SCORE } || icons.values.any { it >= UNSURE_ICON } -> DraftEntry.App(text, null, 0f)
+
             else -> null
         }
     }
@@ -285,7 +327,39 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
 
         /** Below this, the icon above an app-named label is not that app's icon. */
         const val FOLDER_NOT_APP_ICON = 0.8f
+
+        /** An icon this close to an app's is worth asking about, even with an unreadable name. */
+        const val UNSURE_ICON = 0.75f
     }
 
     private fun Rect.toBox() = Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+
+    /**
+     * How bright text is drawn: the 95th percentile of luma in its box (the glyphs, not the
+     * background around them). A launcher dims the home screen behind an opened folder.
+     */
+    private fun Bitmap.textBrightness(rect: Rect): Float? {
+        val left = rect.left.coerceIn(0, width)
+        val top = rect.top.coerceIn(0, height)
+        val right = rect.right.coerceIn(0, width)
+        val bottom = rect.bottom.coerceIn(0, height)
+        if (right - left < 2 || bottom - top < 2) return null
+        val stepX = maxOf(1, (right - left) / 24)
+        val stepY = maxOf(1, (bottom - top) / 12)
+        val histogram = IntArray(256)
+        var n = 0
+        for (y in top until bottom step stepY) {
+            for (x in left until right step stepX) {
+                val p = getPixel(x, y)
+                histogram[((p shr 16 and 0xFF) * 299 + (p shr 8 and 0xFF) * 587 + (p and 0xFF) * 114) / 1000]++
+                n++
+            }
+        }
+        var seen = 0
+        for (v in 255 downTo 0) {
+            seen += histogram[v]
+            if (seen >= n * 0.05f) return v.toFloat()
+        }
+        return null
+    }
 }

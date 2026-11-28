@@ -67,4 +67,26 @@ class FrameSelectorTest {
         val many = (0 until 30).flatMap { listOf(page(it), page(it), blend(page(it), page(it + 1), 0.5f)) }
         assertEquals(5, FrameSelector.select(frames(*many.toTypedArray()), FrameSelector.Options(maxFrames = 5)).size)
     }
+
+    /** Thumbnails (36×80) of a real recording sampled 4 times a second, as the importer samples it. */
+    private fun recording(): List<FrameSelector.Frame> {
+        val strip = javax.imageio.ImageIO.read(javaClass.getResource("/layoutimport/recording-thumbnails.png")!!)
+        return (0 until strip.height / 80).map { i ->
+            val luma = IntArray(36 * 80) { p -> strip.raster.getSample(p % 36, i * 80 + p / 36, 0) }
+            FrameSelector.Frame(i * 250L, luma, width = 36)
+        }
+    }
+
+    @Test
+    fun `a real recording gives each page and each opened folder page once`() {
+        val picked = FrameSelector.select(recording()).map { it.timeMs }
+        // Home page 1, Entertainment (2 pages), Google, Music, YouTube, Mail, home page 2,
+        // Finance (2 pages), an unnamed folder, Proton, another unnamed folder, home pages 3 and 4,
+        // and the last frame, where the recording controls cover part of page 4 (the analyzer drops
+        // it as a page already seen).
+        assertEquals(16, picked.size, "$picked")
+        // Two opened unnamed folders in the same place, paging inside a folder, and a folder opening
+        // over its page all count as new.
+        for (t in listOf(1250L, 2250L, 15250L, 23000L)) assertTrue(picked.any { kotlin.math.abs(it - t) <= 500 }, "$t in $picked")
+    }
 }

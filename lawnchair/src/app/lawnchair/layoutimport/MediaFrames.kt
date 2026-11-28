@@ -58,7 +58,7 @@ object MediaFrames {
                 val frame = retriever.getFrameAtTime(t * 1000, MediaMetadataRetriever.OPTION_CLOSEST) ?: return@mapNotNull null
                 val luma = frame.thumbnailLuma()
                 frame.recycle()
-                FrameSelector.Frame(t, luma)
+                FrameSelector.Frame(t, luma, THUMB_W)
             }
             return FrameSelector.select(samples).mapNotNull { picked ->
                 retriever.getFrameAtTime(picked.timeMs * 1000, MediaMetadataRetriever.OPTION_CLOSEST)
