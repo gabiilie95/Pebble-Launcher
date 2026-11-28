@@ -58,15 +58,38 @@ jobs:
       - name: Write signing info
         env:
           KEYSTORE: ${{ secrets.HARBOR_KEYSTORE }}
+          STORE_PASSWORD: ${{ secrets.HARBOR_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.HARBOR_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.HARBOR_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE" ]; then
-            echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/harbor.jks"
+            # Whitespace (a pasted line break) is not part of the base64 text.
+            printf '%s' "$KEYSTORE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/harbor.jks"
+            # The secrets come in through env, so $, ` and " in a password reach the file as typed.
+            # A pasted trailing line break is dropped, and \ is escaped for java.util.Properties.
+            trim() { local v="${1%$'\n'}"; printf '%s' "${v%$'\r'}"; }
+            STORE_PASSWORD="$(trim "$STORE_PASSWORD")"
+            KEY_PASSWORD="$(trim "$KEY_PASSWORD")"
+            KEY_ALIAS="$(trim "$KEY_ALIAS")"
+            export STORE_PASSWORD
+            prop() { printf '%s=%s\n' "$1" "${2//\\/\\\\}"; }
             {
-              echo "storePassword=${{ secrets.HARBOR_KEYSTORE_PASSWORD }}"
-              echo "keyAlias=${{ secrets.HARBOR_KEY_ALIAS }}"
-              echo "keyPassword=${{ secrets.HARBOR_KEY_PASSWORD }}"
-              echo "storeFile=$RUNNER_TEMP/harbor.jks"
+              prop storePassword "$STORE_PASSWORD"
+              prop keyAlias "$KEY_ALIAS"
+              prop keyPassword "$KEY_PASSWORD"
+              prop storeFile "$RUNNER_TEMP/harbor.jks"
             } > keystore.properties
+            # Check the store password before the build spends 9 minutes on it.
+            for name in STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+              if [ -z "${!name}" ]; then
+                echo "::error::HARBOR_KEYSTORE is set, but the HARBOR_${name/STORE_PASSWORD/KEYSTORE_PASSWORD} secret is empty or missing."
+                exit 1
+              fi
+            done
+            if ! keytool -list -keystore "$RUNNER_TEMP/harbor.jks" -storepass:env STORE_PASSWORD > /dev/null 2>&1; then
+              echo "::error::HARBOR_KEYSTORE_PASSWORD does not open HARBOR_KEYSTORE."
+              exit 1
+            fi
           else
             echo "::warning::HARBOR_KEYSTORE is not set; the APK is signed with a throwaway debug key."
           fi
