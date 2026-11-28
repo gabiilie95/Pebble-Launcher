@@ -102,7 +102,9 @@ object GridDetector {
     private const val ON_ROW = 0.3f
 
     private val widgetText = listOf(
-        Regex("""\b(mon|tue|wed|thu|fri|sat|sun)(day|sday|nesday|rsday|urday)?\b[,.]?""", RegexOption.IGNORE_CASE),
+        // A weekday followed by a comma, a number or nothing ("Sat, Nov 28", "Mon 6:30", "Saturday"),
+        // not a cut-off app name ("Rocket Mon...").
+        Regex("""\b(mon|tue|wed|thu|fri|sat|sun)(day|sday|nesday|rsday|urday)?(,|\s+\d|\s*$)""", RegexOption.IGNORE_CASE),
         Regex("""\b(today|tomorrow|tonight|yesterday)\b""", RegexOption.IGNORE_CASE),
         Regex("""-?\d+\s*°"""),
         Regex("""\d{1,2}[:.]\d{2}"""),
@@ -155,6 +157,7 @@ object GridDetector {
                         maxOf(last.box.right, word.box.right),
                         maxOf(last.box.bottom, word.box.bottom),
                     ),
+                    listOfNotNull(last.brightness, word.brightness).maxOrNull(),
                 )
             } else {
                 out += word

@@ -37,18 +37,28 @@ The imported layout is an ordinary layout: it syncs to the device's group and is
   are centred), and counts rows from the top of the grid, so rows below a widget land correctly.
   A label centred between two columns is a 2×2 big folder (or widget text, dropped when no app
   icons are inside).
-- `FrameReader` / `FolderPanels`: sort frames into home pages and opened folders. An opened
-  folder's title is text off the grid that is a folder name seen elsewhere on the home pages, or
-  "Edit Name"; its apps are the labels above it that are not on a plain home frame at the same
-  place. Unnamed home folders have no label, so empty cells are checked for a folder preview icon,
-  and an unnamed opened folder is linked to the one whose preview shows the same apps.
+- `FrameReader` / `FolderPanels`: sort frames into home pages and opened folders. The analyzer
+  measures how bright each word is drawn; launchers dim the home screen behind an opened folder, so
+  a frame whose home labels are dimmed is an opened folder, and its bright labels are the folder's
+  apps (text drawn inside icons, like "HBO max", is dropped). The folder's name is the text below
+  them, or "Edit Name" for a folder without one. Without brightness (tests, older fixtures) the
+  title alone is used. A home page seen again is dropped as a repeat.
+- Folders are linked to their opened pages by name, or by the apps their preview icon shows. A
+  label that read as an app's or as nothing becomes a folder once its opened page is seen. An opened
+  folder that matches nothing on the home pages is kept as a folder in the first free cell of the
+  page it was opened from.
+- `FrameSelector` compares frames region by region, so opening a folder or paging inside one counts
+  as a new frame, while a page seen again (a ticking clock aside) does not.
 - The installed app list (`InstalledAppIndex`) must load on the launcher's model thread: the icon
   cache refuses other threads. Loading it elsewhere left the list empty, which is why nothing matched
   in the first build.
 - Matching: `NameMatcher` (normalisation, ellipsis truncation, OCR confusions, edit distance) plus
   `IconDescriptor` (colour and brightness pattern of the inside of the icon, compared with the icon
-  Harbor draws for each installed app), combined by `MatchResolver`. A label that is not an app name
-  and whose icon contains 2 to 4 recognisable small app icons becomes a folder.
+  Harbor draws for each installed app), combined by `MatchResolver`. It prefers leaving an item as
+  "?" to guessing: a full name needs an icon that is not clearly another app's (a folder named
+  "Google" is not the Google app), a partly read name needs an icon that looks like the app, and an
+  icon alone must match closely. Text with no real evidence (widget text, contact names) is left out.
+  A label whose icon contains 2 to 4 recognisable small app icons becomes a folder.
 - `LayoutMapper` fits pages to this device's grid: positions are kept where they fit, squeezed when
   the grid is smaller, moved to the nearest free cell on collisions, and spilled onto extra pages, so
   nothing is dropped. The first page keeps its top row free for At a Glance when it is on.
