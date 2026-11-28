@@ -759,6 +759,17 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // [Harbor] At a Glance weather without the Google app, and timers
+    val smartspaceWeather = preference(
+        key = booleanPreferencesKey("harbor_smartspace_weather"),
+        defaultValue = true,
+    )
+
+    val smartspaceTimers = preference(
+        key = booleanPreferencesKey("harbor_smartspace_timers"),
+        defaultValue = true,
+    )
+
     val smartspaceOnboarding = preference(
         key = booleanPreferencesKey("enable_smartspace_onboarding"),
         defaultValue = true,

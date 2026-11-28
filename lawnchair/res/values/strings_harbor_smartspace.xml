@@ -10,4 +10,17 @@
     <string name="smartspace_next_alarm_description">Alarm set for %1$s</string>
     <string name="smartspace_dnd_description">Do Not Disturb is on</string>
     <string name="smartspace_calendar_permission_denied">Calendar access is needed to show upcoming events.</string>
+    <string name="smartspace_timers">Timers and stopwatches</string>
+    <!-- %1$s is a time, such as 3:45 PM -->
+    <string name="smartspace_timer_ends_at">Ends at %1$s</string>
+    <string name="smartspace_stopwatch_running">Stopwatch running</string>
+    <string name="smartspace_weather_open_meteo">Weather (Open-Meteo)</string>
+    <string name="smartspace_weather_permission_denied">Location access is needed to show the weather.</string>
+    <string name="weather_clear">Clear</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_snow">Snow</string>
+    <string name="weather_thunderstorm">Thunderstorm</string>
 </resources>

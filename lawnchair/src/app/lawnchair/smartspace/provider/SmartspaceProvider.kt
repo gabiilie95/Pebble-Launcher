@@ -30,13 +30,17 @@ class SmartspaceProvider @Inject constructor(
         BatteryStatusProvider(context),
         TorchProvider(context),
         NowPlayingProvider(context),
-        CalendarEventsProvider(context), // [Harbor]
+        // [Harbor] Pixel-style sources
+        WeatherProvider(context),
+        CalendarEventsProvider(context),
+        TimerProvider(context),
         OnboardingProvider(context),
     )
 
     private val state = dataSources
         .map { it.targets }
         .reduce { acc, flow -> flow.combine(acc) { a, b -> a + b } }
+        .map { it.copy(targets = mergeWeatherTargets(it.targets)) } // [Harbor] one date card
         .shareIn(
             MainScope(),
             SharingStarted.WhileSubscribed(),

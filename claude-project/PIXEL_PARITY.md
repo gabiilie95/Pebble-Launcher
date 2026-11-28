@@ -26,11 +26,11 @@ customization afterwards.
 
 | Gap | Pixel behaviour | Plan |
 |---|---|---|
-| **Next alarm in At a Glance** | Alarm bell and time next to the date when an alarm is due within 12 hours | PR 1. Uses public `AlarmManager.getNextAlarmClock()`. Fills the existing (unused) extras row of the date card. |
-| **Do Not Disturb indicator** | DND icon next to the date | PR 1. `NotificationManager.getCurrentInterruptionFilter()`, same extras row. |
-| **Upcoming calendar events** | Card for the next event (starting soon or in progress) | PR 1. New `CalendarEventsProvider` reading `CalendarContract.Instances`, needs `READ_CALENDAR`. |
-| **Weather without the Google app** | Temperature and condition icon next to the date | PR 2. Free Open-Meteo forecast API (no key) plus coarse location. Pixel uses Google's weather service, which is not public. |
-| **Timers and stopwatches** | Running timer shown in At a Glance | PR 2. Read the Clock app's ongoing timer notification through the existing notification listener. |
+| **Next alarm in At a Glance** | Alarm bell and time next to the date when an alarm is due within 12 hours | PR #3. Uses public `AlarmManager.getNextAlarmClock()`. Fills the existing (unused) extras row of the date card. |
+| **Do Not Disturb indicator** | DND icon next to the date | PR #3. `NotificationManager.getCurrentInterruptionFilter()`, same extras row. |
+| **Upcoming calendar events** | Card for the next event (starting soon or in progress) | PR #3. New `CalendarEventsProvider` reading `CalendarContract.Instances`, needs `READ_CALENDAR`. |
+| **Weather without the Google app** | Temperature and condition icon next to the date | PR #3. New `WeatherProvider`: free Open-Meteo forecast API (no key) plus coarse location rounded to ~1 km; the Google app's reading wins when both exist. Pixel uses Google's weather service, which is not public. |
+| **Timers and stopwatches** | Running timer shown in At a Glance | PR #3. New `TimerProvider`: reads the Clock app's ongoing timer notification through the existing notification listener. |
 | Wallpaper & style grid / icon options from the system picker | Pixel's picker talks to Pixel Launcher | Later. Launcher3's `GridCustomizationsProvider` exists; whether the system picker talks to a third-party launcher depends on the device. Needs a device test. |
 
 ## 3. Hard limits (cannot be matched by a normal app)
