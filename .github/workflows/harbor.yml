@@ -102,7 +102,7 @@ jobs:
           gh release delete dev-latest -y --cleanup-tag || true
           gh release create dev-latest "out/$APK_NAME" --prerelease --target "$GITHUB_SHA" \
             --title "Harbor dev build ${GITHUB_RUN_NUMBER}" \
-            --notes "Latest debug build of \`dev\` at ${GITHUB_SHA::7}. Installs as io.github.gabiilie95.harbor.debug next to a release build."
+            --notes "Latest debug build of \`dev\` at ${GITHUB_SHA::7}. Installs as com.ilieinc.harborlauncher.debug next to a release build."
       - name: Publish release
         if: env.IS_TAG == 'true'
         env:

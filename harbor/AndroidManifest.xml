@@ -9,16 +9,16 @@
 
     <application>
         <service
-            android:name="app.lawnchair.update.UpdateJobService"
+            android:name="com.ilieinc.harborlauncher.update.UpdateJobService"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <receiver
-            android:name="app.lawnchair.update.UpdateActionReceiver"
+            android:name="com.ilieinc.harborlauncher.update.UpdateActionReceiver"
             android:exported="false" />
 
         <activity
-            android:name="app.lawnchair.update.UpdateInstallActivity"
+            android:name="com.ilieinc.harborlauncher.update.UpdateInstallActivity"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="false"

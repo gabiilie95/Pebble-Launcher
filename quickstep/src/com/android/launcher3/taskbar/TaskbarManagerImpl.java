@@ -127,7 +127,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.function.IntConsumer;
 
-import app.lawnchair.LawnchairApp;
+import com.ilieinc.harborlauncher.HarborApp;
 
 /**
  * Class to manage taskbar lifecycle
@@ -1177,7 +1177,7 @@ public class TaskbarManagerImpl implements DisplayDecorationListener {
 
         removeRecreationListener(mPrimaryDisplayId);
 
-        if (LawnchairApp.isRecentsEnabled()) {
+        if (HarborApp.isRecentsEnabled()) {
             SettingsCache.INSTANCE.get(mPrimaryWindowContext)
                 .unregister(USER_SETUP_COMPLETE_URI, mOnSettingsChangeListener);
             SettingsCache.INSTANCE.get(mPrimaryWindowContext)

@@ -18,10 +18,10 @@
 }
 
 # Lawnchair specific rules.
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairProto$* { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairApp { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairLauncher { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.compatlib.** { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborProto$* { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborApp { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborLauncher { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.compatlib.** { *; }
 
 -keep,allowshrinking,allowoptimization class com.google.protobuf.Timestamp { *; }
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }

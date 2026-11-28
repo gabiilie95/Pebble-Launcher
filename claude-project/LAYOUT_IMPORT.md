@@ -66,8 +66,8 @@ The imported layout is an ordinary layout: it syncs to the device's group and is
   Undo), writes rows to the favorites table through `ModelDbController` (which fires the cloud sync
   change listener) and reloads the model.
 
-The pure logic is in `sync-core/src/main/kotlin/app/lawnchair/layoutimport/core/` with unit tests;
-the Android code is in `lawnchair/src/app/lawnchair/layoutimport/` and the screen is
+The pure logic is in `sync-core/src/main/kotlin/com/ilieinc/harborlauncher/layoutimport/core/` with unit tests;
+the Android code is in `launcher/src/com/ilieinc/harborlauncher/layoutimport/` and the screen is
 `LayoutImportPreferences.kt`.
 
 ## Limits

@@ -1,0 +1,47 @@
+package com.ilieinc.harborlauncher.gestures.config
+
+import android.app.Activity
+import android.content.Context
+import com.android.launcher3.R
+import com.ilieinc.harborlauncher.BlankActivity
+import com.ilieinc.harborlauncher.ui.preferences.PreferenceActivity
+import com.ilieinc.harborlauncher.ui.preferences.navigation.GesturesPickApp
+import com.ilieinc.harborlauncher.util.kotlinxJson
+
+sealed class GestureHandlerOption(
+    private val labelRes: Int,
+    val iconRes: Int,
+    val configClass: Class<*>,
+) {
+    fun getLabel(context: Context) = context.getString(labelRes)
+
+    abstract suspend fun buildConfig(activity: Activity): GestureHandlerConfig?
+
+    sealed class Simple(labelRes: Int, iconRes: Int, val obj: GestureHandlerConfig) : GestureHandlerOption(labelRes, iconRes, obj::class.java) {
+        constructor(obj: GestureHandlerConfig.Simple) : this(obj.labelRes, obj.iconRes, obj)
+        override suspend fun buildConfig(activity: Activity) = obj
+    }
+
+    data object NoOp : Simple(GestureHandlerConfig.NoOp)
+    data object Sleep : Simple(GestureHandlerConfig.Sleep)
+    data object Recents : Simple(GestureHandlerConfig.Recents)
+    data object OpenNotifications : Simple(GestureHandlerConfig.OpenNotifications)
+    data object OpenQuickSettings : Simple(GestureHandlerConfig.OpenQuickSettings)
+    data object OpenAppDrawer : Simple(GestureHandlerConfig.OpenAppDrawer)
+    data object OpenAppSearch : Simple(GestureHandlerConfig.OpenAppSearch)
+    data object OpenSearch : Simple(GestureHandlerConfig.OpenSearch)
+    data object OpenAssistant : Simple(GestureHandlerConfig.OpenAssistant)
+
+    data object OpenApp : GestureHandlerOption(
+        R.string.gesture_handler_open_app_option,
+        R.drawable.ic_launcher_home,
+        GestureHandlerConfig.OpenApp::class.java,
+    ) {
+        override suspend fun buildConfig(activity: Activity): GestureHandlerConfig? {
+            val intent = PreferenceActivity.createIntent(activity, GesturesPickApp)
+            val result = BlankActivity.startBlankActivityForResult(activity, intent)
+            val configString = result.data?.getStringExtra("config") ?: return null
+            return kotlinxJson.decodeFromString(configString)
+        }
+    }
+}

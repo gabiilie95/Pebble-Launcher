@@ -15,7 +15,7 @@
  */
 package com.android.quickstep.util;
 
-import static app.lawnchair.util.LawnchairUtilsKt.supportsRoundedCornersOnWindows;
+import static com.ilieinc.harborlauncher.util.HarborUtilsKt.supportsRoundedCornersOnWindows;
 
 import android.content.Context;
 import android.content.res.Resources;

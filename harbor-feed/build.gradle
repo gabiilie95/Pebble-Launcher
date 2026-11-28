@@ -15,10 +15,10 @@ plugins {
 }
 
 android {
-    namespace "io.github.gabiilie95.harbor.feed"
+    namespace "com.ilieinc.harborlauncher.feed"
 
     defaultConfig {
-        applicationId "io.github.gabiilie95.harbor.feed"
+        applicationId "com.ilieinc.harborlauncher.feed"
         versionCode 1
         versionName "1.0"
     }

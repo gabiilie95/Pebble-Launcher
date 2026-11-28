@@ -20,7 +20,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
 |---|---|
 | Name | **Harbor** (the earlier working name was Pebble, so the repo is still called Pebble-Launcher) |
 | Repo | `github.com/gabiilie95/Pebble-Launcher` (private), branch `main` |
-| Application ID | `io.github.gabiilie95.harbor` (debug builds: `io.github.gabiilie95.harbor.debug`) |
+| Application ID | `com.ilieinc.harborlauncher` (debug builds: `com.ilieinc.harborlauncher.debug`) |
 | Base | Lawnchair `16-dev` at upstream commit `fc100ae9095a83b8b51c447a3b0a4ce2b399ad59` |
 
 ## 2. Decisions and why
@@ -36,7 +36,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
      because it could never feel identical to Pixel Launcher. It is not in the repo.
 3. **Licensing.** Lawnchair's `LICENSE.txt` is Apache-2.0, but 12 source files carry GPL-3 headers. That is fine for
    private use. Distributing builds would bring in GPL obligations. Keep `LICENSE.txt` and Lawnchair's attribution.
-4. **Sync payload = Lawnchair's own backup zip** (`LawnchairBackup`):
+4. **Sync payload = Lawnchair's own backup zip** (`HarborBackup`):
    - `launcher.db` (the layout), the launcher preference files, and the Room DB named `preferences` (icon and
      folder overrides). The wallpaper is not included.
    - Restoring goes through Launcher3's `RestoreDbTask`, so the layout is re-fitted to the target device's grid,
@@ -63,12 +63,12 @@ An Android launcher for personal use on the owner's own devices (private repo):
 | Path | What it is |
 |---|---|
 | `sync-core/` | Pure-Kotlin JVM module, unit-tested. `SyncDecider` (push/pull/ask decisions), `Groups.kt` (group and device rules), `Chunker` and `Fingerprint` (chunking, SHA-256, change fingerprints), `PayloadMeta` (metadata plus version gating). |
-| `lawnchair/src/app/lawnchair/sync/` | Android side. `CloudSyncManager` (policy and orchestration, singleton via `MainThreadInitializedObject`), `CloudStore` (Firestore I/O), `AuthManager` (email/password and Google via Credential Manager), `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs` (device-local bookkeeping), `FirebaseConfig`, `TaskExt` (`Task.await()`). |
-| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
-| `lawnchair/res/values/strings_cloud_sync.xml`, `lawnchair/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
+| `launcher/src/com/ilieinc/harborlauncher/sync/` | Android side. `CloudSyncManager` (policy and orchestration, singleton via `MainThreadInitializedObject`), `CloudStore` (Firestore I/O), `AuthManager` (email/password and Google via Credential Manager), `CloudBackup` (adapter over `HarborBackup`), `LocalFingerprint`, `SyncPrefs` (device-local bookkeeping), `FirebaseConfig`, `TaskExt` (`Task.await()`). |
+| `launcher/src/com/ilieinc/harborlauncher/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
+| `launcher/res/values/strings_cloud_sync.xml`, `launcher/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
 | `firebase/firestore.rules`, `firebase/firebase.json` | Security rules. |
-| `sync-core/.../layoutimport/core/`, `lawnchair/src/app/lawnchair/layoutimport/`, `LayoutImportPreferences.kt` | Import a home screen from screenshots or screen recordings (on-device OCR, icon matching, preview, apply). See `LAYOUT_IMPORT.md`. |
-| `harbor-feed/`, `lawnchair/src/app/lawnchair/harbor/HarborFeed.kt` | Harbor Feed, the companion app release builds use to show the Google feed (Lawnfeed only serves Lawnchair). `FeedBridge` trusts it when it has the same signing key. See `FEED.md`. |
+| `sync-core/.../layoutimport/core/`, `launcher/src/com/ilieinc/harborlauncher/layoutimport/`, `LayoutImportPreferences.kt` | Import a home screen from screenshots or screen recordings (on-device OCR, icon matching, preview, apply). See `LAYOUT_IMPORT.md`. |
+| `harbor-feed/`, `launcher/src/com/ilieinc/harborlauncher/HarborFeed.kt` | Harbor Feed, the companion app release builds use to show the Google feed (Lawnfeed only serves Lawnchair). `FeedBridge` trusts it when it has the same signing key. See `FEED.md`. |
 | `claude-project/` | These notes, `HARBOR_SYNC.md` (the user-facing setup and behaviour guide) and `PROJECT_INSTRUCTIONS.md`. |
 | Small upstream edits | See the list below. |
 
@@ -79,8 +79,8 @@ Small edits to upstream files:
 - `settings.gradle`: `include ':sync-core'`.
 - `gradle/libs.versions.toml`: Firebase, Credential Manager, Google ID, and the `kotlin-jvm` plugin.
 - `ModelDbController.java`: a static change listener fired on favorites-table writes, marked `[Harbor]`.
-- `LawnchairApp.kt`: starts the sync manager.
-- `LawnchairLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
+- `HarborApp.kt`: starts the sync manager.
+- `HarborLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
 - `PreferenceActivity.kt`: `onStop` calls `onSettingsChanged`.
 - Navigation route, graph entry and dashboard entry for the new screen.
 - Branding (2026-11-28): `harbor/res` holds the Harbor icons (sailboat adaptive icon, settings icon) and config
@@ -141,7 +141,7 @@ users/{uid}/backups/{backupId}/chunks/{n}             i, data (Blob)
   after the last activity stops).
 - **Incoming layouts** are applied immediately only within 10 seconds of the launcher coming to the foreground (and
   only without a conflict), otherwise when the user leaves the launcher, or right away on "Sync now".
-- **Applying a pulled layout restarts the launcher process.** `LawnchairBackup.restore` replaces the databases
+- **Applying a pulled layout restarts the launcher process.** `HarborBackup.restore` replaces the databases
   directory underneath the running app, so the restart is unavoidable.
 - **After a restore**, the baseline fingerprint is captured 2 seconds after the workspace finishes binding, so that
   restore-time grid migration does not look like a user edit.
@@ -223,7 +223,7 @@ mirror below. It is safe to run again. The `pebble-launcher` cloud environment r
   Firestore needs at runtime.
 - The `licensee` check rejected four license URLs of new transitive dependencies (Play core-common, Play Integrity,
   animal-sniffer-annotations, re2j); they are now allowed in `build.gradle`.
-- ktlint formatting of the sync files and `LawnchairLauncher.kt` imports (`spotlessApply`).
+- ktlint formatting of the sync files and `HarborLauncher.kt` imports (`spotlessApply`).
 
 **Not verified yet:**
 - Running on a device: sign-in, push, pull, the group flows and restore.
@@ -236,7 +236,7 @@ suffixed tag such as `v0.1.0-rc1` is a pre-release). Without the `HARBOR_KEYSTOR
 throwaway key, so APKs from different runs will not install over each other. The `HARBOR_FIREBASE_*` secrets fill in
 `firebase.properties`; without them cloud sync is off in CI builds.
 
-**App updates** (`lawnchair/src/app/lawnchair/update/`, Settings → App updates):
+**App updates** (`launcher/src/com/ilieinc/harborlauncher/update/`, Settings → App updates):
 - Harbor reads the public GitHub Releases of `BuildConfig.HARBOR_UPDATE_REPO` (default `gabiilie95/Pebble-Launcher`,
   made public on 2026-11-28 for this). No token is used.
 - Debug builds follow `dev-latest` (matched by commit and CI run number); release builds follow `v*` tags, compared
@@ -261,7 +261,7 @@ throwaway key, so APKs from different runs will not install over each other. The
 
 1. ~~**First compile.**~~ Done on 2026-11-28 (see §6).
 2. **Firebase project.**
-   - Create the project and an Android app for `io.github.gabiilie95.harbor` (and `.debug`), with the SHA-1.
+   - Create the project and an Android app for `com.ilieinc.harborlauncher` (and `.debug`), with the SHA-1.
    - Enable Email/Password and Google sign-in.
    - Create Firestore and publish `firebase/firestore.rules`.
    - Fill in `firebase.properties`.
@@ -307,7 +307,7 @@ throwaway key, so APKs from different runs will not install over each other. The
 
 - Lawnchair has an unrelated **"pebble" icon shape** (`IconShape.Pebble`, `icon_shape_pebble` strings). Never rename
   it as part of naming work.
-- `LawnchairBackup.restore` deletes the whole app `databases` directory before extracting, which is why applying a
+- `HarborBackup.restore` deletes the whole app `databases` directory before extracting, which is why applying a
   pull always restarts the process.
 - The `ModelDbController` listener also fires on the loader's own writes during startup. That is why dirtiness is
   decided by the fingerprint, not by the event.
@@ -315,8 +315,15 @@ throwaway key, so APKs from different runs will not install over each other. The
 - `CloudSyncManager` uses its own `Application.ActivityLifecycleCallbacks` counter for foreground/background, with a
   2-second delay to ride out rotations.
 - **Updating from upstream:** history was imported as a snapshot, so take a newer Lawnchair snapshot, import it the
-  same way, and re-apply the fork commits on top (`git format-patch 99ad8e2..main`, then `git am`). Fork changes are
-  kept in new files on purpose, so this stays easy.
+  same way, then run `python3 harbor/rename/rename_from_lawnchair.py` and `./gradlew spotlessApply` on it so it uses
+  Harbor's names, and re-apply the fork commits on top (`git format-patch`, then `git am`). Since the 2026-11-28
+  rename (package and app ID `com.ilieinc.harborlauncher`, `Lawnchair*` classes renamed `Harbor*`, source root
+  `launcher/`), the fork commits only apply cleanly to a renamed snapshot. Fork changes are kept in new files on
+  purpose, so this stays manageable.
+- **Names the rename keeps:** the bare word "Lawnchair" (copyright headers, credits, string text, which
+  `harbor/branding.gradle` rebrands at build time), the submodule's `app.lawnchair.icons.*` classes, the icon pack
+  intents `app.lawnchair.icons.THEMED_ICON` and `app.lawnchair.APPLY_ICONS`, the Lawnicons and Lawnfeed package
+  names, and stored preference keys.
 - Dependency versions in `libs.versions.toml` were pinned from memory. They resolved, but bump them freely.
 
 ## 9. Claude project instructions

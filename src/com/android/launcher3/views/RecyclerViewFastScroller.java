@@ -58,7 +58,7 @@ import com.android.launcher3.util.Themes;
 import java.util.Collections;
 import java.util.List;
 
-import app.lawnchair.theme.color.tokens.ColorTokens;
+import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens;
 
 /**
  * The track and scrollbar that shows when you scroll the list.
