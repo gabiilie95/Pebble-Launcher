@@ -8,6 +8,9 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import app.lawnchair.sync.core.AccountState
+import app.lawnchair.sync.core.BackupKind
+import app.lawnchair.sync.core.BackupMeta
+import app.lawnchair.sync.core.BackupRules
 import app.lawnchair.sync.core.GroupError
 import app.lawnchair.sync.core.GroupResult
 import app.lawnchair.sync.core.GroupRules
@@ -41,6 +44,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The first sync of a device that has its own layout while the group already has one: the user decides. */
 data class PendingChoice(val remote: PayloadMeta, val groupName: String)
@@ -61,6 +65,10 @@ data class SyncUiState(
     /** A newer layout from the cloud that will be applied when the user leaves the launcher (or taps Sync now). */
     val pendingRemote: PayloadMeta? = null,
     val hasConflictBackup: Boolean = false,
+    /** Cloud backups (restore points) of the signed-in account, newest first; null until loaded. */
+    val backups: List<BackupMeta>? = null,
+    /** Whether a cloud backup is made before a sync replaces this device's unsynced edits. */
+    val autoBackup: Boolean = true,
 ) {
     val currentDevice: DeviceRecord? get() = account?.device(deviceId)
     val currentGroup: SyncGroup? get() = account?.groupOf(deviceId)
@@ -87,6 +95,7 @@ class CloudSyncManager private constructor(context: Context) {
     private val requests = Channel<Request>(Channel.UNLIMITED)
 
     private var store: CloudStore? = null
+    private var backupStore: BackupStore? = null
     private var listener: ListenerRegistration? = null
     private var changeJob: Job? = null
     private var backgroundJob: Job? = null
@@ -105,6 +114,7 @@ class CloudSyncManager private constructor(context: Context) {
             enabled = prefs.enabled,
             deviceId = prefs.deviceId,
             hasConflictBackup = CloudBackup.hasConflictBackup(appContext),
+            autoBackup = prefs.autoBackupBeforePull,
         ),
     )
     val ui: StateFlow<SyncUiState> = _ui.asStateFlow()
@@ -241,14 +251,16 @@ class CloudSyncManager private constructor(context: Context) {
         }
         if (state is AuthState.SignedIn) {
             if (store == null) store = CloudStore()
+            if (backupStore == null) backupStore = BackupStore()
             guarded("loading your account", quiet = true) {
                 refreshAccount()
                 if (startedActivities > 0) attachListener()
                 send(Reason.SIGNED_IN)
             }
+            guarded("loading your backups", quiet = true) { loadBackups() }
         } else {
             detachListener()
-            _ui.update { it.copy(account = null, pendingChoice = null, pendingRemote = null) }
+            _ui.update { it.copy(account = null, pendingChoice = null, pendingRemote = null, backups = null) }
         }
     }
 
@@ -258,7 +270,10 @@ class CloudSyncManager private constructor(context: Context) {
             auth.signOut()
             prefs.clearAccountData()
             store = null
-            _ui.update { it.copy(account = null, pendingChoice = null, pendingRemote = null, message = null, lastSyncedAtMs = 0) }
+            backupStore = null
+            _ui.update {
+                it.copy(account = null, pendingChoice = null, pendingRemote = null, message = null, lastSyncedAtMs = 0, backups = null)
+            }
         }
     }
 
@@ -381,20 +396,144 @@ class CloudSyncManager private constructor(context: Context) {
             val bytes = CloudBackup.readConflictBackup(appContext) ?: return@withLock report("There is no backup to restore.")
             if (!CloudBackup.apply(appContext, bytes)) return@withLock report("Could not restore the backup.")
             CloudBackup.deleteConflictBackup(appContext)
-            // A fingerprint that can never match marks the restored layout as an unsynced local edit,
-            // so the next sync pushes it instead of pulling the cloud copy back over it.
-            prefs.save(prefs.load().copy(fingerprint = FORCE_DIRTY, settlePending = false, localUpdatedAtMs = System.currentTimeMillis()))
-            restartLauncher(appContext)
+            markRestoredAndRestart()
         }
+    }
+
+    /**
+     * After a layout was restored on purpose (not pulled): a fingerprint that can never match marks it
+     * as an unsynced local edit, so the next sync pushes it as the group's layout instead of pulling
+     * the cloud copy back over it. Then the launcher restarts to load the restored files.
+     */
+    private fun markRestoredAndRestart() {
+        prefs.save(prefs.load().copy(fingerprint = FORCE_DIRTY, settlePending = false, localUpdatedAtMs = System.currentTimeMillis()))
+        restartLauncher(appContext)
     }
 
     fun deleteCloudData() = operation("deleting your cloud data") {
         val uid = signedUid() ?: return@operation
         store?.deleteEverything(uid)
+        backupStore?.deleteAll(uid)
+        _ui.update { it.copy(backups = emptyList()) }
         prefs.groupId = null
         prefs.save(prefs.load().forGroupChange())
         refreshAccount()
         _ui.update { it.copy(message = "Your cloud data was deleted.", pendingChoice = null, pendingRemote = null) }
+    }
+
+    // ------------------------------------------------------------------ cloud backups (restore points)
+
+    /** Reloads the backup list, for example when the settings screen opens. */
+    fun refreshBackups() {
+        scope.launch { guarded("loading your backups", quiet = true) { loadBackups() } }
+    }
+
+    private suspend fun loadBackups() {
+        val uid = signedUid() ?: return
+        val backups = backupStore?.list(uid) ?: return
+        _ui.update { it.copy(backups = backups) }
+    }
+
+    fun setAutoBackup(enabled: Boolean) {
+        prefs.autoBackupBeforePull = enabled
+        _ui.update { it.copy(autoBackup = enabled) }
+    }
+
+    /** Uploads this device's current layout and settings as a new backup. [name] is optional. */
+    fun backUpNow(name: String) = operation("backing up") {
+        val normalized = BackupRules.normalizeName(name)
+            ?: return@operation report("Names can be at most ${BackupRules.MAX_NAME_LENGTH} characters.")
+        val uid = signedUid() ?: return@operation
+        val saved = syncMutex.withLock {
+            uploadBackup(uid, CloudBackup.export(appContext), BackupKind.MANUAL, normalized, System.currentTimeMillis())
+        }
+        if (saved) report("Backup saved.")
+    }
+
+    /**
+     * Replaces this device's layout and settings with [backupId]. Goes through the same apply-and-restart
+     * path as a pull, then marks the result as a local edit so it becomes the group's layout.
+     */
+    fun restoreBackup(backupId: String) = operation("restoring the backup") {
+        val uid = signedUid() ?: return@operation
+        val backupStore = backupStore ?: return@operation
+        syncMutex.withLock {
+            val meta = backupStore.list(uid).firstOrNull { it.id == backupId }
+                ?: return@withLock report("That backup no longer exists.")
+            when (meta.compatibility(CloudBackup.SCHEMA, BuildConfig.VERSION_CODE.toLong())) {
+                PayloadMeta.Compat.Ok -> Unit
+                PayloadMeta.Compat.TooNew -> return@withLock report("This backup was made by a newer version. Update this device to restore it.")
+                PayloadMeta.Compat.Invalid -> return@withLock report("This backup is damaged.")
+            }
+            val bytes = backupStore.download(uid, meta) ?: return@withLock report("Could not download the backup. Try again.")
+            val now = System.currentTimeMillis()
+            if (prefs.autoBackupBeforePull) {
+                uploadBackupBestEffort(uid, CloudBackup.export(appContext), BackupKind.BEFORE_RESTORE, now, protect = setOf(meta.id))
+            }
+            if (!CloudBackup.apply(appContext, bytes)) return@withLock report("Could not restore the backup.")
+            markRestoredAndRestart()
+        }
+    }
+
+    fun deleteBackup(backupId: String) = operation("deleting the backup") {
+        val uid = signedUid() ?: return@operation
+        val backupStore = backupStore ?: return@operation
+        backupStore.delete(uid, backupId)
+        _ui.update { state -> state.copy(backups = state.backups?.filter { it.id != backupId }) }
+    }
+
+    /** Uploads [bytes] as a backup and trims the list to the newest [BackupRules.MAX_BACKUPS]. False if it was not saved. */
+    private suspend fun uploadBackup(
+        uid: String,
+        bytes: ByteArray,
+        kind: BackupKind,
+        name: String,
+        now: Long,
+        protect: Set<String> = emptySet(),
+    ): Boolean {
+        val backupStore = backupStore ?: return false
+        val created = try {
+            backupStore.create(
+                uid = uid,
+                data = bytes,
+                name = name,
+                kind = kind,
+                deviceId = prefs.deviceId,
+                deviceName = _ui.value.currentDevice?.name ?: prefs.defaultDeviceName,
+                groupId = _ui.value.currentGroup?.id,
+                groupName = _ui.value.currentGroup?.name.orEmpty(),
+                schema = CloudBackup.SCHEMA,
+                appVersion = BuildConfig.VERSION_CODE.toLong(),
+                nowMs = now,
+            )
+        } catch (e: BackupTooLargeException) {
+            report("This layout is too large to back up (${e.size / 1024} KB).")
+            return false
+        }
+        val remaining = backupStore.prune(uid, keepIds = protect + created.id)
+        _ui.update { it.copy(backups = remaining) }
+        return true
+    }
+
+    /**
+     * For automatic backups: a failure or a slow connection is logged and never stops the sync or
+     * restore that follows (the local conflict backup still covers a pull).
+     */
+    private suspend fun uploadBackupBestEffort(
+        uid: String,
+        bytes: ByteArray,
+        kind: BackupKind,
+        now: Long,
+        protect: Set<String> = emptySet(),
+    ) {
+        try {
+            val done = withTimeoutOrNull(AUTO_BACKUP_TIMEOUT_MS) { uploadBackup(uid, bytes, kind, name = "", now = now, protect = protect) }
+            if (done == null) Log.w(TAG, "automatic backup timed out")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "automatic backup failed", e)
+        }
     }
 
     // ------------------------------------------------------------------ the sync itself
@@ -507,8 +646,13 @@ class CloudSyncManager private constructor(context: Context) {
 
         val downloaded = store.download(uid, group.id) ?: return report("Could not download the layout. Try again.")
         if (action.conflict) {
-            CloudBackup.saveConflictBackup(appContext, CloudBackup.export(appContext))
+            val localBytes = CloudBackup.export(appContext)
+            CloudBackup.saveConflictBackup(appContext, localBytes)
             prefs.conflictBackupAtMs = now
+            if (BackupRules.shouldBackUpBeforePull(action, prefs.autoBackupBeforePull)) {
+                // Best effort: the local conflict backup above already protects these edits.
+                uploadBackupBestEffort(uid, localBytes, BackupKind.BEFORE_PULL, now)
+            }
         }
         if (!CloudBackup.apply(appContext, downloaded.bytes)) return report("Could not apply the layout from the cloud.")
 
@@ -595,6 +739,7 @@ class CloudSyncManager private constructor(context: Context) {
         private const val OPERATION_TIMEOUT_MS = 60_000L
         private const val LAST_SEEN_REFRESH_MS = 6 * 60 * 60 * 1000L
         private const val MAX_ATTEMPTS = 2
+        private const val AUTO_BACKUP_TIMEOUT_MS = 20_000L
 
         val INSTANCE = MainThreadInitializedObject(::CloudSyncManager)
     }

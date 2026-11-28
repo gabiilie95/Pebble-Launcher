@@ -55,6 +55,12 @@ Settings → **Cloud sync** → sign in.
   asked whether to **use the group's layout** (this device's current layout is saved so you can restore it) or
   **keep this device's layout** (it replaces the group's).
 * After that it is automatic. Rename or delete groups, move a device, or remove old devices from the same screen.
+* **Cloud backups** are restore points saved to your account, separate from the live sync copy. **Back up now**
+  saves this device's layout and settings (you can name it). Each backup in the list shows the device, date and
+  group; tap one to **Restore** it (the launcher restarts, and the restored layout then becomes the group's layout)
+  or **Delete** it. The newest 10 are kept; automatic backups are removed before ones you made yourself.
+* **Back up before replacing changes** (on by default) also makes an automatic cloud backup when a sync is about to
+  overwrite unsynced edits on this device, and before a restore replaces the current layout.
 
 ## How it behaves
 
@@ -83,9 +89,9 @@ Settings → **Cloud sync** → sign in.
 
 | Path | Purpose |
 |---|---|
-| `sync-core/` | Pure Kotlin: `SyncDecider`, group rules (`Groups.kt`), chunking/hash/fingerprint, payload metadata. Unit-tested. |
-| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `AuthManager`, `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
-| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | The settings screen. |
+| `sync-core/` | Pure Kotlin: `SyncDecider`, group rules (`Groups.kt`), chunking/hash/fingerprint, payload metadata, backup rules (`Backups.kt`). Unit-tested. |
+| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `BackupStore` (cloud backups), `AuthManager`, `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
+| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt`, `CloudBackupSection.kt` | The settings screen and its Cloud backups section. |
 | `lawnchair/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
 | `firebase/` | `firestore.rules`, `firebase.json`. |
 | `build.gradle`, `settings.gradle`, `gradle/libs.versions.toml` | Firebase dependencies, `harbor` flavor, `firebase.properties` handling, `sync-core` module. |
