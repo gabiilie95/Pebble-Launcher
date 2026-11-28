@@ -29,6 +29,7 @@ import app.lawnchair.ui.preferences.destinations.AppDrawerFoldersPreference
 import app.lawnchair.ui.preferences.destinations.AppDrawerPreferences
 import app.lawnchair.ui.preferences.destinations.BackupAndRestorePreference
 import app.lawnchair.ui.preferences.destinations.CloudSyncPreferences
+import app.lawnchair.ui.preferences.destinations.LayoutImportPreferences
 import app.lawnchair.ui.preferences.destinations.CustomIconShapePreference
 import app.lawnchair.ui.preferences.destinations.DebugMenuPreferences
 import app.lawnchair.ui.preferences.destinations.DismissedPredictionAppsPreferences
@@ -209,6 +210,10 @@ fun PreferenceNavigation(
         composable<CloudSync>(
             deepLinks = getDeepLink(CloudSync),
         ) { CloudSyncPreferences() }
+        // [Harbor]
+        composable<LayoutImport>(
+            deepLinks = getDeepLink(LayoutImport),
+        ) { LayoutImportPreferences() }
 
         composable<About>(
             deepLinks = getDeepLink(About),
