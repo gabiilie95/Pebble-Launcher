@@ -291,23 +291,8 @@ android {
             minSdk = 26
         }
 
-        github {
-            applicationId 'app.lawnchair'
-            dimension "channel"
-        }
-
-        nightly {
-            applicationId 'app.lawnchair.nightly'
-            dimension "channel"
-        }
-
-        play {
-            applicationId "app.lawnchair.play"
-            dimension "channel"
-        }
-
-        // This fork: own package id so it installs next to (and never clashes with) official Lawnchair,
-        // and a Firebase app can be registered for it. Behaves like the full-featured github channel.
+        // [Harbor] Harbor's only channel. Lawnchair's github, nightly and play channels (which install as
+        // Lawnchair's app.lawnchair* packages) were removed.
         harbor {
             applicationId 'io.github.gabiilie95.harbor'
             dimension "channel"
@@ -347,30 +332,9 @@ android {
             }
         }
 
-        github {
-            manifest.srcFile "github/AndroidManifest.xml"
-        }
-
         harbor {
             // [Harbor] Own manifest: adds the app updater's components and install permission.
             manifest.srcFile "harbor/AndroidManifest.xml"
-        }
-
-        nightly {
-            manifest.srcFile "nightly/AndroidManifest.xml"
-            res.srcDirs = ["nightly/res"]
-        }
-
-        lawnWithQuickstepGithub {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepNightly {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepPlay {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
         lawnWithQuickstepHarbor {

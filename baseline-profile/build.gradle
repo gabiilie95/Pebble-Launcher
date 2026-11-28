@@ -16,9 +16,7 @@ android {
     productFlavors {
         lawn { dimension = "app" }
         withQuickstep { dimension = "recents" }
-        github { dimension = "channel" }
-        nightly { dimension = "channel" }
-        play { dimension = "channel" }
+        harbor { dimension = "channel" } // [Harbor] the app's only channel
     }
 
     testOptions.managedDevices.localDevices {
