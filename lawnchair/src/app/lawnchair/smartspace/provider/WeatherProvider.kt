@@ -71,8 +71,7 @@ class WeatherProvider(context: Context) :
         }
     }.flowOn(Dispatchers.IO)
 
-    override suspend fun requiresSetup(): Boolean =
-        !PermissionRequestActivity.hasPermissions(context, Manifest.permission.ACCESS_COARSE_LOCATION)
+    override suspend fun requiresSetup(): Boolean = !PermissionRequestActivity.hasPermissions(context, Manifest.permission.ACCESS_COARSE_LOCATION)
 
     override suspend fun startSetup(activity: Activity) {
         val granted = PermissionRequestActivity.requestRuntimePermissions(
@@ -136,8 +135,10 @@ class WeatherProvider(context: Context) :
 
         val provider = when {
             manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 manager.isProviderEnabled(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+
             else -> return lastKnown
         }
         val fresh = withTimeoutOrNull(LOCATION_TIMEOUT_MS) {

@@ -54,8 +54,7 @@ class CalendarEventsProvider(context: Context) :
         .map { listOfNotNull(queryNextEvent()?.toTarget()) }
         .flowOn(Dispatchers.IO)
 
-    override suspend fun requiresSetup(): Boolean =
-        !PermissionRequestActivity.hasPermissions(context, Manifest.permission.READ_CALENDAR)
+    override suspend fun requiresSetup(): Boolean = !PermissionRequestActivity.hasPermissions(context, Manifest.permission.READ_CALENDAR)
 
     override suspend fun startSetup(activity: Activity) {
         val granted = PermissionRequestActivity.requestRuntimePermissions(

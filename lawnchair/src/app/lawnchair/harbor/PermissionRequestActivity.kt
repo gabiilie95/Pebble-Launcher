@@ -48,8 +48,7 @@ class PermissionRequestActivity : ComponentActivity() {
         if (isFinishing) sendResult(false)
     }
 
-    private fun isGranted(permission: String) =
-        checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+    private fun isGranted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
     private fun sendResult(granted: Boolean) {
         if (resultSent) return
