@@ -15,7 +15,8 @@ fun SyncLiveInformation(
     val endpoint by liveInformationManager.endpoint.asState()
 
     LaunchedEffect(enabled, endpoint) {
-        if (enabled) {
+        // [Harbor] No endpoint is configured in Harbor, so nothing is fetched.
+        if (enabled && endpoint.isNotBlank()) {
             getLiveInformation(endpoint)?.let { liveInformation ->
                 liveInformationManager.liveInformation.set(liveInformation)
             }
