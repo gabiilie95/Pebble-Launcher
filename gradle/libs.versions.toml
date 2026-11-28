@@ -129,7 +129,9 @@ coil-compose = "io.coil-kt:coil-compose:2.7.0"
 google-material = "com.google.android.material:material:1.14.0"
 # Cloud sync (Firebase). Versions are pinned from the last release known when this was written;
 # bump freely, the sync code only uses long-stable Auth/Firestore/Credential Manager APIs.
-firebase-bom = "com.google.firebase:firebase-bom:34.3.0"
+# BOM 35+ brings Firestore 27 with protolite-well-known-types 19, which no longer bundles DescriptorProtos
+# (the older one clashed with Lawnchair's protobuf-javalite 4.x in checkDuplicateClasses).
+firebase-bom = "com.google.firebase:firebase-bom:35.2.0"
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
 androidx-credentials = "androidx.credentials:credentials:1.5.0"

@@ -34,7 +34,7 @@ class PermissionRequestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return // The prompt is already showing; its result still arrives.
-        val permissions = intent.getStringArrayExtra(EXTRA_PERMISSIONS).orEmpty()
+        val permissions: Array<String> = intent.getStringArrayExtra(EXTRA_PERMISSIONS)?.filterNotNull()?.toTypedArray() ?: emptyArray()
         if (permissions.isEmpty() || permissions.all(::isGranted)) {
             sendResult(permissions.isNotEmpty())
             finish()

@@ -42,8 +42,7 @@ class AuthManager(private val context: Context) {
         auth.addAuthStateListener { _state.value = it.currentUser.toState() }
     }
 
-    private fun FirebaseUser?.toState(): AuthState =
-        if (this == null) AuthState.SignedOut else AuthState.SignedIn(uid, email, displayName)
+    private fun FirebaseUser?.toState(): AuthState = if (this == null) AuthState.SignedOut else AuthState.SignedIn(uid, email, displayName)
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = attempt {
         FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
@@ -92,8 +91,11 @@ class AuthManager(private val context: Context) {
         /** A message fit for showing to the user, or null when the failure was the user backing out. */
         fun describe(error: Throwable): String? = when (error) {
             is GetCredentialCancellationException -> null
+
             is NoCredentialException -> "No Google account is available on this device."
+
             is FirebaseNetworkException -> "No network connection. Try again when you are online."
+
             is FirebaseAuthException -> when (error.errorCode) {
                 "ERROR_INVALID_EMAIL" -> "That email address does not look right."
                 "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND" -> "Wrong email or password."
@@ -103,14 +105,18 @@ class AuthManager(private val context: Context) {
                 "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Wait a moment and try again."
                 else -> error.message ?: "Sign-in failed."
             }
+
             is FirebaseFirestoreException -> when (error.code) {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                     "The cloud rejected the request. Deploy firestore.rules from the project to your Firebase project."
+
                 FirebaseFirestoreException.Code.UNAVAILABLE,
                 FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
                 -> "Could not reach the cloud. Check your connection."
+
                 else -> error.message ?: "Cloud error."
             }
+
             else -> error.message ?: error.javaClass.simpleName
         }
     }

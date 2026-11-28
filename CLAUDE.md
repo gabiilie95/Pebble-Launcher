@@ -16,7 +16,7 @@ groups. **Full context, decisions, status and next steps: `claude-project/PROJEC
 ## Build and test
 
 ```
-git submodule update --init --depth 1
+bash claude-project/setup-android-sdk.sh     # SDK, submodule, local.properties, Maven Central mirror
 ./gradlew :sync-core:test
 ./gradlew assembleLawnWithQuickstepHarborDebug
 ```
@@ -24,7 +24,9 @@ git submodule update --init --depth 1
 - Needs JDK 21 and the Android SDK packages `platforms;android-37.2` and `build-tools;37.0.0` (install commands are
   in `claude-project/PROJECT_NOTES.md` §5).
 - Cloud sessions need the `pebble-launcher` environment (it allows `dl.google.com` and `jitpack.io`).
-- Maven Central often rate-limits (429). Retry, and use `--refresh-dependencies` on the first attempt only.
+- Maven Central rate-limits cloud sessions (429). The setup script adds a user-level Gradle init script that resolves
+  from Google's Maven Central mirror first; without it the build does not get through dependency resolution.
+- PRs target the `dev` branch; releases are cut from `dev` (see `.github/workflows/harbor.yml`).
 
 ## Conventions
 
@@ -34,5 +36,5 @@ git submodule update --init --depth 1
   `strings.xml`.
 - Lawnchair's `IconShape.Pebble` / `icon_shape_pebble` is an unrelated icon shape. Do not rename it.
 - Never decompile or copy proprietary code (Pixel Launcher included).
-- Report honestly what was compiled, tested or run on a device. The Android code has not been compiled yet (see
-  `claude-project/PROJECT_NOTES.md` §6).
+- Report honestly what was compiled, tested or run on a device. The Android code compiles; it has not been run on a
+  device yet (see `claude-project/PROJECT_NOTES.md` §6).
