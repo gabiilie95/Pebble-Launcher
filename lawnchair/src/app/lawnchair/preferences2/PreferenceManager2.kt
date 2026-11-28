@@ -753,6 +753,12 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = true,
     )
 
+    // [Harbor] At a Glance upcoming calendar events
+    val smartspaceCalendarEvents = preference(
+        key = booleanPreferencesKey("harbor_smartspace_calendar_events"),
+        defaultValue = true,
+    )
+
     val smartspaceOnboarding = preference(
         key = booleanPreferencesKey("enable_smartspace_onboarding"),
         defaultValue = true,

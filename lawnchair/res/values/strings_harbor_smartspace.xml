@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Pixel-style At a Glance additions -->
+<resources>
+    <string name="smartspace_calendar_events">Upcoming events</string>
+    <!-- %1$s is a time, such as 4:00 PM -->
+    <string name="smartspace_event_now_until">Now · until %1$s</string>
+    <!-- %1$s is when the event starts ("In 25 min"), %2$s its location -->
+    <string name="smartspace_event_subtitle_with_location">%1$s · %2$s</string>
+    <!-- %1$s is a time, such as 7:00 AM -->
+    <string name="smartspace_next_alarm_description">Alarm set for %1$s</string>
+    <string name="smartspace_dnd_description">Do Not Disturb is on</string>
+    <string name="smartspace_calendar_permission_denied">Calendar access is needed to show upcoming events.</string>
+</resources>

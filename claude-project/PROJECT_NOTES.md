@@ -254,7 +254,8 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
      provider enabled in the console.
    - Handle `ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL` by offering to link accounts.
    - Facebook would need the Facebook SDK and a Facebook app, so leave it out unless asked.
-6. **Pixel feature parity, a gap analysis.**
+6. **Pixel feature parity, a gap analysis.** Done: see `PIXEL_PARITY.md` next to this file for what is present,
+   what is missing (and the PR for each) and the hard limits.
    - Check against Lawnchair's docs what Lawnchair already gives: the Pixel-style home screen and app drawer,
      themed icons, Material You colours, a Smartspace / At a Glance replacement, search, gestures, icon packs.
    - Then list what is missing.
