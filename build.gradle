@@ -580,6 +580,11 @@ licensee {
     allowUrl("https://github.com/RikkaApps/HiddenApiRefinePlugin/blob/main/LICENSE")
     allowUrl("https://opensource.org/licenses/mit-license.php")
     allowUrl("https://developer.android.com/studio/terms.html")
+    // [Harbor] Licenses of Firebase / Credential Manager transitive dependencies.
+    allowUrl("https://spdx.org/licenses/MIT.txt")
+    allowUrl("https://golang.org/LICENSE") // re2j (BSD-3-Clause, the Go license)
+    allowUrl("https://developer.android.com/guide/playcore/license")
+    allowUrl("https://developer.android.com/google/play/integrity/overview#tos")
 
     bundleAndroidAsset = true
     androidAssetReportPath = 'licenses.json'

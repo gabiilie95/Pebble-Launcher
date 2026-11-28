@@ -177,55 +177,59 @@ git submodule update --init --depth 1        # platform_frameworks_libs_systemui
 
 The pure logic tests are in `sync-core/src/test`; run them with `./gradlew :sync-core:test`.
 
-**Android SDK on a Linux container** (the commands that worked):
-
-```
-curl -L -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-mkdir -p /root/android-sdk/cmdline-tools && unzip -q cmdtools.zip -d /root/android-sdk/cmdline-tools
-mv /root/android-sdk/cmdline-tools/cmdline-tools /root/android-sdk/cmdline-tools/latest
-export ANDROID_HOME=/root/android-sdk
-yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
-$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
-echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
-```
+**Android SDK on a Linux container:** run `bash claude-project/setup-android-sdk.sh`. It installs the command-line
+tools, `platforms;android-37.2`, `build-tools;37.0.0` and `platform-tools` into `/root/android-sdk` (or
+`$ANDROID_HOME`), initialises the submodule, writes the git-ignored `local.properties`, and adds the Maven Central
+mirror below. It is safe to run again. The `pebble-launcher` cloud environment runs it as its setup script.
 
 **Cloud sessions (Claude Code on the web).**
 - Use the personal environment **`pebble-launcher`**. It allows `dl.google.com` (Google Maven and the SDK) and
   `jitpack.io` (Lawnchair's `RestrictionBypass` and `libsu`), plus the default package registries.
-- The container is temporary: the SDK and the Gradle cache have to be reinstalled each time. Saving a setup script
-  on the environment once the build works would fix that.
-- Maven Central and the Gradle plugin portal often answer **429**, or the gateway drops connections
-  ("server_draining"). Gradle reports these as "plugin was not found" or "Could not resolve". Retry, using these
-  rules:
-  - use `--refresh-dependencies` on the first attempt only (on every retry it re-downloads what already succeeded,
-    and the build never converges);
-  - use `--max-workers=1 --no-parallel` to trip the rate limit less;
-  - wait 45 to 60 seconds between attempts.
+- **Maven Central answers 429 to the shared egress almost every time**, and Gradle then disables the repository for
+  the rest of the build, so retrying does not converge. The fix is Google's mirror of Maven Central,
+  `maven-central.storage-download.googleapis.com`, which the setup script puts first through the user-level init
+  script `~/.gradle/init.d/maven-central-mirror.gradle`. Nothing in the repository refers to it, so GitHub CI and
+  local builds are unaffected.
+- With the mirror, a cold `assembleLawnWithQuickstepHarborDebug` takes about 9 minutes on 4 cores; an incremental
+  one takes seconds.
+- **CI is a second way to build:** GitHub Actions builds the APKs on every PR (`ci.yml`) and on every push to `dev`
+  (`harbor.yml`).
 
-## 6. Status on 2026-11-28
+## 6. Status on 2026-11-28 (first compile)
 
 **Verified:**
-- `sync-core` builds, and its 49 unit tests pass. They cover the decisions, the group rules (including a
-  2,000-step randomized check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
-- The Groovy build scripts parse.
-- The version catalog is valid TOML and the new resources are valid XML.
-- Every string the UI uses exists.
-- Every Lawnchair API the sync code calls exists with the expected visibility.
-- The Kotlin has no syntax errors (checked with a compiler pass without the Android libraries).
-- The real Gradle build gets through configuration and all dependency resolution. The pinned Firebase versions
-  resolve (BOM 34.3.0, which gives Auth 24.0.1 and Firestore 26.0.1), as do Credential Manager 1.5.0 and Google ID
-  1.1.1.
-- `jitpack.io` now answers on the new environment.
+- **The Android app compiles and the APKs build** in a cloud container: `assembleLawnWithQuickstepHarborDebug`,
+  `assembleLawnWithQuickstepHarborRelease` (R8), and CI's variants `GithubDebug`, `PlayDebug` and `NightlyRelease`.
+  The Kotlin sync code compiled on the first try, with only warnings (redundant `Unit` in `AuthManager`, deprecated
+  `LauncherAppState` in `CloudBackup` and `LocalFingerprint`).
+- `sync-core`'s unit tests pass (49 for sync, 66 with the backup tests merged from `dev`). They cover the decisions, the group rules (including a 2,000-step randomized
+  check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
+- `./gradlew spotlessCheck` passes (CI's check-style job).
+- `dev` with the cloud backups (PR #2) and Pixel parity (PR #3) work merged also compiles. It needed one fix:
+  `PermissionRequestActivity` passed `getStringArrayExtra`'s `Array<out String?>` where `Array<String>` is expected.
+
+**What the first build needed (all in build files, no sync code changes):**
+- `checkDuplicateClasses` failed: Firestore 26's `protolite-well-known-types` 18.0.1 bundles
+  `com.google.protobuf.DescriptorProtos`, which Lawnchair's `protobuf-javalite` 4.36.2 also has. Firebase BOM
+  35.2.0 (Firestore 27.2.0) uses `protolite-well-known-types` 19.0.0, which no longer bundles it, so the BOM was
+  bumped. Excluding the protolite module instead would have removed `com.google.rpc`/`com.google.type` classes
+  Firestore needs at runtime.
+- The `licensee` check rejected four license URLs of new transitive dependencies (Play core-common, Play Integrity,
+  animal-sniffer-annotations, re2j); they are now allowed in `build.gradle`.
+- ktlint formatting of the sync files and `LawnchairLauncher.kt` imports (`spotlessApply`).
 
 **Not verified yet:**
-- **Compiling the Android code**, mine and Lawnchair's together. The build never reached compilation: it was
-  blocked by JitPack, which is now unblocked. Expect a few compile errors in the sync code on the first run.
 - Running on a device: sign-in, push, pull, the group flows and restore.
 - `firestore.rules` (no emulator run).
 - The Google sign-in configuration.
 
-**Mistakes found and fixed so far:** `sync-core/build.gradle` used Kotlin-DSL `kotlin("test")` in a Groovy file
-(fixed in `6f11651`).
+**Releases:** `.github/workflows/harbor.yml` publishes APKs to GitHub Releases. Each push to `dev` replaces the
+`dev-latest` pre-release with a debug APK; each `v*` tag builds the release APK into a release for that tag (a
+suffixed tag such as `v0.1.0-rc1` is a pre-release). Without the `HARBOR_KEYSTORE*` secrets each run signs with a
+throwaway key, so APKs from different runs will not install over each other. The `HARBOR_FIREBASE_*` secrets fill in
+`firebase.properties`; without them cloud sync is off in CI builds.
+
+**Branches:** PRs target `dev`; releases are cut from `dev`.
 
 **Commits:**
 - `99ad8e2` import Lawnchair 16-dev
@@ -235,9 +239,7 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
 
 ## 7. Next steps (in order)
 
-1. **First compile.** Rebuild the SDK as in §5, run `./gradlew assembleLawnWithQuickstepHarborDebug`, and fix the
-   compiler errors in the sync code. Then add a setup script to the `pebble-launcher` environment so future
-   sessions start ready to build.
+1. ~~**First compile.**~~ Done on 2026-11-28 (see §6).
 2. **Firebase project.**
    - Create the project and an Android app for `io.github.gabiilie95.harbor` (and `.debug`), with the SHA-1.
    - Enable Email/Password and Google sign-in.
@@ -251,8 +253,8 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
    - move a device between groups, delete a group, remove a device;
    - check behaviour offline;
    - on a device with a different grid size, check that the layout re-fits and missing apps become Play Store icons.
-4. **Cloud backups (restore points)**: implemented on branch `claude/project-thread-4l5370` (see §4). Not yet
-   compiled or run on a device. The original design was:
+4. **Cloud backups (restore points)**: implemented and merged into `dev` (see §4). Compiles, and its sync-core tests
+   pass; not yet run on a device. The original design was:
    - Reuse `CloudBackup.export` plus `Chunker` and `PayloadMeta`.
    - Store them at `users/{uid}/backups/{backupId}` (metadata: name, createdAtMs, deviceName, groupId, size, sha256,
      chunks), with chunks under `.../chunks/{n}`.
