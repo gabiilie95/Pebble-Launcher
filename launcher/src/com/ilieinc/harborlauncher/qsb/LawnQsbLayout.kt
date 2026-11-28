@@ -23,8 +23,8 @@ import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.OptionsPopupView
 import com.ilieinc.harborlauncher.HarborLauncher
 import com.ilieinc.harborlauncher.SearchPermissionPrompt
-import com.ilieinc.harborlauncher.animateToAllApps
 import com.ilieinc.harborlauncher.launcher
+import com.ilieinc.harborlauncher.openSearchWithKeyboard
 import com.ilieinc.harborlauncher.preferences.observeAsState
 import com.ilieinc.harborlauncher.preferences.preferenceManager
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
@@ -111,10 +111,8 @@ class LawnQsbLayout(context: Context, attrs: AttributeSet?) : FrameLayout(contex
                                         SearchPermissionPrompt.askOnce(launcher)
                                     }
                                     if (prefs2.matchHotseatQsbStyle.firstCached()) {
-                                        val searchUiManager = launcher.appsView.searchUiManager
-                                        searchUiManager.setDirectFocus(true)
-                                        searchUiManager.editText?.showKeyboard()
-                                        launcher.animateToAllApps()
+                                        // [Harbor] Open the drawer search with the keyboard up, like Pixel Launcher.
+                                        launcher.openSearchWithKeyboard()
                                     } else {
                                         searchProvider.launch(launcher)
                                     }

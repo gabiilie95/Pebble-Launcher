@@ -270,8 +270,13 @@ class HarborLauncher : QuickstepLauncher() {
 
     override fun collectStateHandlers(out: MutableList<StateHandler<LauncherState>>) {
         super.collectStateHandlers(out)
-        out.add(SearchBarStateHandler(this))
+        // [Harbor] Keep a reference so search entry points can ask for the keyboard on the next drawer open.
+        searchBarStateHandler = SearchBarStateHandler(this).also(out::add)
     }
+
+    // [Harbor] Set in collectStateHandlers, which runs during onCreate.
+    lateinit var searchBarStateHandler: SearchBarStateHandler
+        private set
 
     override fun getAllAppsItemLongClickListener(): View.OnLongClickListener {
         return View.OnLongClickListener { view ->

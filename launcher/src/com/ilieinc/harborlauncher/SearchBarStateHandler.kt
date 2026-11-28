@@ -22,6 +22,16 @@ class SearchBarStateHandler(private val launcher: HarborLauncher) : StateManager
     private val preferenceManager2 = PreferenceManager2.getInstance(launcher)
     private var autoShowKeyboard = false
 
+    // [Harbor] One-shot request from a search entry point (dock search bar, search gesture): show the keyboard
+    // together with the next Workspace -> All apps animation even when "auto show keyboard" is off.
+    private var keyboardRequestedForNextOpen = false
+
+    fun requestKeyboardOnNextOpen() {
+        keyboardRequestedForNextOpen = true
+    }
+
+    private fun wantsKeyboard(): Boolean = autoShowKeyboard || keyboardRequestedForNextOpen
+
     init {
         preferenceManager2.autoShowKeyboardInDrawer.onEach(launchIn = launcher.lifecycleScope) {
             autoShowKeyboard = it
@@ -29,9 +39,10 @@ class SearchBarStateHandler(private val launcher: HarborLauncher) : StateManager
     }
 
     override fun setState(state: LauncherState) {
-        if (launcher.isInState(LauncherState.NORMAL) && state == LauncherState.ALL_APPS && autoShowKeyboard) {
+        if (launcher.isInState(LauncherState.NORMAL) && state == LauncherState.ALL_APPS && wantsKeyboard()) {
             showKeyboard()
         }
+        keyboardRequestedForNextOpen = false
     }
 
     override fun setStateWithAnimation(
@@ -39,7 +50,9 @@ class SearchBarStateHandler(private val launcher: HarborLauncher) : StateManager
         config: StateAnimationConfig,
         animation: PendingAnimation,
     ) {
-        if (shouldAnimateKeyboardShow(toState)) {
+        val animateShow = shouldAnimateKeyboardShow(toState)
+        keyboardRequestedForNextOpen = false
+        if (animateShow) {
             if (Utilities.ATLEAST_R) {
                 val editText = launcher.appsView.searchUiManager.editText
                 editText?.requestFocus()
@@ -117,7 +130,7 @@ class SearchBarStateHandler(private val launcher: HarborLauncher) : StateManager
         }
     }
     private fun shouldAnimateKeyboardShow(toState: LauncherState): Boolean {
-        if (!autoShowKeyboard || !Utilities.ATLEAST_R) return false
+        if (!wantsKeyboard() || !Utilities.ATLEAST_R) return false
 
         // If you are in Workspace and going somewhere that isn't AllApps, then false!
         if (!launcher.isInState(LauncherState.NORMAL) || toState != LauncherState.ALL_APPS) return false
