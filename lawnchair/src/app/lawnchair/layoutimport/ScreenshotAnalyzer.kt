@@ -3,11 +3,16 @@ package app.lawnchair.layoutimport
 import android.graphics.Bitmap
 import android.graphics.Rect
 import app.lawnchair.layoutimport.core.Box
+import app.lawnchair.layoutimport.core.Cell
 import app.lawnchair.layoutimport.core.DetectedGrid
-import app.lawnchair.layoutimport.core.GridDetector
+import app.lawnchair.layoutimport.core.DetectedLabel
+import app.lawnchair.layoutimport.core.FolderLayouts
+import app.lawnchair.layoutimport.core.FrameContent
+import app.lawnchair.layoutimport.core.FrameReader
 import app.lawnchair.layoutimport.core.IconDescriptor
 import app.lawnchair.layoutimport.core.MatchResolver
 import app.lawnchair.layoutimport.core.NameMatcher
+import app.lawnchair.layoutimport.core.OcrLine
 import app.lawnchair.layoutimport.core.TextLine
 import app.lawnchair.sync.await
 import com.google.mlkit.vision.common.InputImage
@@ -16,86 +21,218 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /**
  * Reads home screen screenshots: on-device OCR (ML Kit's bundled Latin model, so no image leaves the
- * phone) finds the labels, [GridDetector] puts them on a grid, and each label is matched to an
+ * phone) finds the labels, [app.lawnchair.layoutimport.core.GridDetector] puts them on a grid, and each label is matched to an
  * installed app by name and by the icon above it. Dock icons have no labels and are found by icon
- * alone; folder icons are recognised by the small app icons inside them.
+ * alone; folder icons are recognised by the small app icons inside them. Frames that show an opened
+ * folder ([FrameReader]) give that folder's full contents, page by page for a big folder.
  */
 class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
     private val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
 
     /** OCR output for one image; cached by the caller so changing the column count is instant. */
-    class Recognized(val image: SourceImage, val words: List<TextLine>)
+    class Recognized(val image: SourceImage, val lines: List<OcrLine>)
 
     suspend fun recognize(image: SourceImage): Recognized {
         val result = recognizer.process(InputImage.fromBitmap(image.bitmap, 0)).await()
-        val words = result.textBlocks.flatMap { block ->
-            block.lines.flatMap { line -> line.elements.mapNotNull { e -> e.boundingBox?.let { TextLine(e.text, it.toBox()) } } }
+        val lines = result.textBlocks.flatMap { block ->
+            block.lines.mapNotNull { line ->
+                val box = line.boundingBox?.toBox() ?: return@mapNotNull null
+                val words = line.elements.mapNotNull { e -> e.boundingBox?.let { TextLine(e.text, it.toBox()) } }
+                OcrLine(line.text, box, words.ifEmpty { listOf(TextLine(line.text, box)) })
+            }
         }
-        return Recognized(image, words)
+        return Recognized(image, lines)
     }
 
     fun close() = recognizer.close()
 
     /** Builds the draft from recognized images. Runs on a background thread (icon matching is CPU work). */
     fun buildDraft(recognized: List<Recognized>, columnsHint: Int?): ImportDraft {
+        // Frames of one phone share a grid, so it is estimated from all of them together, and frames
+        // that show an opened folder are told apart from home screen pages.
+        val contents = HashMap<Recognized, FrameContent>()
+        recognized.groupBy { it.image.bitmap.width to it.image.bitmap.height }.forEach { (size, group) ->
+            val read = FrameReader.read(size.first, size.second, group.map { it.lines }, columnsHint)
+            group.zip(read).forEach { (r, content) -> contents[r] = content }
+        }
+        val sourceRows = contents.values.maxOfOrNull { (it as? FrameContent.Home)?.grid?.rowsUsed ?: 0 } ?: 0
+
         var dock: List<Pair<Int, DraftEntry.App>> = emptyList()
         var dockSlots = 0
+        val ignored = mutableListOf<String>()
+        val panelNames = HashMap<Int, String>()
         val pages = recognized.mapIndexed { id, r ->
             val bitmap = r.image.bitmap
-            val grid = GridDetector.detect(bitmap.width, bitmap.height, GridDetector.mergeWords(r.words), columnsHint)
-            if (dock.isEmpty()) {
-                findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let {
-                    dock = it
-                    dockSlots = grid.columns
+            when (val content = contents.getValue(r)) {
+                is FrameContent.Home -> {
+                    val grid = content.grid
+                    if (dock.isEmpty()) {
+                        findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let {
+                            dock = it
+                            dockSlots = grid.columns
+                        }
+                    }
+                    val items = grid.labels.mapNotNull { label ->
+                        val entry = resolve(bitmap, label)
+                        if (entry == null) ignored += label.text
+                        entry?.let { label.cell to it }
+                    }
+                    DraftPage(
+                        id = id,
+                        sourceIndex = r.image.sourceIndex,
+                        frameTimeMs = r.image.frameTimeMs,
+                        columns = grid.columns,
+                        rows = sourceRows,
+                        items = items + unlabelledFolders(bitmap, grid, sourceRows, id),
+                    )
+                }
+
+                is FrameContent.OpenFolder -> {
+                    panelNames[id] = content.name
+                    val items = content.apps.mapNotNull { label ->
+                        val entry = resolve(bitmap, label, folders = false)
+                        if (entry == null) ignored += label.text
+                        entry?.let { label.cell to it }
+                    }
+                    DraftPage(
+                        id = id,
+                        sourceIndex = r.image.sourceIndex,
+                        frameTimeMs = r.image.frameTimeMs,
+                        columns = content.columns,
+                        rows = (content.apps.maxOfOrNull { it.cell.row } ?: -1) + 1,
+                        items = items,
+                        role = PageRole.FOLDER_CONTENTS,
+                    )
                 }
             }
-            DraftPage(
-                id = id,
-                sourceIndex = r.image.sourceIndex,
-                frameTimeMs = r.image.frameTimeMs,
-                columns = grid.columns,
-                items = grid.labels.map { label -> label.cell to resolve(bitmap, label.text, label.iconBox) },
-            )
         }
-        return ImportDraft(pages, dockSlots, dock).withFolderPagesDetected()
+        return linkFolderPages(ImportDraft(pages, dockSlots, dock, ignored), panelNames)
     }
 
-    private fun resolve(bitmap: Bitmap, text: String, iconBox: Box): DraftEntry {
-        val names = NameMatcher.rank(text, apps.candidates, minScore = 0.6f).associate { it.app.key to it.score }
-        val icons = bestIconScores(bitmap, iconBox)
-        val best = MatchResolver.resolve(names, icons).firstOrNull()
-        if (best != null && (best.nameScore ?: 0f) >= NameMatcher.DEFAULT_MIN_SCORE) {
-            return DraftEntry.App(text, best.key, best.combined)
+    /**
+     * Folders without a name have no label, so the grid has nothing at their cell: empty cells are
+     * checked for a folder icon's preview of small app icons.
+     */
+    private fun unlabelledFolders(bitmap: Bitmap, grid: DetectedGrid, rows: Int, pageId: Int): List<Pair<Cell, DraftEntry>> {
+        val g = grid.geometry
+        val taken = grid.labels.flatMap { label ->
+            if (label.wide) {
+                listOf(label.cell, Cell(label.cell.col + 1, label.cell.row), Cell(label.cell.col, label.cell.row + 1), Cell(label.cell.col + 1, label.cell.row + 1))
+            } else {
+                listOf(label.cell)
+            }
+        }.toSet()
+        val found = mutableListOf<Pair<Cell, DraftEntry>>()
+        for (row in 0 until rows) {
+            for (col in 0 until g.columns) {
+                val cell = Cell(col, row)
+                if (cell in taken) continue
+                val labelTop = g.labelCenterY(row) - g.labelHeight / 2f
+                val box = Box.centered(g.columnCenterX(col), g.iconCenterY(labelTop), g.iconSize)
+                val apps = folderContents(bitmap, box, FolderLayouts.ALL) ?: continue
+                found += cell to DraftEntry.Folder("", "", apps, id = "unnamed-$pageId-$col-$row")
+            }
         }
-        // A label that is not an app name with an icon made of small app icons is a folder.
-        val folderApps = folderContents(bitmap, iconBox)
-        if (folderApps.size >= 2) return DraftEntry.Folder(text, text, folderApps)
-        return if (best != null) DraftEntry.App(text, best.key, best.combined) else DraftEntry.App(text, null, 0f)
+        return found
     }
 
-    /** Best icon similarity per app, trying small vertical offsets because the icon position is estimated. */
-    private fun bestIconScores(bitmap: Bitmap, box: Box): Map<String, Float> {
+    /**
+     * Links each opened-folder page to its folder on the home pages: by name, or for a folder
+     * without one by the apps its icon showed. The next page of a big folder (swiped sideways in
+     * the panel) shows other apps, so it follows the page before it.
+     */
+    private fun linkFolderPages(draft: ImportDraft, panelNames: Map<Int, String>): ImportDraft {
+        var pages = draft.pages
+        // The page just before: its id, its panel's name and the folder it was linked to.
+        var previous: Triple<Int, String, String>? = null
+        for (pageId in pages.map { it.id }.filter { it in panelNames }) {
+            val name = panelNames.getValue(pageId)
+            val page = pages.first { it.id == pageId }
+            val homePages = pages.filter { it.role == PageRole.HOME }
+            val folders = homePages.flatMap { p -> p.items.mapNotNull { it.second as? DraftEntry.Folder } }
+            val keys = page.items.mapNotNull { (it.second as? DraftEntry.App)?.appKey }.toSet()
+            var folderId = if (name.isNotEmpty()) {
+                folders.firstOrNull { NameMatcher.score(it.name, name) >= 0.9f }?.id
+            } else {
+                folders.filter { it.name.isEmpty() }
+                    .map { it to it.appKeys.count { key -> key in keys } }
+                    .filter { it.second > 0 }
+                    .maxByOrNull { it.second }?.first?.id
+            }
+            val before = previous
+            if (folderId == null && before != null && before.first == pageId - 1 && before.second == name) folderId = before.third
+            if (folderId == null && name.isNotEmpty()) {
+                // The folder's label was read as an app's (a folder named after an app it holds):
+                // its panel shows it is a folder.
+                val home = homePages.firstNotNullOfOrNull { p ->
+                    p.items.firstOrNull { (_, e) -> e is DraftEntry.App && NameMatcher.score(e.label, name) >= 0.9f }?.let { p to it }
+                }
+                if (home != null) {
+                    val (homePage, item) = home
+                    val folder = DraftEntry.Folder(item.second.label, item.second.label, emptyList(), id = "named-${homePage.id}-${item.first.col}-${item.first.row}")
+                    pages = pages.map { p ->
+                        if (p.id != homePage.id) p else p.copy(items = p.items.map { if (it === item) it.first to folder else it })
+                    }
+                    folderId = folder.id
+                }
+            }
+            pages = pages.map { if (it.id == pageId) it.copy(folderId = folderId) else it }
+            previous = folderId?.let { Triple(pageId, name, it) }
+        }
+        return draft.copy(pages = pages)
+    }
+
+    /**
+     * What a label is: an app, a folder, an app the user must pick (some evidence, not enough), or
+     * null for text that is not an app at all (a widget's text, an app that is not installed).
+     */
+    private fun resolve(bitmap: Bitmap, label: DetectedLabel, folders: Boolean = true): DraftEntry? {
+        val text = label.text
+        if (label.wide && folders) {
+            // Only a large folder has app icons inside a 2×2 block; widget text has none.
+            val apps = folderContents(bitmap, label.iconBox, listOf(FolderLayouts.FOUR))
+            return apps?.let { DraftEntry.Folder(text, text, it) }
+        }
+        val names = NameMatcher.rank(text, apps.candidates, minScore = 0.5f).associate { it.app.key to it.score }
+        val icons = iconScores(bitmap, label.iconBox)
+        val nameMatch = names.maxByOrNull { it.value }?.key
+        val folderApps = if (folders) folderContents(bitmap, label.iconBox, FolderLayouts.ALL) else null
+        // Folders are often named after an app they hold ("Photos", "YouTube"): the icon decides.
+        if (folderApps != null && (nameMatch == null || (icons[nameMatch] ?: 0f) < FOLDER_NOT_APP_ICON)) {
+            return DraftEntry.Folder(text, text, folderApps)
+        }
+        val strongIcons = icons.filterValues { it >= 0.7f }
+        val best = MatchResolver.resolve(names.filterValues { it >= NameMatcher.DEFAULT_MIN_SCORE }, strongIcons).firstOrNull()
+            ?: MatchResolver.resolve(names, strongIcons).firstOrNull()
+        return when {
+            best != null -> DraftEntry.App(text, best.key, best.combined)
+            names.isNotEmpty() || strongIcons.isNotEmpty() -> DraftEntry.App(text, null, 0f)
+            else -> null
+        }
+    }
+
+    /** Icon similarity per app, trying small offsets because the icon position is estimated. */
+    private fun iconScores(bitmap: Bitmap, box: Box): Map<String, Float> {
         val scores = HashMap<String, Float>()
-        for (shift in floatArrayOf(-0.12f, 0f, 0.12f)) {
-            val query = descriptorAt(bitmap, box.centerX, box.centerY + shift * box.height, box.width) ?: continue
+        for (dy in floatArrayOf(-0.1f, 0f, 0.1f)) {
+            val query = descriptorAt(bitmap, box.centerX, box.centerY + dy * box.height, box.width) ?: continue
             for (app in apps.apps) {
                 val s = query.similarity(app.descriptor)
                 if (s > (scores[app.key] ?: 0f)) scores[app.key] = s
             }
         }
-        // Only strong icon evidence is worth passing on.
-        return scores.filterValues { it >= 0.7f }
+        return scores
     }
 
-    /** Folder icons show up to four apps in a 2×2 preview. */
-    private fun folderContents(bitmap: Bitmap, box: Box): List<String> {
-        val mini = box.width * 0.36f
-        val offset = box.width * 0.2f
-        return listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1).mapNotNull { (dx, dy) ->
-            val query = descriptorAt(bitmap, box.centerX + dx * offset, box.centerY + dy * offset, mini) ?: return@mapNotNull null
-            val best = apps.apps.maxByOrNull { query.similarity(it.descriptor) } ?: return@mapNotNull null
-            best.key.takeIf { query.similarity(best.descriptor) >= 0.78f }
-        }.distinct()
+    /** The apps shown in a folder icon's preview, or null when it does not look like a folder. */
+    private fun folderContents(bitmap: Bitmap, box: Box, layouts: List<List<FolderLayouts.Slot>>): List<String>? {
+        val perLayout = layouts.map { layout ->
+            FolderLayouts.slots(box, layout).map { slot ->
+                val query = descriptorAt(bitmap, slot.centerX, slot.centerY, slot.width) ?: return@map null
+                apps.apps.map { it.key to query.similarity(it.descriptor) }.maxByOrNull { it.second }
+            }
+        }
+        return FolderLayouts.best(perLayout, minScore = FOLDER_PREVIEW_MIN)
     }
 
     /**
@@ -140,6 +277,14 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         } finally {
             if (crop !== bitmap) crop.recycle()
         }
+    }
+
+    private companion object {
+        /** A folder's preview icons must each match an installed app at least this well. */
+        const val FOLDER_PREVIEW_MIN = 0.78f
+
+        /** Below this, the icon above an app-named label is not that app's icon. */
+        const val FOLDER_NOT_APP_ICON = 0.8f
     }
 
     private fun Rect.toBox() = Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())

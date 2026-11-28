@@ -29,10 +29,16 @@
         <item quantity="one">%d item was not recognised. Tap it to choose the app, or it will be left out.</item>
         <item quantity="other">%d items were not recognised. Tap them to choose the app, or they will be left out.</item>
     </plurals>
+    <string name="layout_import_remove_unmatched">Leave out all unrecognised items</string>
+    <plurals name="layout_import_ignored">
+        <item quantity="one">%d piece of text was not an installed app (widget text, for example) and was skipped.</item>
+        <item quantity="other">%d pieces of text were not installed apps (widget text, for example) and were skipped.</item>
+    </plurals>
     <string name="layout_import_page">Page %1$d</string>
     <string name="layout_import_page_from_video">Page %1$d (recording at %2$d:%3$02d)</string>
     <string name="layout_import_role_home">Home screen page</string>
     <string name="layout_import_role_skip">Skip</string>
+    <string name="layout_import_unnamed_folder">Unnamed folder</string>
     <string name="layout_import_role_folder">Contents of %1$s</string>
     <string name="layout_import_dock">Dock</string>
     <string name="layout_import_dock_description">Dock icons have no names, so they are matched by icon. Tap a slot to change it.</string>

@@ -73,3 +73,53 @@ class IconDescriptorTest {
         assertTrue(MatchResolver.resolve(emptyMap(), mapOf("x" to 0.6f)).isEmpty())
     }
 }
+
+class RealIconTest {
+    private val icons: Map<String, IntArray> = javaClass.getResourceAsStream("/layoutimport/icons.txt")!!
+        .bufferedReader().readLines()
+        .filterNot { it.startsWith("#") || it.isBlank() }
+        .associate { line ->
+            val parts = line.split(' ')
+            parts[0] to IntArray(parts.size - 1) { java.lang.Long.parseLong(parts[it + 1], 16).toInt() }
+        }
+
+    private fun d(name: String) = IconDescriptor.of(icons.getValue(name))
+
+    @Test
+    fun `the same dock icon on two screenshots matches, other icons do not`() {
+        val phone = d("phone_p1")
+        assertTrue(phone.similarity(d("phone_p2")) > 0.9f, "phone vs phone ${phone.similarity(d("phone_p2"))}")
+        assertTrue(d("camera_p1").similarity(d("camera_p4")) > 0.9f)
+        for (other in listOf("messages_p1", "firefox_p1", "reddit", "discord", "github", "playstore", "claude")) {
+            val s = phone.similarity(d(other))
+            assertTrue(s < MatchResolver.ICON_ONLY_MIN, "phone vs $other = $s")
+        }
+    }
+
+    @Test
+    fun `an icon cropped slightly off centre still picks the right app`() {
+        val query = d("phone_p1_shifted")
+        val ranked = listOf("phone_p2", "messages_p1", "firefox_p1", "camera_p1", "reddit", "discord", "github", "playstore", "claude")
+            .sortedByDescending { query.similarity(d(it)) }
+        assertEquals("phone_p2", ranked.first())
+    }
+}
+
+class FolderLayoutsTest {
+    @Test
+    fun `best layout needs two different apps and prefers more matches`() {
+        val two = listOf("a" to 0.9f, "b" to 0.85f)
+        val three = listOf("a" to 0.8f, "b" to 0.8f, "c" to 0.81f)
+        val weak = listOf("a" to 0.9f, null, null, null)
+        assertEquals(listOf("a", "b", "c"), FolderLayouts.best(listOf(two, three, weak), minScore = 0.78f))
+        assertEquals(null, FolderLayouts.best(listOf(weak, listOf("a" to 0.9f, "a" to 0.9f)), minScore = 0.78f))
+    }
+
+    @Test
+    fun `slots stay inside the folder icon`() {
+        val box = Box.centered(500f, 500f, 188f)
+        for (layout in FolderLayouts.ALL) for (slot in FolderLayouts.slots(box, layout)) {
+            assertTrue(slot.left >= box.left - 1 && slot.right <= box.right + 1 && slot.top >= box.top - 1 && slot.bottom <= box.bottom + 1, "$slot")
+        }
+    }
+}

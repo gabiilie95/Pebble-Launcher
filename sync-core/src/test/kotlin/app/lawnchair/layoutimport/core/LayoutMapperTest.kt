@@ -13,7 +13,7 @@ class LayoutMapperTest {
         pages.flatten().first { it.item == name }.let { it.page to it.cell }
 
     @Test
-    fun `same size grid keeps positions and reserves the glance row on the first page only`() {
+    fun `same size grid keeps positions and keeps the glance row free on the first page only`() {
         val target = TargetGrid(columns = 5, rows = 6, hotseatSlots = 5, firstPageReservedRows = 1)
         val layout = LayoutMapper.map(
             target,
@@ -23,7 +23,7 @@ class LayoutMapperTest {
             ),
         )
         assertEquals(0 to Cell(0, 1), layout.cellOf("a"))
-        assertEquals(0 to Cell(4, 3), layout.cellOf("b"))
+        assertEquals(0 to Cell(4, 2), layout.cellOf("b"))
         assertEquals(1 to Cell(0, 0), layout.cellOf("c"))
     }
 

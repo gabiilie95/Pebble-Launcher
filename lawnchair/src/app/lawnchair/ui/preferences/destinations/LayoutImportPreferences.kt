@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -281,16 +283,29 @@ private fun ReviewSection(
     }
 
     val unmatched = draft.unmatchedCount
-    if (unmatched > 0) {
-        Text(
-            pluralStringResource(R.plurals.layout_import_unmatched, unmatched, unmatched),
-            color = MaterialTheme.colorScheme.error,
-            modifier = Modifier.padding(horizontal = 32.dp),
-        )
+    if (unmatched > 0 || draft.ignored.isNotEmpty()) {
+        Column(Modifier.padding(horizontal = 32.dp)) {
+            if (unmatched > 0) {
+                Text(
+                    pluralStringResource(R.plurals.layout_import_unmatched, unmatched, unmatched),
+                    color = MaterialTheme.colorScheme.error,
+                )
+                TextButton(onClick = { session.removeUnmatched() }) {
+                    Text(stringResource(R.string.layout_import_remove_unmatched))
+                }
+            }
+            if (draft.ignored.isNotEmpty()) {
+                Text(
+                    pluralStringResource(R.plurals.layout_import_ignored, draft.ignored.size, draft.ignored.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 
     draft.pages.forEachIndexed { number, page ->
-        PageCard(number + 1, page, draft.folderNames, apps, session, onEdit)
+        PageCard(number + 1, page, draft.folders, apps, session, onEdit)
     }
 
     if (draft.dockSlots > 0 || draft.dock.isNotEmpty()) {
@@ -327,7 +342,7 @@ private fun ReviewSection(
 private fun PageCard(
     number: Int,
     page: DraftPage,
-    folderNames: List<String>,
+    folders: List<DraftEntry.Folder>,
     apps: InstalledAppIndex,
     session: LayoutImportSession,
     onEdit: (EditTarget) -> Unit,
@@ -349,26 +364,26 @@ private fun PageCard(
                     label = { Text(stringResource(R.string.layout_import_role_skip)) },
                 )
             }
-            if (folderNames.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (name in folderNames) {
+            if (folders.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (folder in folders) {
                         FilterChip(
-                            selected = page.role == PageRole.FOLDER_CONTENTS && page.folderName == name,
-                            onClick = { session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, name) },
-                            label = { Text(stringResource(R.string.layout_import_role_folder, name), maxLines = 1) },
+                            selected = page.role == PageRole.FOLDER_CONTENTS && page.folderId == folder.id,
+                            onClick = { session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, folder.id) },
+                            label = { Text(stringResource(R.string.layout_import_role_folder, folderName(folder)), maxLines = 1) },
                         )
                     }
                 }
             }
             if (page.role != PageRole.SKIP) {
-                val rows = (page.items.maxOfOrNull { it.first.row } ?: -1) + 1
+                val rows = maxOf(page.rows, (page.items.maxOfOrNull { it.first.row } ?: -1) + 1)
                 for (row in 0 until rows) {
                     Row(Modifier.fillMaxWidth()) {
                         for (col in 0 until page.columns) {
                             val cell = Cell(col, row)
                             val entry = page.items.firstOrNull { it.first == cell }?.second
                             val isFolderTitle = page.role == PageRole.FOLDER_CONTENTS && entry != null &&
-                                page.folderName != null && NameMatcher.score(entry.label, page.folderName) >= 0.9f
+                                ImportDraft.isTitleOf(entry, folders.firstOrNull { it.id == page.folderId }?.name)
                             CellView(entry.takeUnless { isFolderTitle }, apps, Modifier.weight(1f)) {
                                 if (entry != null) onEdit(EditTarget.Item(page.id, cell, entry))
                             }
@@ -420,7 +435,7 @@ private fun CellView(entry: DraftEntry?, apps: InstalledAppIndex, modifier: Modi
                         }
                     }
                 }
-                label = entry.name
+                label = folderName(entry)
             }
         }
         Spacer(Modifier.height(4.dp))
@@ -544,3 +559,6 @@ private fun FolderDialog(
         },
     )
 }
+
+@Composable
+private fun folderName(folder: DraftEntry.Folder): String = folder.name.ifEmpty { stringResource(R.string.layout_import_unnamed_folder) }

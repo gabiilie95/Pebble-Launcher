@@ -17,8 +17,11 @@ data class TargetGrid(
     }
 }
 
-/** One screenshot's items, in the screenshot's own grid. */
-data class SourcePage<T>(val columns: Int, val items: List<Pair<Cell, T>>)
+/**
+ * One screenshot's items, in the screenshot's own grid. [rows] is the source grid's height when
+ * known (all pages of one phone share it); otherwise the lowest item decides.
+ */
+data class SourcePage<T>(val columns: Int, val items: List<Pair<Cell, T>>, val rows: Int? = null)
 
 /** The dock as seen on a screenshot: [slots] positions, some of them filled. */
 data class SourceDock<T>(val slots: Int, val items: List<Pair<Int, T>>)
@@ -46,12 +49,14 @@ object LayoutMapper {
             val grid = newPage()
             output += grid
             val firstRow = reserved(pageIndex)
-            val availableRows = target.rows - firstRow
-            val sourceRows = (source.items.maxOfOrNull { it.first.row } ?: -1) + 1
+            val lowest = (source.items.maxOfOrNull { it.first.row } ?: -1) + 1
+            val sourceRows = maxOf(source.rows ?: 0, lowest)
             val ordered = source.items.sortedWith(compareBy({ it.first.row }, { it.first.col }))
             for ((cell, item) in ordered) {
                 val col = squeeze(cell.col.coerceAtLeast(0), source.columns, target.columns)
-                val row = firstRow + squeeze(cell.row.coerceAtLeast(0), sourceRows, availableRows)
+                // Every page maps rows the same way, so pages stay aligned with each other. On the
+                // first page the old launcher's own At a Glance row usually lines up with ours.
+                val row = squeeze(cell.row.coerceAtLeast(0), sourceRows, target.rows).coerceAtLeast(firstRow)
                 val free = nearestFree(grid, Cell(col, row), firstRow)
                 if (free == null) overflow += item else grid[free.row][free.col] = item
             }

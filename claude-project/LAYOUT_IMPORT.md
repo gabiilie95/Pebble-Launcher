@@ -16,8 +16,10 @@ Skip). After that it is in Settings → Import from screenshots.
 3. Check the preview:
    - Tap an item to change the app, remove it, or turn it into a folder.
    - Items with a red **?** were not recognised. Pick the app, or they are left out.
-   - Each page can be a home screen page, **Skip**, or **Contents of <folder>** (a recording that
-     opens a folder is detected automatically when the folder's name shows above its apps).
+   - Each page can be a home screen page, **Skip**, or **Contents of <folder>**. A frame or
+     screenshot of an opened folder is detected automatically: Pixel-style launchers show the
+     folder's name (or "Edit Name" for a folder without one) below its apps. Big folders that page
+     sideways give one page per folder page, and all of them fill the same folder.
    - The dock row is matched by icon only, since dock icons have no names. Tap a slot to change it.
    - If positions look shifted, set **Columns in the screenshots** to the old launcher's grid width.
 4. Choose **Replace it** or **Add as new pages**, then **Apply to home screen**.
@@ -30,8 +32,19 @@ The imported layout is an ordinary layout: it syncs to the device's group and is
 - `MediaFrames`: decodes screenshots; samples recordings 4 times a second and keeps one frame per
   moment the screen held still (`FrameSelector`), skipping pages already seen.
 - `ScreenshotAnalyzer`: ML Kit text recognition with the **bundled** Latin model (on device, no
-  network). `GridDetector` turns words into labels, drops the status bar, clock, date and weather
-  text, infers the column pitch and count (grids are centred) and assigns each label a cell.
+  network). `GridDetector` turns OCR lines into labels, drops the status bar and widget text (dates,
+  times, temperatures, prices, percentages), infers the column pitch from all pages together (grids
+  are centred), and counts rows from the top of the grid, so rows below a widget land correctly.
+  A label centred between two columns is a 2×2 big folder (or widget text, dropped when no app
+  icons are inside).
+- `FrameReader` / `FolderPanels`: sort frames into home pages and opened folders. An opened
+  folder's title is text off the grid that is a folder name seen elsewhere on the home pages, or
+  "Edit Name"; its apps are the labels above it that are not on a plain home frame at the same
+  place. Unnamed home folders have no label, so empty cells are checked for a folder preview icon,
+  and an unnamed opened folder is linked to the one whose preview shows the same apps.
+- The installed app list (`InstalledAppIndex`) must load on the launcher's model thread: the icon
+  cache refuses other threads. Loading it elsewhere left the list empty, which is why nothing matched
+  in the first build.
 - Matching: `NameMatcher` (normalisation, ellipsis truncation, OCR confusions, edit distance) plus
   `IconDescriptor` (colour and brightness pattern of the inside of the icon, compared with the icon
   Harbor draws for each installed app), combined by `MatchResolver`. A label that is not an app name
@@ -56,5 +69,9 @@ the Android code is in `lawnchair/src/app/lawnchair/layoutimport/` and the scree
   only for the dock and for folder previews.
 - Folders only get the apps visible in their 2×2 preview, unless a screenshot or recording of the
   opened folder is included.
-- Verified so far: the sync-core unit tests pass and the debug APK builds (with the first-compile
-  fixes from the build thread applied locally). Not yet tried on a device.
+- An unnamed folder that is opened in a recording but whose preview icons were not recognised stays
+  unlinked; pick its folder on the page card.
+- Verified so far: the sync-core unit tests pass, including fixtures measured from real Pixel
+  Launcher screenshots and frames of a screen recording (grid, widgets, folders, opened named,
+  unnamed and multi-page folders), and real icon crops. The debug APK builds. The ML Kit and icon
+  matching parts run only on a device and have not been tried there yet.
