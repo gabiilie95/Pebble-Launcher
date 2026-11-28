@@ -235,6 +235,19 @@ suffixed tag such as `v0.1.0-rc1` is a pre-release). Without the `HARBOR_KEYSTOR
 throwaway key, so APKs from different runs will not install over each other. The `HARBOR_FIREBASE_*` secrets fill in
 `firebase.properties`; without them cloud sync is off in CI builds.
 
+**App updates** (`lawnchair/src/app/lawnchair/update/`, Settings → App updates):
+- Harbor reads the public GitHub Releases of `BuildConfig.HARBOR_UPDATE_REPO` (default `gabiilie95/Pebble-Launcher`,
+  made public on 2026-11-28 for this). No token is used.
+- Debug builds follow `dev-latest` (matched by commit and CI run number); release builds follow `v*` tags, compared
+  with `BuildConfig.HARBOR_RELEASE_TAG`, which `harbor.yml` sets. Release candidates are offered unless the user turns
+  them off. The choice logic is `UpdatePicker` in `sync-core` (unit-tested).
+- A JobScheduler job checks every 6 hours. On an unmetered network it downloads the APK straight away and posts
+  "ready to install"; otherwise it posts "available" with a Download button. Tapping install goes through
+  `UpdateInstallActivity`, which asks for "install unknown apps" when needed, then opens the system installer.
+- The download is checked against GitHub's SHA-256 digest, the package name and the installed signing key. A key
+  mismatch (any two CI runs without `HARBOR_KEYSTORE`) is reported instead of letting the installer fail.
+- The components are declared in `harbor/AndroidManifest.xml`, so only the `harbor` flavor schedules the job.
+
 **Branches:** PRs target `dev`; releases are cut from `dev`.
 
 **Commits:**

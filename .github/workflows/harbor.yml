@@ -72,6 +72,8 @@ jobs:
       - name: Build APK
         run: |
           if [ "$IS_TAG" = "true" ]; then
+            # The in-app updater compares this tag with newer releases.
+            export HARBOR_RELEASE_TAG="$TAG"
             ./gradlew assembleLawnWithQuickstepHarborRelease
             src=build/outputs/apk/lawnWithQuickstepHarbor/release
             name="Harbor-${TAG}.apk"

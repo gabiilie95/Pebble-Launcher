@@ -44,6 +44,7 @@ import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.sync.CloudSyncManager
 import app.lawnchair.ui.ModalBottomSheetContent
 import app.lawnchair.ui.preferences.destinations.openAppInfo
+import app.lawnchair.update.UpdateJobService
 import app.lawnchair.util.restartLauncher
 import app.lawnchair.util.unsafeLazy
 import app.lawnchair.views.ComposeBottomSheet
@@ -69,6 +70,8 @@ class LawnchairApp : LauncherApplication() {
         super.onCreate()
         instance = this
         CloudSyncManager.INSTANCE.get(this).start(this)
+        // [Harbor] App update checks (the job service is declared in the harbor flavor's manifest only).
+        if (BuildConfig.FLAVOR_channel == "harbor") UpdateJobService.schedule(this)
         QuickStepContract.sRecentsDisabled = !recentsEnabled
         Flowerpot.Manager.getInstance(this)
         registerActivityLifecycleCallbacks(activityHandler)
