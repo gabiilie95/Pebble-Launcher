@@ -39,6 +39,9 @@
     <uses-permission android:name="android.permission.STATUS_BAR_SERVICE" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.SUSPEND_APPS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <!-- [Harbor] At a Glance upcoming events and weather -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <!-- Support non-cellular enabled devices -->
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
@@ -126,6 +129,13 @@
 
         <activity
             android:name="app.lawnchair.smartspace.SmartspacePreferencesShortcut"
+            android:theme="@style/Theme.Transparent" />
+
+        <!-- [Harbor] Runtime permission prompts for At a Glance sources -->
+        <activity
+            android:name="app.lawnchair.harbor.PermissionRequestActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
             android:theme="@style/Theme.Transparent" />
 
         <receiver

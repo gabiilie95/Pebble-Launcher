@@ -27,6 +27,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var dateView: IcuDateTextView? = null
     private var dndImageView: ImageView? = null
     private var extrasGroup: ViewGroup? = null
+    private var extras: SmartspaceExtras? = null // [Harbor]
     private var iconDrawable: DoubleShadowIconDrawable? = null
     private var iconTintColor = 0
     private var nextAlarmImageView: ImageView? = null
@@ -49,6 +50,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             dndImageView = it.findViewById(R.id.dnd_icon)
             nextAlarmImageView = it.findViewById(R.id.alarm_icon)
             nextAlarmTextView = it.findViewById(R.id.alarm_text)
+            // [Harbor] Show the next alarm and Do Not Disturb in this row, like Pixel's At a Glance.
+            extras = SmartspaceExtras(it, nextAlarmImageView, nextAlarmTextView, dndImageView)
         }
     }
 
@@ -126,6 +129,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         dateView?.setTextColor(textColor)
         subtitleTextView?.setTextColor(textColor)
         baseActionIconSubtitleView?.setTextColor(textColor)
+        extras?.setTint(textColor) // [Harbor]
         iconTintColor = textColor
         updateIconTint()
     }

@@ -601,9 +601,11 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    // [Harbor] On by default: the dock search bar opens the app drawer search (with contacts, settings, ...),
+    // and the drawer search bar shows the same logo, mic and Lens buttons as the dock bar.
     val matchHotseatQsbStyle = preference(
         key = booleanPreferencesKey(name = "use_drawer_search_icon"),
-        defaultValue = false,
+        defaultValue = true,
         onSet = { reloadHelper.recreate() },
     )
 
@@ -750,6 +752,23 @@ class PreferenceManager2 @Inject constructor(
 
     val smartspaceNowPlaying = preference(
         key = booleanPreferencesKey("enable_smartspace_now_playing"),
+        defaultValue = true,
+    )
+
+    // [Harbor] At a Glance upcoming calendar events
+    val smartspaceCalendarEvents = preference(
+        key = booleanPreferencesKey("harbor_smartspace_calendar_events"),
+        defaultValue = true,
+    )
+
+    // [Harbor] At a Glance weather without the Google app, and timers
+    val smartspaceWeather = preference(
+        key = booleanPreferencesKey("harbor_smartspace_weather"),
+        defaultValue = true,
+    )
+
+    val smartspaceTimers = preference(
+        key = booleanPreferencesKey("harbor_smartspace_timers"),
         defaultValue = true,
     )
 
