@@ -31,9 +31,9 @@ import com.android.launcher3.R;
 import com.android.launcher3.pageindicators.PageIndicator;
 import com.android.launcher3.views.ActivityContext;
 
-import app.lawnchair.font.FontManager;
-import app.lawnchair.theme.color.tokens.ColorStateListTokens;
-import app.lawnchair.theme.drawable.DrawableTokens;
+import com.ilieinc.harborlauncher.font.FontManager;
+import com.ilieinc.harborlauncher.theme.color.tokens.ColorStateListTokens;
+import com.ilieinc.harborlauncher.theme.drawable.DrawableTokens;
 
 /**
  * Supports two indicator colors, dedicated for personal and work tabs.

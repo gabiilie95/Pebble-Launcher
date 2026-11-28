@@ -35,7 +35,7 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.dragndrop.AddItemActivity;
 import com.android.launcher3.views.AbstractSlideInView;
 
-import app.lawnchair.theme.color.tokens.ColorTokens;
+import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens;
 
 /**
  * Bottom sheet for the pin widget.

@@ -1,0 +1,20 @@
+package com.ilieinc.harborlauncher.qsb.providers
+
+import android.content.Intent
+import com.android.launcher3.R
+import com.ilieinc.harborlauncher.qsb.ThemingMethod
+
+data object PixelSearch : QsbSearchProvider(
+    id = "pixel_search",
+    name = R.string.search_provider_pixel_search,
+    // Use same style as Google Search
+    icon = R.drawable.ic_super_g_color,
+    themingMethod = ThemingMethod.THEME_BY_LAYER_ID,
+    packageName = "rk.android.app.pixelsearch",
+    website = "https://play.google.com/store/apps/details?id=rk.android.app.pixelsearch",
+    type = QsbSearchProviderType.APP,
+    supportVoiceIntent = true,
+) {
+
+    override fun handleCreateVoiceIntent(): Intent = Intent(Intent.ACTION_VOICE_COMMAND)
+}

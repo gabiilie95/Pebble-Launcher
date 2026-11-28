@@ -39,14 +39,14 @@ import dagger.Binds
 import dagger.Module
 import dagger.Provides
 
-import app.lawnchair.factory.LawnchairWidgetHolder
-import app.lawnchair.util.LawnchairWindowManagerProxy
+import com.ilieinc.harborlauncher.factory.HarborWidgetHolder
+import com.ilieinc.harborlauncher.util.HarborWindowManagerProxy
 
 private object Modules {}
 
 @Module
 abstract class WindowManagerProxyModule {
-    @Binds abstract fun bindWindowManagerProxy(proxy: LawnchairWindowManagerProxy): WindowManagerProxy
+    @Binds abstract fun bindWindowManagerProxy(proxy: HarborWindowManagerProxy): WindowManagerProxy
 }
 
 @Module
@@ -73,7 +73,7 @@ abstract class ApiWrapperModule {
 abstract class WidgetModule {
 
     @Binds
-    abstract fun bindWidgetHolderFactory(factor: LawnchairWidgetHolder.Factory): WidgetHolderFactory
+    abstract fun bindWidgetHolderFactory(factor: HarborWidgetHolder.Factory): WidgetHolderFactory
 }
 
 @Module

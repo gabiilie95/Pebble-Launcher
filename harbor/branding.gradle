@@ -62,8 +62,8 @@ abstract class HarborBrandStringsTask extends DefaultTask {
                         def name = m.group(1) + '/' + nameMatch.group(1)
                         if (seen.containsKey(name)) continue
                         def body = m.group(3)
-                        // Class names (app.lawnchair.*) and URLs are code, not branding.
-                        boolean branded = body.contains(FROM) && !body.contains('app.lawnchair') && !body.contains('://')
+                        // Class names (com.ilieinc.harborlauncher.*) and URLs are code, not branding.
+                        boolean branded = body.contains(FROM) && !body.contains('com.ilieinc.harborlauncher') && !body.contains('://')
                         seen[name] = branded ? m.group(0) : null
                     }
                 }
@@ -120,7 +120,7 @@ abstract class HarborBrandStringsTask extends DefaultTask {
 def harborBrandStrings = tasks.register('generateHarborBrandStrings', HarborBrandStringsTask) {
     // Highest priority first: lawn flavor, withQuickstep flavor, main.
     resRoots.addAll(
-        layout.projectDirectory.dir('lawnchair/res'),
+        layout.projectDirectory.dir('launcher/res'),
         layout.projectDirectory.dir('quickstep/recents_ui_overrides/res'),
         layout.projectDirectory.dir('quickstep/res'),
         layout.projectDirectory.dir('res'),

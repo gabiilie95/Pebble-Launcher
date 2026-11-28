@@ -7,10 +7,10 @@ Google app's overlay: Harbor only asks the Google app to show it.
 
 The Google app only attaches its feed to launchers it trusts: system apps, Google-signed apps and debuggable apps.
 
-- **Debug builds** of Harbor (`Harbor-dev-...-debug.apk`, `io.github.gabiilie95.harbor.debug`) are debuggable, so
+- **Debug builds** of Harbor (`Harbor-dev-...-debug.apk`, `com.ilieinc.harborlauncher.debug`) are debuggable, so
   they connect to the Google app directly. Nothing else to install.
 - **Release builds** (`Harbor-v*.apk`) are not, so they connect through **Harbor Feed**
-  (`io.github.gabiilie95.harbor.feed`), a small companion app in `harbor-feed/`. It is debuggable on purpose,
+  (`com.ilieinc.harborlauncher.feed`), a small companion app in `harbor-feed/`. It is debuggable on purpose,
   connects to the Google app under its own name and forwards the overlay calls. It only relays binder calls (the feed
   runs in the Google app), so it does not slow Harbor down.
 

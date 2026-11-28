@@ -8,9 +8,9 @@ groups. **Full context, decisions, status and next steps: `claude-project/PROJEC
 
 - `sync-core/`: pure Kotlin (sync decisions, group rules, chunking, fingerprints), with unit tests. Put new pure
   logic here.
-- `lawnchair/src/app/lawnchair/sync/`: Android sync code (`CloudSyncManager`, `CloudStore`, `AuthManager`,
+- `launcher/src/com/ilieinc/harborlauncher/sync/`: Android sync code (`CloudSyncManager`, `CloudStore`, `AuthManager`,
   `CloudBackup`, ...).
-- `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt`: the Cloud sync settings screen.
+- `launcher/src/com/ilieinc/harborlauncher/ui/preferences/destinations/CloudSyncPreferences.kt`: the Cloud sync settings screen.
 - `firebase/firestore.rules`: security rules. Update them together with any change to the Firestore layout.
 
 ## Build and test
@@ -32,7 +32,7 @@ bash claude-project/setup-android-sdk.sh     # SDK, submodule, local.properties,
 
 - Keep fork changes in new files where possible, so upstream Lawnchair updates stay easy to re-apply.
 - Mark any edit to an upstream file with a `[Harbor]` comment.
-- New strings go in `lawnchair/res/values/strings_cloud_sync.xml` (or another new `strings_*.xml`), not in upstream
+- New strings go in `launcher/res/values/strings_cloud_sync.xml` (or another new `strings_*.xml`), not in upstream
   `strings.xml`.
 - Lawnchair's `IconShape.Pebble` / `icon_shape_pebble` is an unrelated icon shape. Do not rename it.
 - Never decompile or copy proprietary code (Pixel Launcher included).

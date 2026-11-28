@@ -291,31 +291,16 @@ android {
             minSdk = 26
         }
 
-        github {
-            applicationId 'app.lawnchair'
-            dimension "channel"
-        }
-
-        nightly {
-            applicationId 'app.lawnchair.nightly'
-            dimension "channel"
-        }
-
-        play {
-            applicationId "app.lawnchair.play"
-            dimension "channel"
-        }
-
-        // This fork: own package id so it installs next to (and never clashes with) official Lawnchair,
-        // and a Firebase app can be registered for it. Behaves like the full-featured github channel.
+        // [Harbor] Harbor's only channel. Lawnchair's github, nightly and play channels (which install as
+        // Lawnchair's com.ilieinc.harborlauncher* packages) were removed.
         harbor {
-            applicationId 'io.github.gabiilie95.harbor'
+            applicationId 'com.ilieinc.harborlauncher'
             dimension "channel"
             isDefault true
         }
 
         configureEach {
-            resValue("string", "launcher_component", "${applicationId}/app.lawnchair.LawnchairLauncher")
+            resValue("string", "launcher_component", "${applicationId}/com.ilieinc.harborlauncher.HarborLauncher")
         }
     }
 
@@ -334,43 +319,22 @@ android {
         }
 
         lawn {
-            java.srcDirs = ['src_flags', 'src_shortcuts_overrides', 'lawnchair/src', 'tests/shared']
-            kotlin.directories.addAll('src_flags', 'src_shortcuts_overrides', 'lawnchair/src', 'tests/shared')
-            aidl.srcDirs = ['lawnchair/aidl']
-            res.srcDirs = ['lawnchair/res', 'platform_frameworks_libs_systemui/animationlib/res']
-            manifest.srcFile "lawnchair/AndroidManifest.xml"
+            java.srcDirs = ['src_flags', 'src_shortcuts_overrides', 'launcher/src', 'tests/shared']
+            kotlin.directories.addAll('src_flags', 'src_shortcuts_overrides', 'launcher/src', 'tests/shared')
+            aidl.srcDirs = ['launcher/aidl']
+            res.srcDirs = ['launcher/res', 'platform_frameworks_libs_systemui/animationlib/res']
+            manifest.srcFile "launcher/AndroidManifest.xml"
             assets {
-                srcDirs 'lawnchair/assets'
+                srcDirs 'launcher/assets'
             }
             proto {
-                srcDirs = ['lawnchair/protos/']
+                srcDirs = ['launcher/protos/']
             }
-        }
-
-        github {
-            manifest.srcFile "github/AndroidManifest.xml"
         }
 
         harbor {
             // [Harbor] Own manifest: adds the app updater's components and install permission.
             manifest.srcFile "harbor/AndroidManifest.xml"
-        }
-
-        nightly {
-            manifest.srcFile "nightly/AndroidManifest.xml"
-            res.srcDirs = ["nightly/res"]
-        }
-
-        lawnWithQuickstepGithub {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepNightly {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepPlay {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
         }
 
         lawnWithQuickstepHarbor {
@@ -573,7 +537,7 @@ spotless {
         removeUnusedImports()
     }
     kotlin {
-        target("lawnchair/src/**/*.kt")
+        target("launcher/src/**/*.kt")
         ktlint(libs.ktlint.get().version).customRuleSets([
             libs.composeRules.get().toString()
         ]).editorConfigOverride([

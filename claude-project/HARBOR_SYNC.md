@@ -4,7 +4,7 @@ This tree is [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) (branch
 launcher that follows the Pixel Launcher closely, plus **account-based cloud sync with sync groups** built on
 Firebase. Everything added by this fork is listed under [What was added](#what-was-added); the rest is upstream.
 
-Harbor's application ID is `io.github.gabiilie95.harbor` (debug builds add `.debug`). Firebase ties an Android app to its
+Harbor's application ID is `com.ilieinc.harborlauncher` (debug builds add `.debug`). Firebase ties an Android app to its
 package name, so register exactly that.
 
 ## Status: read this first
@@ -12,14 +12,14 @@ package name, so register exactly that.
 | Piece | State |
 |---|---|
 | `sync-core` (sync decisions, groups, chunking, hashing, compatibility) | **Built and tested**: 49 unit tests pass (`sync-core/src/test`). |
-| Android code (`lawnchair/src/app/lawnchair/sync/`, the settings screen, hooks) | **Written, not compiled, not run on a device.** It was written in an environment that could not download the Android Gradle Plugin or SDK. It was checked statically: the Groovy build scripts parse, the version catalog and resources are valid, every Lawnchair API it calls was verified to exist, and the Kotlin has no syntax errors. Expect to fix a few compile errors on the first real build. |
+| Android code (`launcher/src/com/ilieinc/harborlauncher/sync/`, the settings screen, hooks) | **Written, not compiled, not run on a device.** It was written in an environment that could not download the Android Gradle Plugin or SDK. It was checked statically: the Groovy build scripts parse, the version catalog and resources are valid, every Lawnchair API it calls was verified to exist, and the Kotlin has no syntax errors. Expect to fix a few compile errors on the first real build. |
 | `firebase/firestore.rules` | **Not tested** (no emulator was available). |
 | Dependency versions (Firebase BOM 34.3.0, Credential Manager 1.5.0, Google ID 1.1.1) | Pinned from memory of the last releases I knew. Bump them if Gradle cannot resolve them; the code only uses long-stable APIs. |
 
 ## Setting up Firebase
 
-1. Create a Firebase project and add an **Android app** with your application ID (`io.github.gabiilie95.harbor`, and
-   `io.github.gabiilie95.harbor.debug` too if you install debug builds). Add the signing key's SHA-1 (needed for Google
+1. Create a Firebase project and add an **Android app** with your application ID (`com.ilieinc.harborlauncher`, and
+   `com.ilieinc.harborlauncher.debug` too if you install debug builds). Add the signing key's SHA-1 (needed for Google
    sign-in only):
    `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android -keypass android`
 2. **Authentication → Sign-in method**: enable *Email/Password*, and *Google* if you want it. For Google, copy the
@@ -90,13 +90,13 @@ Settings → **Cloud sync** → sign in.
 | Path | Purpose |
 |---|---|
 | `sync-core/` | Pure Kotlin: `SyncDecider`, group rules (`Groups.kt`), chunking/hash/fingerprint, payload metadata, backup rules (`Backups.kt`). Unit-tested. |
-| `lawnchair/src/app/lawnchair/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `BackupStore` (cloud backups), `AuthManager`, `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs`. |
-| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt`, `CloudBackupSection.kt` | The settings screen and its Cloud backups section. |
-| `lawnchair/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
+| `launcher/src/com/ilieinc/harborlauncher/sync/` | `CloudSyncManager` (policy), `CloudStore` (Firestore), `BackupStore` (cloud backups), `AuthManager`, `CloudBackup` (adapter over `HarborBackup`), `LocalFingerprint`, `SyncPrefs`. |
+| `launcher/src/com/ilieinc/harborlauncher/ui/preferences/destinations/CloudSyncPreferences.kt`, `CloudBackupSection.kt` | The settings screen and its Cloud backups section. |
+| `launcher/res/values/strings_cloud_sync.xml`, `drawable/ic_cloud_sync.xml` | Strings and icon. |
 | `firebase/` | `firestore.rules`, `firebase.json`. |
 | `build.gradle`, `settings.gradle`, `gradle/libs.versions.toml` | Firebase dependencies, `harbor` flavor, `firebase.properties` handling, `sync-core` module. |
 | `ModelDbController.java` | A change listener, fired on layout writes. |
-| `LawnchairApp`, `LawnchairLauncher`, `PreferenceActivity`, navigation/dashboard | Small hooks and the new menu entry. |
+| `HarborApp`, `HarborLauncher`, `PreferenceActivity`, navigation/dashboard | Small hooks and the new menu entry. |
 
 ## Licensing
 

@@ -9,7 +9,7 @@ customization afterwards.
 | Pixel Launcher feature | Where it lives here |
 |---|---|
 | Pixel-style home screen, dock, folders, widgets, widget picker, long-press shortcuts | Launcher3 core (`src/`) |
-| Swipe-up app drawer with A–Z list, work profile tab, private space | Launcher3 core, `LawnchairAlphabeticalAppsList` |
+| Swipe-up app drawer with A–Z list, work profile tab, private space | Launcher3 core, `HarborAlphabeticalAppsList` |
 | App suggestions at the top of the drawer and in the dock | `predictions/` (Lawnchair's own usage-based predictor; the system predictor needs a privileged permission) |
 | Drawer search: apps, shortcuts, contacts, settings, files, calculator, history, web suggestions | `search/algorithms/engine/provider/` |
 | Search bar in the dock (Google, with mic and Lens, or other providers) | `qsb/` |

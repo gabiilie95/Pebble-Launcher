@@ -46,8 +46,8 @@ import com.android.launcher3.util.CancellableTask;
 import com.android.launcher3.views.ActivityContext;
 import com.android.launcher3.widget.model.WidgetsListHeaderEntry;
 
-import app.lawnchair.font.FontManager;
-import app.lawnchair.theme.drawable.DrawableTokens;
+import com.ilieinc.harborlauncher.font.FontManager;
+import com.ilieinc.harborlauncher.theme.drawable.DrawableTokens;
 
 /**
  * A UI represents a header of an app shown in the full widgets tray.
