@@ -137,6 +137,8 @@ firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore
 androidx-credentials = "androidx.credentials:credentials:1.5.0"
 androidx-credentials-play-services-auth = "androidx.credentials:credentials-play-services-auth:1.5.0"
 google-googleid = "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+# [Harbor] Layout import: on-device text recognition (bundled Latin model, no network use).
+mlkit-text-recognition = "com.google.mlkit:text-recognition:16.0.1"
 hoko-blur = "io.github.hokofly:hoko-blur:1.5.5"
 javax-inject = "javax.inject:javax.inject:1"
 kdrag0n-colorkt = "dev.kdrag0n:colorkt:1.0.5"

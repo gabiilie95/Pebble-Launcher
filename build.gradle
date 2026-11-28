@@ -474,6 +474,9 @@ dependencies {
     implementation libs.androidx.credentials
     implementation libs.androidx.credentials.play.services.auth
     implementation libs.google.googleid
+
+    // [Harbor] Layout import from screenshots: on-device OCR
+    implementation libs.mlkit.text.recognition
     implementation libs.kotlinx.serialization.json
     implementation libs.chickenhook.restrictionbypass
     implementation libs.rikka.refine.runtime
@@ -585,6 +588,8 @@ licensee {
     allowUrl("https://golang.org/LICENSE") // re2j (BSD-3-Clause, the Go license)
     allowUrl("https://developer.android.com/guide/playcore/license")
     allowUrl("https://developer.android.com/google/play/integrity/overview#tos")
+    // [Harbor] ML Kit text recognition (layout import from screenshots)
+    allowUrl("https://developers.google.com/ml-kit/terms")
 
     bundleAndroidAsset = true
     androidAssetReportPath = 'licenses.json'

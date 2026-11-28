@@ -82,6 +82,7 @@ import app.lawnchair.ui.preferences.navigation.Folders
 import app.lawnchair.ui.preferences.navigation.General
 import app.lawnchair.ui.preferences.navigation.Gestures
 import app.lawnchair.ui.preferences.navigation.HomeScreen
+import app.lawnchair.ui.preferences.navigation.LayoutImport
 import app.lawnchair.ui.preferences.navigation.PreferenceRootRoute
 import app.lawnchair.ui.preferences.navigation.Quickstep
 import app.lawnchair.ui.preferences.navigation.Search
@@ -219,6 +220,15 @@ fun PreferencesDashboard(
                 iconResource = R.drawable.ic_cloud_sync,
                 onNavigate = { onNavigate(CloudSync) },
                 isSelected = currentRoute is CloudSync,
+            )
+
+            // [Harbor] Import a home screen from screenshots.
+            PreferenceCategory(
+                label = stringResource(R.string.layout_import_label),
+                description = stringResource(R.string.layout_import_description),
+                iconResource = R.drawable.ic_layout_import,
+                onNavigate = { onNavigate(LayoutImport) },
+                isSelected = currentRoute is LayoutImport,
             )
 
             PreferenceCategory(

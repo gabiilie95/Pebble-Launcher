@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor: import a home screen layout from screenshots or screen recordings. -->
+<resources>
+    <string name="layout_import_label">Import from screenshots</string>
+    <string name="layout_import_description">Copy another launcher\'s home screen</string>
+    <string name="layout_import_intro">Take screenshots of each home screen page of your old launcher, or record your screen while you swipe through the pages and open your folders. Harbor reads the app names and icons, shows you what it found, and sets up the same layout here.</string>
+    <string name="layout_import_privacy">Everything is read on this device. Your screenshots and recordings are never uploaded.</string>
+    <string name="layout_import_pick">Choose screenshots or recordings</string>
+    <string name="layout_import_pick_other">Choose different screenshots</string>
+
+    <string name="layout_import_step_apps">Loading your apps…</string>
+    <string name="layout_import_step_media">Reading screenshots and recordings…</string>
+    <string name="layout_import_step_ocr">Reading app names…</string>
+    <string name="layout_import_step_matching">Matching apps and icons…</string>
+    <string name="layout_import_step_applying">Setting up your home screen…</string>
+
+    <string name="layout_import_failed_read">Those files could not be read. Pick screenshots (PNG or JPEG) or screen recordings.</string>
+    <string name="layout_import_failed_labels">No app names were found. Use screenshots of the home screen with app labels showing.</string>
+    <string name="layout_import_failed_apply">The layout could not be applied. Your home screen was not changed.</string>
+
+    <string name="layout_import_options">Options</string>
+    <string name="layout_import_columns">Columns in the screenshots</string>
+    <string name="layout_import_columns_auto">Auto</string>
+    <string name="layout_import_mode">What to do with the current home screen</string>
+    <string name="layout_import_mode_replace">Replace it</string>
+    <string name="layout_import_mode_add">Add as new pages</string>
+
+    <plurals name="layout_import_unmatched">
+        <item quantity="one">%d item was not recognised. Tap it to choose the app, or it will be left out.</item>
+        <item quantity="other">%d items were not recognised. Tap them to choose the app, or they will be left out.</item>
+    </plurals>
+    <string name="layout_import_page">Page %1$d</string>
+    <string name="layout_import_page_from_video">Page %1$d (recording at %2$d:%3$02d)</string>
+    <string name="layout_import_role_home">Home screen page</string>
+    <string name="layout_import_role_skip">Skip</string>
+    <string name="layout_import_role_folder">Contents of %1$s</string>
+    <string name="layout_import_dock">Dock</string>
+    <string name="layout_import_dock_description">Dock icons have no names, so they are matched by icon. Tap a slot to change it.</string>
+    <string name="layout_import_summary">%1$d items on %2$d pages, fitted to this device\'s grid.</string>
+    <string name="layout_import_apply">Apply to home screen</string>
+
+    <string name="layout_import_pick_app">Which app is \"%1$s\"?</string>
+    <string name="layout_import_pick_dock_app">Choose the dock app</string>
+    <string name="layout_import_search">Search apps</string>
+    <string name="layout_import_remove">Remove</string>
+    <string name="layout_import_make_folder">It\'s a folder</string>
+    <string name="layout_import_folder_title">Folder</string>
+    <string name="layout_import_folder_name">Folder name</string>
+    <string name="layout_import_add_app">Add an app</string>
+    <string name="layout_import_add_to_folder">Add to %1$s</string>
+    <string name="layout_import_save">Save</string>
+
+    <plurals name="layout_import_done">
+        <item quantity="one">Imported %d item. It syncs to your group like any other change.</item>
+        <item quantity="other">Imported %d items. They sync to your group like any other change.</item>
+    </plurals>
+    <string name="layout_import_again">Import more</string>
+    <string name="layout_import_undo">Undo last import</string>
+    <string name="layout_import_undo_description">Puts back the home screen from before the last import. The launcher restarts.</string>
+
+    <!-- First-run step -->
+    <string name="layout_import_welcome_title">Bring your home screen from your old launcher</string>
+    <string name="layout_import_welcome_body">Pick screenshots of your old home screen pages, or a screen recording of you swiping through them and opening your folders. Harbor finds the same apps and puts them in the same places.</string>
+    <string name="layout_import_welcome_import">Import from screenshots</string>
+    <string name="layout_import_welcome_skip">Skip</string>
+    <string name="layout_import_welcome_later">You can do this later in Settings → Import from screenshots.</string>
+</resources>
