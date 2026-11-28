@@ -3,6 +3,8 @@
 #   `dev-latest` pre-release with it.
 # - Every pushed tag `v*`: builds the release APK and attaches it to a GitHub Release for that tag
 #   (v0.1.0 is a release; a suffixed tag such as v0.1.0-rc1 is a pre-release).
+# - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
+#   branch's head (Actions > Harbor APK > Run workflow).
 #
 # Optional repository secrets:
 # - HARBOR_KEYSTORE (base64 of a .jks), HARBOR_KEYSTORE_PASSWORD, HARBOR_KEY_ALIAS, HARBOR_KEY_PASSWORD:
@@ -20,6 +22,11 @@ on:
       - '**.md'
       - 'claude-project/**'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Cut a release from the chosen branch with this new tag (for example v0.1.0-rc1). Leave empty for a dev build.'
+        required: false
+        default: ''
 
 concurrency:
   group: harbor-apk-${{ github.ref }}
@@ -31,7 +38,8 @@ jobs:
     permissions:
       contents: write
     env:
-      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') }}
+      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '' }}
+      TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
       HARBOR_FIREBASE_APIKEY: ${{ secrets.HARBOR_FIREBASE_API_KEY }}
       HARBOR_FIREBASE_APPID: ${{ secrets.HARBOR_FIREBASE_APP_ID }}
       HARBOR_FIREBASE_APPIDDEBUG: ${{ secrets.HARBOR_FIREBASE_APP_ID_DEBUG }}
@@ -66,7 +74,7 @@ jobs:
           if [ "$IS_TAG" = "true" ]; then
             ./gradlew assembleLawnWithQuickstepHarborRelease
             src=build/outputs/apk/lawnWithQuickstepHarbor/release
-            name="Harbor-${GITHUB_REF_NAME}.apk"
+            name="Harbor-${TAG}.apk"
           else
             ./gradlew assembleLawnWithQuickstepHarborDebug
             src=build/outputs/apk/lawnWithQuickstepHarbor/debug
@@ -94,9 +102,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           # Tags with a suffix (v0.1.0-rc1, v0.2.0-beta) become pre-releases.
-          pre=""; case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "out/$APK_NAME" --clobber
+          pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "out/$APK_NAME" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" "out/$APK_NAME" $pre --title "Harbor $GITHUB_REF_NAME" --generate-notes
+            # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
+            gh release create "$TAG" "out/$APK_NAME" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
           fi
