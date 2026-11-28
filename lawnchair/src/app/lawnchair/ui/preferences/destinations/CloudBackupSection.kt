@@ -54,10 +54,12 @@ fun CloudBackupSection(state: SyncUiState, manager: CloudSyncManager) {
                 label = stringResource(R.string.cloud_backup_loading),
                 onClick = manager::refreshBackups,
             )
+
             backups.isEmpty() -> ClickablePreference(
                 label = stringResource(R.string.cloud_backup_none),
                 onClick = {},
             )
+
             else -> {
                 for (backup in backups) {
                     ClickablePreference(
