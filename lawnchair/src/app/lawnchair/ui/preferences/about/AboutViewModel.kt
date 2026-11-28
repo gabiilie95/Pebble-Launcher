@@ -3,6 +3,7 @@ package app.lawnchair.ui.preferences.about
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.lawnchair.harbor.HarborLinks
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.preferences2.PreferenceManager2
 import app.lawnchair.preferences2.firstCached
@@ -184,49 +185,36 @@ class AboutViewModel(
             ),
         )
 
+        // [Harbor] Harbor's own links instead of Lawnchair's channels (news, support, translations, donations).
         private val topLinks = listOf(
             Link(
                 iconResId = R.drawable.ic_new_releases,
-                labelResId = R.string.news,
-                url = "https://t.me/lawnchairci",
+                labelResId = R.string.harbor_releases,
+                url = HarborLinks.RELEASES,
             ),
             Link(
                 iconResId = R.drawable.ic_help,
-                labelResId = R.string.support,
-                url = "https://lawnchair.app/support",
+                labelResId = R.string.harbor_report_issue,
+                url = HarborLinks.ISSUES,
             ),
             Link(
                 iconResId = R.drawable.ic_github,
                 labelResId = R.string.github,
-                url = "https://github.com/LawnchairLauncher/lawnchair",
-            ),
-            Link(
-                iconResId = R.drawable.ic_translate,
-                labelResId = R.string.translate,
-                url = "https://lawnchair.crowdin.com/lawnchair",
-            ),
-            Link(
-                iconResId = R.drawable.ic_open_collective,
-                labelResId = R.string.donate,
-                url = "https://opencollective.com/lawnchair",
+                url = HarborLinks.REPO,
             ),
         )
 
+        // [Harbor] Credits Lawnchair, the upstream project, instead of linking its community channels.
         private val bottomLinks = listOf(
             Link(
-                iconResId = R.drawable.ic_telegram,
-                labelResId = R.string.telegram,
-                url = "https://t.me/lccommunity",
+                iconResId = R.drawable.ic_github,
+                labelResId = R.string.harbor_lawnchair_github,
+                url = HarborLinks.LAWNCHAIR_REPO,
             ),
             Link(
-                iconResId = R.drawable.ic_discord,
-                labelResId = R.string.discord,
-                url = "https://discord.com/invite/3x8qNWxgGZ",
-            ),
-            Link(
-                iconResId = R.drawable.ic_x_twitter,
-                labelResId = R.string.x_twitter,
-                url = "https://x.com/lawnchairapp",
+                iconResId = R.drawable.ic_website,
+                labelResId = R.string.harbor_lawnchair_website,
+                url = HarborLinks.LAWNCHAIR_WEBSITE,
             ),
         )
 

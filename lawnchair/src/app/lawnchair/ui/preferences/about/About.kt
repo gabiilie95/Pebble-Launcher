@@ -48,10 +48,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import app.lawnchair.harbor.HarborLinks
 import app.lawnchair.preferences.PreferenceManager
 import app.lawnchair.ui.preferences.LocalIsExpandedScreen
 import app.lawnchair.ui.preferences.components.NavigationActionPreference
-import app.lawnchair.ui.preferences.components.controls.ClickablePreference
 import app.lawnchair.ui.preferences.components.layout.PreferenceDivider
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupHeading
 import app.lawnchair.ui.preferences.components.layout.PreferenceGroupItem
@@ -150,8 +150,8 @@ fun About(
                         .combinedClickable(
                             onClick = {},
                             onLongClick = {
-                                val commitUrl =
-                                    "https://github.com/LawnchairLauncher/lawnchair/commit/${BuildConfig.COMMIT_HASH}"
+                                // [Harbor] Harbor's repo, since the commit is Harbor's.
+                                val commitUrl = HarborLinks.commit(BuildConfig.COMMIT_HASH)
                                 context.startActivity(Intent(Intent.ACTION_VIEW, commitUrl.toUri()))
                             },
                         ),
@@ -203,7 +203,7 @@ fun About(
         preferenceGroupItems(
             items = uiState.coreTeam,
             isFirstChild = false,
-            heading = { stringResource(id = R.string.product) },
+            heading = { stringResource(id = R.string.harbor_lawnchair_team) }, // [Harbor] credit upstream
             key = { _, it -> it.name },
         ) { _, it ->
             ContributorRow(
@@ -223,7 +223,7 @@ fun About(
         preferenceGroupItems(
             items = uiState.bottomLinks,
             isFirstChild = false,
-            heading = { stringResource(id = R.string.community) },
+            heading = { stringResource(id = R.string.harbor_upstream_heading) }, // [Harbor] credit upstream
             key = { _, it -> it.labelResId },
         ) { _, it ->
             HorizontalLawnchairLink(
@@ -238,37 +238,13 @@ fun About(
             )
         }
         item {
-            PreferenceGroupItem(
-                cutTop = false,
-                cutBottom = true,
-            ) {
+            // [Harbor] Licenses only: Lawnchair's privacy policy does not cover Harbor, so its link is gone.
+            PreferenceGroupItem {
                 NavigationActionPreference(
                     label = stringResource(id = R.string.acknowledgements),
                     destination = AboutLicenses,
                 )
             }
         }
-        item {
-            Spacer(Modifier.height(3.dp))
-        }
-        item {
-            PreferenceGroupItem(
-                cutTop = true,
-                cutBottom = false,
-            ) {
-                ClickablePreference(
-                    label = stringResource(id = R.string.privacy_policy),
-                    onClick = {
-                        val webpage = PRIVACY_POLICY.toUri()
-                        val intent = Intent(Intent.ACTION_VIEW, webpage)
-                        if (intent.resolveActivity(context.packageManager) != null) {
-                            context.startActivity(intent)
-                        }
-                    },
-                )
-            }
-        }
     }
 }
-
-private const val PRIVACY_POLICY = "https://lawnchair.app/privacy_policy"

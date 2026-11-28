@@ -82,6 +82,11 @@ Small edits to upstream files:
 - `LawnchairLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
 - `PreferenceActivity.kt`: `onStop` calls `onSettingsChanged`.
 - Navigation route, graph entry and dashboard entry for the new screen.
+- Branding (2026-11-28): `harbor/res` holds the Harbor icons (sailboat adaptive icon, settings icon) and config
+  overrides; `harbor/branding.gradle` generates "Lawnchair" -> "Harbor" overrides of every upstream string in every
+  locale at build time (into `build/generated/harbor/brand-res`). Both are res dirs of the `lawnWithQuickstepHarbor`
+  source set, which outranks the upstream ones, so no upstream string or icon file is edited. The About screen
+  (`About.kt`, `AboutViewModel.kt`) links to Harbor's repo and credits Lawnchair; links live in `HarborLinks.kt`.
 
 ## 4. How sync works
 

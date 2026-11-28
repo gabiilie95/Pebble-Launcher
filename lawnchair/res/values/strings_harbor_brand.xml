@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Strings for the Harbor rebrand. Names start with harbor_ so harbor/branding.gradle never rewrites them. -->
+<resources>
+    <string name="harbor_releases">Releases</string>
+    <string name="harbor_report_issue">Issues</string>
+    <string name="harbor_upstream_heading">Based on Lawnchair</string>
+    <string name="harbor_lawnchair_team">Lawnchair team</string>
+    <string name="harbor_lawnchair_github">Lawnchair on GitHub</string>
+    <string name="harbor_lawnchair_website">Lawnchair website</string>
+</resources>
