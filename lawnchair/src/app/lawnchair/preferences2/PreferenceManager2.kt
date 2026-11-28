@@ -601,9 +601,11 @@ class PreferenceManager2 @Inject constructor(
         onSet = { reloadHelper.reloadGrid() },
     )
 
+    // [Harbor] On by default: the dock search bar opens the app drawer search (with contacts, settings, ...),
+    // and the drawer search bar shows the same logo, mic and Lens buttons as the dock bar.
     val matchHotseatQsbStyle = preference(
         key = booleanPreferencesKey(name = "use_drawer_search_icon"),
-        defaultValue = false,
+        defaultValue = true,
         onSet = { reloadHelper.recreate() },
     )
 
