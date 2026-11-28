@@ -92,7 +92,20 @@ users/{uid}/devices/{deviceId}                        name, groupId (the ONE gro
 users/{uid}/groups/{groupId}/state/current            PayloadMeta: revision, updatedAtMs, deviceId, deviceName,
                                                       schema, appVersion, size, sha256, chunks
 users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
+users/{uid}/backups/{backupId}                        BackupMeta: name, kind, createdAtMs, deviceId, deviceName,
+                                                      groupId, groupName, schema, appVersion, size, sha256, chunks
+users/{uid}/backups/{backupId}/chunks/{n}             i, data (Blob)
 ```
+
+**Cloud backups (restore points)** (`BackupStore`, `Backups.kt` in sync-core, `CloudBackupSection.kt`):
+- A backup is the same `CloudBackup.export` zip, written once in one batch (metadata plus up to 8 chunks, about
+  5.6 MB) and never updated; the rules allow create, read and delete only.
+- Kinds: `manual`, `before_pull` (a pull with `conflict = true` is about to discard local edits) and
+  `before_restore`. Automatic ones are best effort with a 20-second cap, so they never block the pull or restore.
+- The newest 10 are kept (`BackupRules.toPrune`): automatic ones are pruned first, the one just made never is.
+- Restore downloads and hash-checks the chunks, applies through `CloudBackup.apply`, sets the `FORCE_DIRTY`
+  fingerprint (so the next sync pushes it as the group's layout) and restarts, like "restore previous layout".
+- "Delete my cloud data" deletes the backups too.
 
 **Groups.**
 - Group membership is stored only as the single `groupId` field on each device record, so a device can never be in
@@ -238,7 +251,8 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
    - move a device between groups, delete a group, remove a device;
    - check behaviour offline;
    - on a device with a different grid size, check that the layout re-fits and missing apps become Play Store icons.
-4. **Cloud backups (restore points)**, as requested ("Firebase … for backups"). Suggested design:
+4. **Cloud backups (restore points)**: implemented on branch `claude/project-thread-4l5370` (see §4). Not yet
+   compiled or run on a device. The original design was:
    - Reuse `CloudBackup.export` plus `Chunker` and `PayloadMeta`.
    - Store them at `users/{uid}/backups/{backupId}` (metadata: name, createdAtMs, deviceName, groupId, size, sha256,
      chunks), with chunks under `.../chunks/{n}`.
