@@ -6,8 +6,9 @@ Run from the repository root on a clean tree:
     python3 harbor/rename/rename_from_lawnchair.py
 
 What it does:
-- Moves the Kotlin/Java package `app.lawnchair` to `io.github.gabiilie95.harbor` (files move too), and folds the
-  fork's own `app.lawnchair.harbor` package into that root.
+- Moves the Kotlin/Java package `app.lawnchair` to `com.ilieinc.harborlauncher` (files move too), and folds the
+  fork's own `app.lawnchair.harbor` package into that root. Harbor's earlier ID `io.github.gabiilie95.harbor` (app ID
+  and the feed module's package) becomes `com.ilieinc.harborlauncher` too.
 - Moves the `lawnchair/` source root to `launcher/`.
 - Renames identifiers that contain "Lawnchair" (LawnchairLauncher -> HarborLauncher, Theme.Lawnchair ->
   Theme.Harbor, lawnchairApp -> harborApp, ...) and the few resources named after it.
@@ -17,7 +18,8 @@ What it deliberately keeps:
 - The word "Lawnchair" on its own: copyright headers, licence text, credits and string resources (string text is
   rebranded at build time by harbor/branding.gradle, in every locale).
 - URLs, and the GitHub organisation name LawnchairLauncher.
-- Names that other apps or stored data depend on: the icon pack intent `app.lawnchair.icons.THEMED_ICON`, the
+- Names that other apps or stored data depend on: the icon pack intents `app.lawnchair.icons.THEMED_ICON` and
+  `app.lawnchair.APPLY_ICONS`, the
   Lawnicons and Lawnfeed package names, and preference keys that already hold users' values.
 - `app.lawnchair.icons.*` classes and functions that live in the platform_frameworks_libs_systemui submodule, which
   is Lawnchair's repository and is not edited here.
@@ -32,7 +34,7 @@ import re
 import subprocess
 import sys
 
-NEW_PKG = "io.github.gabiilie95.harbor"
+NEW_PKG = "com.ilieinc.harborlauncher"
 NEW_PATH = NEW_PKG.replace(".", "/")
 OLD_ROOT_DIR = "lawnchair"
 NEW_ROOT_DIR = "launcher"
@@ -66,6 +68,7 @@ PROTECT = [
     re.compile(r"\"LawnchairLauncher\""),
     re.compile(r"app[./]lawnchair[./]icons[./](?:%s)\b" % _sym),
     re.compile(r"app\.lawnchair\.icons\.THEMED_ICON"),
+    re.compile(r"app\.lawnchair\.APPLY_ICONS"),  # icon pack apps send this to apply themselves
     re.compile(r"app\.lawnchair\.(?:lawnicons|lawnfeed|play|nightly)\b"),
     re.compile(r"applicationId\s+['\"]app\.lawnchair['\"]"),
     re.compile(r"pref_lawnchairMajorVersion"),
@@ -110,6 +113,7 @@ def new_path_for(path):
     p = re.sub(r"(^|/)app/lawnchair/harbor/", r"\1" + NEW_PATH + "/", p)
     p = re.sub(r"(^|/)app/lawnchair(/|$)", r"\1" + NEW_PATH + r"\2", p)
     p = p.replace("schemas/app.lawnchair.", "schemas/" + NEW_PKG + ".")
+    p = re.sub(r"(^|/)io/github/gabiilie95/harbor(/|$)", r"\1" + NEW_PATH + r"\2", p)
     if p.startswith(OLD_ROOT_DIR + "/"):
         p = NEW_ROOT_DIR + p[len(OLD_ROOT_DIR):]
     d, b = os.path.split(p)
@@ -148,6 +152,9 @@ def transform(path, text):
 
     text = re.sub(r"\bapp([./])lawnchair\1harbor\b", lambda m: NEW_PKG if m.group(1) == "." else NEW_PATH, text)
     text = re.sub(r"\bapp\.lawnchair\b", NEW_PKG, text)
+    # Harbor's earlier application ID / package (Gabriel chose com.ilieinc.harborlauncher on 2026-11-28).
+    text = re.sub(r"\bio\.github\.gabiilie95\.harbor\b", NEW_PKG, text)
+    text = re.sub(r"\bio/github/gabiilie95/harbor\b", NEW_PATH, text)
     # Also JVM type descriptors such as Lapp/lawnchair/Foo; in baseline profiles.
     text = re.sub(r"(?:(?<![A-Za-z0-9_])|(?<=L))app/lawnchair\b", NEW_PATH, text)
     text = re.sub(r"(?<![\w./-])" + OLD_ROOT_DIR + r"/(src|res|aidl|assets|protos|AndroidManifest\.xml)",
