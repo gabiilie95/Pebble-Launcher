@@ -5,9 +5,11 @@ import android.net.Uri
 import android.util.Log
 import app.lawnchair.layoutimport.core.Cell
 import app.lawnchair.layoutimport.core.MappedLayout
+import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +54,10 @@ class LayoutImportSession(context: Context) {
         scope.launch {
             try {
                 setPhase(Phase.Working(Step.LOADING_APPS))
-                val apps = index ?: withContext(Dispatchers.Default) { InstalledAppIndex.load(appContext) }.also { index = it }
+                val apps = index ?: withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+                    // The icon cache only answers on the model thread.
+                    InstalledAppIndex.load(appContext)
+                }.also { index = it }
                 val analyzer = analyzer ?: ScreenshotAnalyzer(apps).also { analyzer = it }
                 setPhase(Phase.Working(Step.READING_MEDIA))
                 val images = withContext(Dispatchers.IO) { MediaFrames.load(appContext, uris) }
@@ -104,8 +109,18 @@ class LayoutImportSession(context: Context) {
         draft.copy(dock = (others + listOfNotNull(entry)).sortedBy { it.first }, dockSlots = maxOf(draft.dockSlots, slot + 1))
     }
 
-    fun setPageRole(pageId: Int, role: PageRole, folderName: String? = null) = editDraft { draft ->
-        draft.editPage(pageId) { it.copy(role = role, folderName = folderName) }
+    /** Drops every item still waiting for the user to pick its app. */
+    fun removeUnmatched() = editDraft { draft ->
+        draft.copy(
+            pages = draft.pages.map { page ->
+                page.copy(items = page.items.filterNot { (_, e) -> e is DraftEntry.App && e.appKey == null })
+            },
+            dock = draft.dock.filterNot { it.second.appKey == null },
+        )
+    }
+
+    fun setPageRole(pageId: Int, role: PageRole, folderId: String? = null) = editDraft { draft ->
+        draft.editPage(pageId) { it.copy(role = role, folderId = folderId) }
     }
 
     // ------------------------------------------------------------------ apply / undo

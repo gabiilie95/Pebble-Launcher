@@ -70,4 +70,21 @@ class NameMatcherTest {
         assertEquals(1, NameMatcher.levenshtein("abc", "abd"))
         assertEquals(3, NameMatcher.levenshtein("kitten", "sitting"))
     }
+
+    @Test
+    fun `labels from real Pixel screenshots match their installed apps`() {
+        val installed = listOf(
+            "Roomba Home", "Boston Seaport Ferry", "Tiriac Collection", "Last Asylum: Plague", "Salvage Empire",
+            "Okta Verify", "Play Store", "Lowe's", "Duolingo", "Credit Karma", "Now Playing", "Toast Local",
+            "Harris Teeter", "Meta Horizon", "Duo Mobile", "ntfy", "mTicket", "MBTA Go", "Teams", "Teamup",
+        ).map { AppCandidate(it, it) }
+        val cases = mapOf(
+            "Roomba Ho..." to "Roomba Home", "Boston Seap..." to "Boston Seaport Ferry", "Tiriac Collecti..." to "Tiriac Collection",
+            "Last Asylum: ..." to "Last Asylum: Plague", "Salvage Empi..." to "Salvage Empire", "Okta Verify" to "Okta Verify",
+            "Play Store" to "Play Store", "Lowe's" to "Lowe's", "Teams" to "Teams", "Teamup" to "Teamup", "mTicket" to "mTicket",
+        )
+        for ((label, app) in cases) assertEquals(app, NameMatcher.best(label, installed)?.app?.label, label)
+        assertNull(NameMatcher.best("Clear night", installed))
+        assertNull(NameMatcher.best("Cluj-Napoca", installed))
+    }
 }

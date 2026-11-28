@@ -35,7 +35,7 @@ class InstalledAppIndex private constructor(val apps: List<IndexedApp>) {
 
         fun keyOf(info: LauncherActivityInfo, serial: Long) = "${info.componentName.flattenToString()}#$serial"
 
-        /** Loads icons through the icon cache, so call it off the main thread. */
+        /** Loads icons through the icon cache, so call it on the model thread (`MODEL_EXECUTOR`). */
         fun load(context: Context): InstalledAppIndex {
             val launcherApps = context.getSystemService(LauncherApps::class.java)
             val userCache = UserCache.INSTANCE.get(context)

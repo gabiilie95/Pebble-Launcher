@@ -4,6 +4,14 @@ import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
+/**
+ * One line as the OCR engine groups it, with its words. Engines put text on one baseline into one
+ * line, so a widget's "Today 62°F / 40°F · Clear night" arrives whole and can be recognised as
+ * widget text before it is split, while two neighbouring app labels are split apart again by the
+ * wide gap between them.
+ */
+data class OcrLine(val text: String, val box: Box, val words: List<TextLine> = listOf(TextLine(text, box)))
+
 /** An app label found on a home screen screenshot, with the grid cell it sits in. */
 data class DetectedLabel(
     val text: String,
@@ -11,21 +19,53 @@ data class DetectedLabel(
     val cell: Cell,
     /** Where the icon above the label most likely is; refine it with icon matching. */
     val iconBox: Box,
+    /**
+     * A label centred between two columns: a large (2×2) folder or a widget. [cell] is the top-left
+     * cell of the 2×2 block and [iconBox] covers the whole block.
+     */
+    val wide: Boolean = false,
 )
 
-/** What [GridDetector] read off one screenshot. */
-data class DetectedGrid(
+/** The grid shared by every screenshot from one phone. Positions are in screenshot pixels. */
+data class GridGeometry(
     val width: Int,
     val height: Int,
-    /** Columns of the launcher grid in the screenshot. */
     val columns: Int,
     val columnPitch: Float,
     val rowPitch: Float,
-    val iconSize: Float,
-    val labels: List<DetectedLabel>,
+    /** Vertical centre of the labels on the grid's top row. */
+    val firstRowLabelY: Float,
+    val labelHeight: Float,
 ) {
-    /** Horizontal centre of [col] (the grid is centred on the screen). */
-    fun columnCenterX(col: Int): Float = width / 2f - (columns - 1) / 2f * columnPitch + col * columnPitch
+    val iconSize: Float get() = columnPitch * ICON_FRACTION
+    val firstColumnX: Float get() = width / 2f - (columns - 1) / 2f * columnPitch
+
+    fun columnCenterX(col: Int): Float = firstColumnX + col * columnPitch
+    fun labelCenterY(row: Int): Float = firstRowLabelY + row * rowPitch
+
+    /** Centre of the icon above a label whose box top is [labelTop]. */
+    fun iconCenterY(labelTop: Float): Float = labelTop - labelHeight * LABEL_GAP - iconSize / 2f
+
+    companion object {
+        const val ICON_FRACTION = 0.62f
+        const val LABEL_GAP = 0.3f
+    }
+}
+
+/** What [GridDetector] read off one screenshot. */
+data class DetectedGrid(val geometry: GridGeometry, val labels: List<DetectedLabel>) {
+    val width: Int get() = geometry.width
+    val height: Int get() = geometry.height
+    val columns: Int get() = geometry.columns
+    val columnPitch: Float get() = geometry.columnPitch
+    val rowPitch: Float get() = geometry.rowPitch
+    val iconSize: Float get() = geometry.iconSize
+    val isEmpty: Boolean get() = labels.isEmpty()
+
+    fun columnCenterX(col: Int): Float = geometry.columnCenterX(col)
+
+    /** Rows down to the lowest label found (the source grid may have more). */
+    val rowsUsed: Int get() = (labels.maxOfOrNull { it.cell.row + if (it.wide) 2 else 1 } ?: 0)
 
     /**
      * Where to look for the dock: dock icons have no labels, so the caller slides an icon-sized
@@ -37,110 +77,215 @@ data class DetectedGrid(
         val bottom = height * 0.97f - iconSize / 2f
         return top..maxOf(top, bottom)
     }
-
-    val isEmpty: Boolean get() = labels.isEmpty()
 }
 
 /**
- * Turns OCR output from a home screen screenshot into labels on a grid. It relies only on how
- * launchers lay out a page (a centred lattice of equally sized cells, a short one-line label under
- * each icon), not on any particular launcher's code.
+ * Turns OCR output from home screen screenshots into labels on a grid. It relies only on how
+ * launchers lay out a page (a centred lattice of equal cells, a short one-line label under each
+ * icon), not on any particular launcher's code.
+ *
+ * Widgets, At a Glance and clock text are what make this hard: their text is often label-sized.
+ * Such text is dropped when it reads like a date, time, temperature or price, and otherwise when
+ * it does not sit on the lattice the app labels form. The lattice is estimated from all pages
+ * together, and rows are counted from the top of the grid, not from the first text found, so a
+ * page whose top half is widgets still puts its apps in the right rows.
  */
 object GridDetector {
     /** Status bar band at the top of the screenshot that never holds labels. */
-    private const val STATUS_BAR_FRACTION = 0.06f
+    private const val STATUS_BAR_FRACTION = 0.05f
     private const val MAX_LABEL_LENGTH = 28
+    private const val MAX_LABEL_WORDS = 4
     private const val DEFAULT_COLUMNS = 5
 
-    private val weekday = Regex("""^(mon|tue|wed|thu|fri|sat|sun)[a-z]*[,.]?\s""", RegexOption.IGNORE_CASE)
-    private val temperature = Regex("""-?\d+\s*°""")
-    private val clock = Regex("""^\d{1,2}[:.]\d{2}(\s?[ap]m)?$""", RegexOption.IGNORE_CASE)
+    /** How far off a column centre a label may sit, as a fraction of the column pitch. */
+    private const val ON_COLUMN = 0.22f
+    private const val ON_ROW = 0.3f
 
-    /**
-     * @param columnsHint the number of grid columns if the user set it; otherwise it is inferred
-     *   from the label spacing.
-     */
-    fun detect(width: Int, height: Int, lines: List<TextLine>, columnsHint: Int? = null): DetectedGrid {
-        val candidates = lines
+    private val widgetText = listOf(
+        Regex("""\b(mon|tue|wed|thu|fri|sat|sun)(day|sday|nesday|rsday|urday)?\b[,.]?""", RegexOption.IGNORE_CASE),
+        Regex("""\b(today|tomorrow|tonight|yesterday)\b""", RegexOption.IGNORE_CASE),
+        Regex("""-?\d+\s*°"""),
+        Regex("""\d{1,2}[:.]\d{2}"""),
+        Regex("""\b[ap]\.?m\b\.?""", RegexOption.IGNORE_CASE),
+        Regex("""[$€£¥]\s?\d|\d\s?[$€£¥]"""),
+        Regex("""\d+([.,]\d+)?\s?%"""),
+        Regex("""^[+\-−]\s?\d"""),
+    )
+
+    /** Convenience for one screenshot. */
+    fun detect(width: Int, height: Int, lines: List<OcrLine>, columnsHint: Int? = null): DetectedGrid =
+        detectPages(width, height, listOf(lines), columnsHint).single()
+
+    /** Screenshots of one phone share a grid, so it is estimated from all of them together. */
+    fun detectPages(width: Int, height: Int, pages: List<List<OcrLine>>, columnsHint: Int? = null): List<DetectedGrid> {
+        val candidates = pages.map { labelCandidates(height, it) }
+        val geometry = estimate(width, height, candidates, columnsHint)
+        return candidates.map { place(geometry, it) }
+    }
+
+    /** Label-like text: not status bar, not widget text, one short line split at wide gaps. */
+    fun labelCandidates(height: Int, lines: List<OcrLine>): List<TextLine> {
+        val segments = lines
+            .filter { it.box.centerY >= height * STATUS_BAR_FRACTION }
+            .filterNot { isWidgetText(it.text) }
+            .flatMap { splitAtGaps(it.words) }
             .map { it.copy(text = it.text.trim()) }
-            .filter { it.text.isNotEmpty() && it.text.length <= MAX_LABEL_LENGTH }
-            .filter { it.box.top >= height * STATUS_BAR_FRACTION }
-            .filterNot { isGlanceText(it.text) }
-        val medianHeight = candidates.map { it.box.height }.medianOrNull()
-            ?: return empty(width, height, columnsHint)
-        // Labels share one font size; At a Glance and clock text is larger, notification text smaller.
-        val labels = candidates.filter { it.box.height in (medianHeight * 0.6f)..(medianHeight * 1.5f) }
-        if (labels.isEmpty()) return empty(width, height, columnsHint)
+            .filter { s -> s.text.count { it.isLetter() } >= 2 }
+            .filter { it.text.length <= MAX_LABEL_LENGTH && it.text.split(' ').size <= MAX_LABEL_WORDS }
+            .filterNot { isWidgetText(it.text) }
+        val labelHeight = segments.map { it.box.height }.medianOrNull() ?: return emptyList()
+        return segments.filter { it.box.height in (labelHeight * 0.7f)..(labelHeight * 1.4f) }
+    }
 
-        val rows = clusterRows(labels, tolerance = medianHeight * 0.8f)
+    internal fun isWidgetText(text: String): Boolean = widgetText.any { it.containsMatchIn(text) }
 
-        val columnGaps = rows.flatMap { row ->
-            row.map { it.box.centerX }.sorted().zipWithNext { a, b -> b - a }
-        }
-        val observedPitch = estimatePitch(columnGaps, minGap = medianHeight)
-        val columns = (columnsHint ?: observedPitch?.let { inferColumns(width, it) } ?: DEFAULT_COLUMNS)
-            .coerceIn(2, 12)
-        // With a known column count the pitch follows from the observed positions; without any
-        // observed gap, assume the grid spans most of the width.
-        val columnPitch = when {
-            observedPitch != null && columnsHint == null -> observedPitch
-            observedPitch != null -> fitPitchForColumns(width, columns, observedPitch)
-            else -> width * 0.92f / columns
-        }
-
-        val rowCenters = rows.map { row -> row.map { it.box.centerY }.average().toFloat() }
-        val rowPitch = estimatePitch(rowCenters.zipWithNext { a, b -> b - a }, minGap = medianHeight * 2f)
-            ?: (columnPitch * 1.25f)
-        val iconSize = columnPitch * 0.62f
-        val firstRowY = rowCenters.first()
-
-        val x0 = width / 2f - (columns - 1) / 2f * columnPitch
-        val detected = rows.flatMapIndexed { index, row ->
-            val rowIndex = ((rowCenters[index] - firstRowY) / rowPitch).roundToInt()
-            row.map { line ->
-                val col = ((line.box.centerX - x0) / columnPitch).roundToInt().coerceIn(0, columns - 1)
-                val iconCenterY = line.box.top - medianHeight * 0.35f - iconSize / 2f
-                DetectedLabel(
-                    text = line.text,
-                    labelBox = line.box,
-                    cell = Cell(col, rowIndex),
-                    iconBox = Box.centered(line.box.centerX, iconCenterY, iconSize),
+    /** Splits an OCR line wherever the gap between words is wider than a word space. */
+    internal fun splitAtGaps(words: List<TextLine>): List<TextLine> {
+        val sorted = words.filter { it.text.isNotBlank() }.sortedBy { it.box.left }
+        val out = mutableListOf<TextLine>()
+        for (word in sorted) {
+            val last = out.lastOrNull()
+            val h = maxOf(word.box.height, last?.box?.height ?: 0f)
+            if (last != null && word.box.left - last.box.right <= h * 0.8f) {
+                out[out.lastIndex] = TextLine(
+                    "${last.text} ${word.text}",
+                    Box(
+                        minOf(last.box.left, word.box.left),
+                        minOf(last.box.top, word.box.top),
+                        maxOf(last.box.right, word.box.right),
+                        maxOf(last.box.bottom, word.box.bottom),
+                    ),
                 )
+            } else {
+                out += word
             }
         }
-        return DetectedGrid(width, height, columns, columnPitch, rowPitch, iconSize, detected)
+        return out
+    }
+
+    internal fun estimate(width: Int, height: Int, pages: List<List<TextLine>>, columnsHint: Int?): GridGeometry {
+        val all = pages.flatten()
+        val labelHeight = all.map { it.box.height }.medianOrNull() ?: (height * 0.015f)
+        val rowsPerPage = pages.map { clusterRows(it, labelHeight * 0.6f) }
+
+        val columnGaps = rowsPerPage.flatten().flatMap { row ->
+            row.map { it.box.centerX }.sorted().zipWithNext { a, b -> b - a }
+        }
+        val observedPitch = latticePitch(columnGaps, minPitch = labelHeight * 2.5f, maxPitch = width / 2f)
+        val columns = (columnsHint ?: observedPitch?.let { inferColumns(width, it) } ?: DEFAULT_COLUMNS).coerceIn(2, 10)
+        val columnPitch = when {
+            observedPitch == null -> width * 0.92f / columns
+            columnsHint == null -> observedPitch
+            observedPitch * columns <= width * 1.05f -> observedPitch
+            else -> width * 0.92f / columns
+        }
+        val x0 = width / 2f - (columns - 1) / 2f * columnPitch
+
+        // Rows are measured on text that sits on a column, which leaves out most widget text.
+        val rowCenters = rowsPerPage.map { rows ->
+            rows.mapNotNull { row ->
+                val onColumn = row.filter { columnOffset(it.box.centerX, x0, columnPitch, columns) != null }
+                if (onColumn.isEmpty()) null else onColumn.map { it.box.centerY }.average().toFloat() to onColumn.size
+            }
+        }
+        val rowGaps = rowCenters.flatMap { rows -> rows.map { it.first }.zipWithNext { a, b -> b - a } }
+        val rowPitch = latticePitch(rowGaps, minPitch = maxOf(labelHeight * 3f, columnPitch * 0.7f), maxPitch = height / 2f)
+            ?: (columnPitch * 1.1f)
+
+        val phase = rowPhase(rowCenters.flatten(), rowPitch)
+        val iconSize = columnPitch * GridGeometry.ICON_FRACTION
+        // The top row is the highest one whose icon still clears the status bar.
+        var firstRow = phase ?: (height * 0.2f)
+        while (firstRow - rowPitch - labelHeight * (0.5f + GridGeometry.LABEL_GAP) - iconSize >= height * STATUS_BAR_FRACTION * 0.8f) {
+            firstRow -= rowPitch
+        }
+        while (firstRow - labelHeight * (0.5f + GridGeometry.LABEL_GAP) - iconSize < height * STATUS_BAR_FRACTION * 0.8f) {
+            firstRow += rowPitch
+        }
+        return GridGeometry(width, height, columns, columnPitch, rowPitch, firstRow, labelHeight)
+    }
+
+    internal fun place(geometry: GridGeometry, candidates: List<TextLine>): DetectedGrid {
+        val g = geometry
+        val labels = candidates.mapNotNull { line ->
+            val rowPos = (line.box.centerY - g.firstRowLabelY) / g.rowPitch
+            val row = rowPos.roundToInt()
+            if (row < 0 || abs(rowPos - row) > ON_ROW) return@mapNotNull null
+            val colPos = (line.box.centerX - g.firstColumnX) / g.columnPitch
+            val col = colPos.roundToInt()
+            val offset = abs(colPos - col)
+            when {
+                col in 0 until g.columns && offset <= ON_COLUMN -> DetectedLabel(
+                    text = line.text,
+                    labelBox = line.box,
+                    cell = Cell(col, row),
+                    iconBox = Box.centered(line.box.centerX, g.iconCenterY(line.box.top), g.iconSize),
+                )
+                // Half way between two columns, below a 2×2 block: a large folder, or widget text.
+                offset >= 0.5f - ON_COLUMN && row >= 1 && floor(colPos).toInt() in 0 until g.columns - 1 -> {
+                    val size = g.iconSize + g.columnPitch
+                    val centerY = line.box.top - g.labelHeight * GridGeometry.LABEL_GAP - g.iconSize / 2f - g.rowPitch / 2f
+                    DetectedLabel(
+                        text = line.text,
+                        labelBox = line.box,
+                        cell = Cell(floor(colPos).toInt(), row - 1),
+                        iconBox = Box.centered(line.box.centerX, centerY, size),
+                        wide = true,
+                    )
+                }
+                else -> null
+            }
+        }
+        // Two pieces of text in one cell: keep the one nearest the cell's label position.
+        val unique = labels.groupBy { it.cell to it.wide }.values.map { same ->
+            same.minBy { abs(it.labelBox.centerY - g.labelCenterY(it.cell.row + if (it.wide) 1 else 0)) }
+        }
+        return DetectedGrid(geometry, unique.sortedWith(compareBy({ it.cell.row }, { it.cell.col })))
+    }
+
+    /** The column a label is on, or null when it sits between columns. */
+    private fun columnOffset(x: Float, x0: Float, pitch: Float, columns: Int): Int? {
+        val pos = (x - x0) / pitch
+        val col = pos.roundToInt()
+        return col.takeIf { it in 0 until columns && abs(pos - it) <= ON_COLUMN }
     }
 
     /**
-     * OCR engines sometimes join neighbouring labels of one row into a single line ("Photos Gmail").
-     * Feed this the recognizer's words instead: words on the same baseline merge into one label only
-     * when the gap between them is about a normal word space, never a gap between grid cells.
+     * The spacing that the most gaps are whole multiples of. Gaps skip empty cells, and widget text
+     * adds gaps that fit no lattice, so a plain minimum or median would be thrown off.
      */
-    fun mergeWords(words: List<TextLine>): List<TextLine> {
-        val sorted = words.filter { it.text.isNotBlank() }.sortedWith(compareBy({ it.box.centerY }, { it.box.left }))
-        val merged = mutableListOf<TextLine>()
-        for (word in sorted) {
-            val index = merged.indexOfLast { line ->
-                val h = maxOf(line.box.height, word.box.height)
-                abs(line.box.centerY - word.box.centerY) < h * 0.5f &&
-                    word.box.left - line.box.right in (-h * 0.3f)..(h * 0.8f)
-            }
-            if (index < 0) {
-                merged += word
-            } else {
-                val line = merged[index]
-                merged[index] = TextLine(
-                    "${line.text} ${word.text}",
-                    Box(
-                        minOf(line.box.left, word.box.left),
-                        minOf(line.box.top, word.box.top),
-                        maxOf(line.box.right, word.box.right),
-                        maxOf(line.box.bottom, word.box.bottom),
-                    ),
-                )
-            }
+    internal fun latticePitch(gaps: List<Float>, minPitch: Float, maxPitch: Float): Float? {
+        val usable = gaps.filter { it >= minPitch }
+        if (usable.isEmpty()) return null
+        val candidates = usable.flatMap { g -> (1..4).map { g / it } }.filter { it in minPitch..maxPitch }
+        fun fits(gap: Float, pitch: Float): Boolean {
+            val multiple = (gap / pitch).roundToInt()
+            return multiple in 1..4 && abs(gap / pitch - multiple) <= 0.06f * multiple.coerceAtMost(2)
         }
-        return merged
+        // A gap of one pitch is strong evidence, a gap of four pitches weak: otherwise a third of
+        // the true pitch would fit every gap as well as the pitch itself.
+        fun support(pitch: Float) = usable.sumOf { if (fits(it, pitch)) 1.0 / (it / pitch).roundToInt() else 0.0 }
+        val best = candidates
+            .map { c -> c to support(c) }
+            // More supporting gaps first; then the larger pitch, so half a pitch never wins a tie.
+            .sortedWith(compareByDescending<Pair<Float, Double>> { it.second }.thenByDescending { it.first })
+            .firstOrNull()?.first ?: return null
+        return usable.filter { fits(it, best) }.map { it / (it / best).roundToInt() }.average().toFloat()
+    }
+
+    /** Where the label rows sit, as one row centre; null with no rows. */
+    private fun rowPhase(rows: List<Pair<Float, Int>>, pitch: Float): Float? {
+        if (rows.isEmpty()) return null
+        fun support(anchor: Float) = rows.sumOf { (y, weight) ->
+            val pos = (y - anchor) / pitch
+            if (abs(pos - pos.roundToInt()) <= 0.15f) weight else 0
+        }
+        val anchor = rows.maxWith(compareBy<Pair<Float, Int>>({ support(it.first) }, { it.second })).first
+        // Average the supporting rows, each brought back to the anchor's row.
+        return rows.filter { (y, _) ->
+            val pos = (y - anchor) / pitch
+            abs(pos - pos.roundToInt()) <= 0.15f
+        }.map { (y, _) -> y - ((y - anchor) / pitch).roundToInt() * pitch }.average().toFloat()
     }
 
     /**
@@ -148,12 +293,6 @@ object GridDetector {
      * `columns` pitches: allow up to three quarters of a pitch of margin in total.
      */
     internal fun inferColumns(width: Int, pitch: Float): Int = floor(width / pitch + 0.25f).toInt()
-
-    private fun fitPitchForColumns(width: Int, columns: Int, observed: Float): Float {
-        // The observed pitch is trustworthy; only fall back to the width if it cannot fit.
-        val maxPitch = width.toFloat() / columns
-        return if (observed <= maxPitch * 1.05f) observed else maxPitch * 0.92f
-    }
 
     private fun clusterRows(lines: List<TextLine>, tolerance: Float): List<List<TextLine>> {
         val rows = mutableListOf<MutableList<TextLine>>()
@@ -165,15 +304,6 @@ object GridDetector {
                 rows += mutableListOf(line)
             }
         }
-        return rows.map { row -> row.sortedBy { it.box.centerX } }
-    }
-
-    internal fun isGlanceText(text: String): Boolean =
-        weekday.containsMatchIn(text) || temperature.containsMatchIn(text) || clock.matches(text)
-
-    private fun empty(width: Int, height: Int, columnsHint: Int?): DetectedGrid {
-        val columns = columnsHint ?: DEFAULT_COLUMNS
-        val pitch = width * 0.92f / columns
-        return DetectedGrid(width, height, columns, pitch, pitch * 1.25f, pitch * 0.62f, emptyList())
+        return rows
     }
 }
