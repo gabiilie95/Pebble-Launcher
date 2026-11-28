@@ -1,3 +1,20 @@
+<!-- [Harbor] Fork intro; the upstream Lawnchair README follows unchanged. -->
+# Harbor
+
+Harbor is a Pixel-style Android launcher based on [Lawnchair 16](https://github.com/LawnchairLauncher/lawnchair)
+(itself built on Launcher3). It adds Firebase cloud sync of the home screen layout across your devices, with sync
+groups, plus cloud backups (restore points), and works towards Pixel Launcher feature parity.
+
+- **Download:** APKs are on the [Releases page](https://github.com/gabiilie95/Pebble-Launcher/releases). `dev-latest`
+  is the newest debug build of the `dev` branch; tagged releases (such as `v0.1.0-rc1`) are release builds.
+- **Cloud sync setup:** [claude-project/HARBOR_SYNC.md](claude-project/HARBOR_SYNC.md).
+- **Building:** `bash claude-project/setup-android-sdk.sh`, then `./gradlew assembleLawnWithQuickstepHarborDebug`.
+
+Harbor is an independent fork and is not affiliated with the Lawnchair team or Google. Everything below is
+Lawnchair's own README.
+
+---
+
 # Lawnchair 16
 
 [![Build debug APK](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml/badge.svg)](https://github.com/LawnchairLauncher/lawnchair/actions/workflows/ci.yml)
