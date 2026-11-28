@@ -73,6 +73,7 @@ import app.lawnchair.ui.preferences.components.layout.ProvideDescriptionTextStyl
 import app.lawnchair.ui.preferences.data.liveinfo.SyncLiveInformation
 import app.lawnchair.ui.preferences.navigation.About
 import app.lawnchair.ui.preferences.navigation.AppDrawer
+import app.lawnchair.ui.preferences.navigation.AppUpdates
 import app.lawnchair.ui.preferences.navigation.BackupAndRestore
 import app.lawnchair.ui.preferences.navigation.CloudSync
 import app.lawnchair.ui.preferences.navigation.DebugMenu
@@ -237,6 +238,15 @@ fun PreferencesDashboard(
                 iconResource = R.drawable.backup_restore,
                 onNavigate = { onNavigate(BackupAndRestore) },
                 isSelected = currentRoute is BackupAndRestore,
+            )
+
+            // [Harbor] App updates.
+            PreferenceCategory(
+                label = stringResource(R.string.app_updates_label),
+                description = stringResource(R.string.app_updates_description),
+                iconResource = R.drawable.ic_harbor_update,
+                onNavigate = { onNavigate(AppUpdates) },
+                isSelected = currentRoute is AppUpdates,
             )
 
             PreferenceCategory(
