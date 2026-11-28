@@ -61,50 +61,12 @@ fun ExperimentalFeaturesPreferences(
             heading = stringResource(R.string.workspace_label),
         ) {
             SwitchPreference(
-                adapter = prefs2.enableFontSelection.getAdapter(),
-                label = stringResource(id = R.string.font_picker_label),
-                description = stringResource(id = R.string.font_picker_description),
-            )
-            SwitchPreference(
                 adapter = prefs.workspaceIncreaseMaxGridSize.getAdapter(),
                 label = stringResource(id = R.string.workspace_increase_max_grid_size_label),
                 description = stringResource(id = R.string.workspace_increase_max_grid_size_description),
             )
-            SwitchPreference(
-                adapter = prefs2.showDeckLayout.getAdapter(),
-                label = stringResource(R.string.show_deck_layout),
-                description = stringResource(R.string.show_deck_layout_description),
-            )
-            SwitchPreference(
-                checked = hasPermission && enableWallpaperBlur.state.value,
-                onCheckedChange = {
-                    if (!hasPermission) {
-                        showPermissionDialog = true
-                    } else {
-                        enableWallpaperBlur.onChange(it)
-                    }
-                },
-                label = stringResource(id = R.string.wallpaper_blur),
-            )
-
-            val canBlur = hasPermission && enableWallpaperBlur.state.value
-            ExpandAndShrink(visible = canBlur) {
-                SliderPreference(
-                    label = stringResource(id = R.string.wallpaper_background_blur),
-                    adapter = prefs.wallpaperBlur.getAdapter(),
-                    step = 5,
-                    valueRange = 0..100,
-                    showUnit = "%",
-                )
-            }
-            ExpandAndShrink(visible = canBlur) {
-                SliderPreference(
-                    label = stringResource(id = R.string.wallpaper_background_blur_factor),
-                    adapter = prefs.wallpaperBlurFactorThreshold.getAdapter(),
-                    step = 1F,
-                    valueRange = 0F..10F,
-                )
-            }
+            // [Harbor] Font picker, deck layout (no app drawer) and wallpaper blur removed: Harbor follows Pixel
+            // Launcher, which has none of them.
         }
         if (showPermissionDialog) {
             WallpaperAccessPermissionDialog(

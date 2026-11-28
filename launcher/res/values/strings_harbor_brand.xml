@@ -7,4 +7,5 @@
     <string name="harbor_lawnchair_team">Lawnchair team</string>
     <string name="harbor_lawnchair_github">Lawnchair on GitHub</string>
     <string name="harbor_lawnchair_website">Lawnchair website</string>
+    <string name="harbor_lawnchair_license">Licence: Apache 2.0 (Lawnchair and AOSP Launcher3)</string>
 </resources>

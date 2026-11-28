@@ -134,20 +134,7 @@ private fun ShapeTabContent(currentTab: ShapeRoute) {
         ShapeRoute.FOLDER_SHAPE -> preferenceManager2.customFolderShape.asState()
     }
 
-    PreferenceGroup(
-        heading = stringResource(id = R.string.custom),
-    ) {
-        customShape?.let { shape ->
-            CustomIconShapePreferenceOption(
-                iconShapeAdapter = shapeAdapter,
-                customIconShape = shape,
-            )
-        }
-        ModifyCustomIconShapePreference(
-            customIconShape = customShape,
-            currentTab = currentTab,
-        )
-    }
+    // [Harbor] Preset shapes only, as on Pixel: the custom shape editor is not offered.
     PreferenceGroup(
         heading = stringResource(id = R.string.presets),
     ) {

@@ -15,6 +15,9 @@
 
 **The Pixel Launcher look and feel, on any Android phone, with your home screen synced to the cloud.**
 
+Built on [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) and AOSP Launcher3, used under the Apache
+License 2.0. Thank you to the Lawnchair team. [Credits](#-credits-and-licence)
+
 [⬇️ Download](https://github.com/gabiilie95/Pebble-Launcher/releases) ·
 [✨ Features](#-features) ·
 [📲 Install](#-install) ·

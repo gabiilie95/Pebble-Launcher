@@ -191,13 +191,6 @@
             </intent-filter>
         </receiver>
 
-        <service
-            android:name="com.ilieinc.harborlauncher.bugreport.UploaderService"
-            android:enabled="true"
-            android:exported="false"
-            android:process=":bugReport"
-            android:foregroundServiceType="dataSync" />
-
         <receiver
             android:name="com.ilieinc.harborlauncher.smartspace.SmartspaceAppWidgetProvider"
             android:exported="false">

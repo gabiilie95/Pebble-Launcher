@@ -8,4 +8,6 @@
     <string name="config_default_live_information_endpoint" translatable="false"></string>
     <!-- Like Pixel Launcher, show the Google feed to the left of the home screen by default. -->
     <bool name="config_default_enable_feed">true</bool>
+    <!-- Pixel Launcher has no font picker; Harbor keeps the default Google Sans Flex. -->
+    <bool name="config_default_enable_font_selection">false</bool>
 </resources>

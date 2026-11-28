@@ -13,4 +13,5 @@ object HarborLinks {
 
     const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"
     const val LAWNCHAIR_WEBSITE = "https://lawnchair.app"
+    const val LAWNCHAIR_LICENSE = "https://www.apache.org/licenses/LICENSE-2.0"
 }
