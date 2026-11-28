@@ -24,7 +24,6 @@ class BugReportReceiver : BroadcastReceiver() {
         val report = intent.getParcelableExtra<BugReport>("report")!!
         when (intent.action) {
             COPY_ACTION -> copyReport(context, report)
-            UPLOAD_ACTION -> startUpload(context, report)
             UPLOAD_COMPLETE_ACTION -> notify(context, report)
         }
     }
@@ -35,14 +34,6 @@ class BugReportReceiver : BroadcastReceiver() {
         Toast.makeText(context, R.string.copied_toast, Toast.LENGTH_LONG).show()
     }
 
-    private fun startUpload(context: Context, report: BugReport) {
-        notify(context, report, true)
-        context.startService(
-            Intent(context, UploaderService::class.java)
-                .putExtra("report", report),
-        )
-    }
-
     companion object {
         const val NOTIFICATION_CHANNEL_ID = "${BuildConfig.APPLICATION_ID}.BugReport"
         const val STATUS_CHANNEL_ID = "${BuildConfig.APPLICATION_ID}.status"
@@ -51,7 +42,6 @@ class BugReportReceiver : BroadcastReceiver() {
         private const val GROUP_ID = 0
 
         private const val COPY_ACTION = "${BuildConfig.APPLICATION_ID}.bugreport.COPY"
-        private const val UPLOAD_ACTION = "${BuildConfig.APPLICATION_ID}.bugreport.UPLOAD"
         const val UPLOAD_COMPLETE_ACTION = "${BuildConfig.APPLICATION_ID}.bugreport.UPLOAD_COMPLETE"
 
         fun notify(context: Context, report: BugReport, uploading: Boolean = false) {
@@ -143,27 +133,11 @@ class BugReportReceiver : BroadcastReceiver() {
                 builder.addAction(copyActionBuilder.build())
             }
 
+            // [Harbor] No "upload crash report" action: Lawnchair uploaded reports to a public paste service
+            // (katb.in). Share and Copy keep the report on the device until the user sends it somewhere.
             if (uploading) {
                 builder.setOngoing(true)
                 builder.setProgress(0, 0, true)
-            } else if (report.link == null && UploaderUtils.IS_ALIVE_AVAILABLE) {
-                val uploadIntent = Intent(UPLOAD_ACTION)
-                    .setPackage(BuildConfig.APPLICATION_ID)
-                    .putExtra("report", report)
-                val pendingUploadIntent = PendingIntent.getBroadcast(
-                    context,
-                    notificationId,
-                    uploadIntent,
-                    FLAG_UPDATE_CURRENT or FLAG_IMMUTABLE,
-                )
-                val uploadText = if (report.uploadError) R.string.action_upload_error else R.string.action_upload_crash_report
-                val uploadIcon = Icon.createWithResource(context, R.drawable.ic_upload)
-                val uploadActionBuilder = Notification.Action.Builder(
-                    uploadIcon,
-                    context.getString(uploadText),
-                    pendingUploadIntent,
-                )
-                builder.addAction(uploadActionBuilder.build())
             }
 
             manager.notify(notificationId, builder.build())

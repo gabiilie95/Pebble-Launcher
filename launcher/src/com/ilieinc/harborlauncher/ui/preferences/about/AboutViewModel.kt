@@ -216,6 +216,12 @@ class AboutViewModel(
                 labelResId = R.string.harbor_lawnchair_website,
                 url = HarborLinks.LAWNCHAIR_WEBSITE,
             ),
+            // [Harbor] Lawnchair's licence, which Harbor's use of its code follows.
+            Link(
+                iconResId = R.drawable.ic_about,
+                labelResId = R.string.harbor_lawnchair_license,
+                url = HarborLinks.LAWNCHAIR_LICENSE,
+            ),
         )
 
         private val supportAndPr = listOf(

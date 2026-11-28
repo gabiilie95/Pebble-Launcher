@@ -65,7 +65,6 @@ import com.ilieinc.harborlauncher.preferences.preferenceManager
 import com.ilieinc.harborlauncher.preferences2.firstCached
 import com.ilieinc.harborlauncher.preferences2.preferenceManager2
 import com.ilieinc.harborlauncher.ui.OverflowMenuGrouped
-import com.ilieinc.harborlauncher.ui.preferences.components.AnnouncementPreference
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.PreferenceCategory
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.WarningPreference
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.ClickableIcon
@@ -74,7 +73,6 @@ import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGro
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceLayout
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceTemplate
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.ProvideDescriptionTextStyle
-import com.ilieinc.harborlauncher.ui.preferences.data.liveinfo.SyncLiveInformation
 import com.ilieinc.harborlauncher.ui.preferences.navigation.About
 import com.ilieinc.harborlauncher.ui.preferences.navigation.AppDrawer
 import com.ilieinc.harborlauncher.ui.preferences.navigation.AppUpdates
@@ -103,7 +101,6 @@ fun PreferencesDashboard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    SyncLiveInformation()
     val prefs = preferenceManager()
     val prefs2 = preferenceManager2()
 
@@ -120,7 +117,7 @@ fun PreferencesDashboard(
         backArrowVisible = false,
         actions = { PreferencesOverflowMenu(currentRoute = currentRoute, onNavigate = onNavigate) },
     ) {
-        AnnouncementPreference()
+        // [Harbor] Lawnchair's announcements banner and live-information sync removed.
 
         if (BuildConfig.APPLICATION_ID.contains("nightly") || BuildConfig.DEBUG) {
             PreferencesDebugWarning()
