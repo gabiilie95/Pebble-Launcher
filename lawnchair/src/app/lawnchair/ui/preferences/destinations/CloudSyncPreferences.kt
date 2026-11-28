@@ -432,7 +432,9 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
 @Composable
 private fun syncStatusText(state: SyncUiState): String = when {
     state.busy -> stringResource(R.string.cloud_sync_syncing)
+
     state.lastSyncedAtMs == 0L -> stringResource(R.string.cloud_sync_never_synced)
+
     else -> stringResource(
         R.string.cloud_sync_last_synced,
         DateUtils.getRelativeTimeSpanString(state.lastSyncedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),

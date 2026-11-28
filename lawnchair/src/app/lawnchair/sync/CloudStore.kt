@@ -39,8 +39,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
     private fun user(uid: String) = db.collection(USERS).document(uid)
     private fun groups(uid: String) = user(uid).collection(GROUPS)
     private fun devices(uid: String) = user(uid).collection(DEVICES)
-    private fun stateDoc(uid: String, groupId: String) =
-        groups(uid).document(groupId).collection(STATE).document(CURRENT)
+    private fun stateDoc(uid: String, groupId: String) = groups(uid).document(groupId).collection(STATE).document(CURRENT)
 
     private fun chunks(uid: String, groupId: String) = stateDoc(uid, groupId).collection(CHUNKS)
 
@@ -181,6 +180,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
     ): ListenerRegistration = stateDoc(uid, groupId).addSnapshotListener { snapshot, error ->
         when {
             error != null -> onError(error)
+
             snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites() ->
                 onMeta(snapshot.data?.let { PayloadMeta.fromMap(it) })
         }

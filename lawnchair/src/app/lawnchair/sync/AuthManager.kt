@@ -75,8 +75,7 @@ class AuthManager(private val context: Context) {
         auth.pendingAuthResult?.addOnFailureListener { rememberCollision(it, fallback = null) }
     }
 
-    private fun FirebaseUser?.toState(): AuthState =
-        if (this == null) AuthState.SignedOut else AuthState.SignedIn(uid, email, displayName)
+    private fun FirebaseUser?.toState(): AuthState = if (this == null) AuthState.SignedOut else AuthState.SignedIn(uid, email, displayName)
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = attempt {
         FirebaseAuth.getInstance().signInWithEmailAndPassword(email.trim(), password).await()
@@ -157,8 +156,10 @@ class AuthManager(private val context: Context) {
         val builder = OAuthProvider.newBuilder(provider.providerId)
         when (provider) {
             OAuthSignIn.GITHUB -> builder.setScopes(listOf("user:email"))
+
             // Let the user pick between work and personal Microsoft accounts instead of reusing a session.
             OAuthSignIn.MICROSOFT -> builder.addCustomParameter("prompt", "select_account")
+
             OAuthSignIn.APPLE -> builder.setScopes(listOf("email", "name"))
         }
         if (emailHint != null && provider != OAuthSignIn.APPLE) builder.addCustomParameter("login_hint", emailHint)
@@ -182,32 +183,50 @@ class AuthManager(private val context: Context) {
          */
         fun describe(error: Throwable): String? = when (error) {
             is GetCredentialCancellationException -> null
+
             is NoCredentialException -> "No Google account is available on this device."
+
             is FirebaseNetworkException -> "No network connection. Try again when you are online."
+
             is FirebaseAuthException -> when (error.errorCode) {
                 ACCOUNT_EXISTS, "ERROR_WEB_CONTEXT_CANCELED" -> null
+
                 "ERROR_OPERATION_NOT_ALLOWED" ->
                     "This sign-in method is turned off. Enable it in the Firebase console under Authentication > Sign-in method."
+
                 "ERROR_WEB_CONTEXT_ALREADY_PRESENTED" -> "A sign-in is already open. Finish or close it first."
+
                 "ERROR_CREDENTIAL_ALREADY_IN_USE" ->
                     "That account already has its own Harbor sign-in, so it cannot be added to this one."
+
                 "ERROR_PROVIDER_ALREADY_LINKED" -> "This account already has a sign-in from that provider."
+
                 "ERROR_INVALID_EMAIL" -> "That email address does not look right."
+
                 "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND" -> "Wrong email or password."
+
                 "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with that email already exists. Sign in instead."
+
                 "ERROR_WEAK_PASSWORD" -> "Choose a stronger password (at least 6 characters)."
+
                 "ERROR_USER_DISABLED" -> "This account has been disabled."
+
                 "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Wait a moment and try again."
+
                 else -> error.message ?: "Sign-in failed."
             }
+
             is FirebaseFirestoreException -> when (error.code) {
                 FirebaseFirestoreException.Code.PERMISSION_DENIED ->
                     "The cloud rejected the request. Deploy firestore.rules from the project to your Firebase project."
+
                 FirebaseFirestoreException.Code.UNAVAILABLE,
                 FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
                 -> "Could not reach the cloud. Check your connection."
+
                 else -> error.message ?: "Cloud error."
             }
+
             else -> error.message ?: error.javaClass.simpleName
         }
     }

@@ -80,8 +80,7 @@ object CloudBackup {
         file.writeBytes(data)
     }
 
-    fun readConflictBackup(context: Context): ByteArray? =
-        conflictBackupFile(context).takeIf { it.exists() }?.readBytes()
+    fun readConflictBackup(context: Context): ByteArray? = conflictBackupFile(context).takeIf { it.exists() }?.readBytes()
 
     fun deleteConflictBackup(context: Context) {
         conflictBackupFile(context).delete()

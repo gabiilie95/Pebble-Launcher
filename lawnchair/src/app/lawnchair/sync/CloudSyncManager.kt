@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import app.lawnchair.sync.core.AccountState
+import app.lawnchair.sync.core.DeviceRecord
 import app.lawnchair.sync.core.GroupError
 import app.lawnchair.sync.core.GroupResult
 import app.lawnchair.sync.core.GroupRules
@@ -15,7 +16,6 @@ import app.lawnchair.sync.core.PayloadMeta
 import app.lawnchair.sync.core.SyncAction
 import app.lawnchair.sync.core.SyncDecider
 import app.lawnchair.sync.core.SyncGroup
-import app.lawnchair.sync.core.DeviceRecord
 import app.lawnchair.sync.core.forGroupChange
 import app.lawnchair.util.MainThreadInitializedObject
 import app.lawnchair.util.restartLauncher
@@ -220,8 +220,7 @@ class CloudSyncManager private constructor(context: Context) {
         }
     }
 
-    private fun isActive(): Boolean =
-        prefs.enabled && signedUid() != null && _ui.value.currentGroup != null
+    private fun isActive(): Boolean = prefs.enabled && signedUid() != null && _ui.value.currentGroup != null
 
     private fun signedUid(): String? = (auth.state.value as? AuthState.SignedIn)?.uid
 
@@ -306,6 +305,7 @@ class CloudSyncManager private constructor(context: Context) {
                 report(describe(result.error))
                 false
             }
+
             is GroupResult.Ok -> {
                 store.persist(uid, loaded, result.state)
                 _ui.update { it.copy(account = result.state) }
@@ -467,13 +467,16 @@ class CloudSyncManager private constructor(context: Context) {
                 prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = fingerprint, lastSyncedAtMs = now, dirty = false))
                 _ui.update { it.copy(lastSyncedAtMs = now, pendingChoice = null, pendingRemote = null, message = null) }
             }
+
             is UploadResult.Rejected -> when {
                 result.action == SyncAction.AskUser -> {
                     val remote = store.fetchMeta(uid, group.id)
                     if (remote != null) _ui.update { it.copy(pendingChoice = PendingChoice(remote, group.name)) }
                 }
+
                 // Another device uploaded between our check and our write: decide again from scratch.
                 request.attempt < MAX_ATTEMPTS -> requests.trySend(request.copy(attempt = request.attempt + 1))
+
                 else -> report("Another device keeps changing this layout. Try again in a moment.")
             }
         }
@@ -566,11 +569,10 @@ class CloudSyncManager private constructor(context: Context) {
         }
     }
 
-    private fun isTransient(e: Throwable): Boolean =
-        e is FirebaseFirestoreException && (
-            e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
-                e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
-            )
+    private fun isTransient(e: Throwable): Boolean = e is FirebaseFirestoreException && (
+        e.code == FirebaseFirestoreException.Code.UNAVAILABLE ||
+            e.code == FirebaseFirestoreException.Code.DEADLINE_EXCEEDED
+        )
 
     private fun report(message: String) {
         _ui.update { it.copy(message = message) }
