@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- [Harbor] Config overrides for the harbor flavor. -->
 <resources>
-    <!-- Lawnchair's live announcements (from lawnchair.app) are about Lawnchair releases, not Harbor's. -->
+    <!-- Lawnchair's "live information" feed (lawnchair.app) carries Lawnchair's announcements and can change some
+         defaults remotely (dock search provider, web suggestions). Harbor takes nothing from it: off, and no endpoint. -->
     <bool name="config_default_live_information_enabled">false</bool>
+    <bool name="config_default_live_information_show_announcements">false</bool>
+    <string name="config_default_live_information_endpoint" translatable="false"></string>
     <!-- Like Pixel Launcher, show the Google feed to the left of the home screen by default. -->
     <bool name="config_default_enable_feed">true</bool>
 </resources>
