@@ -30,7 +30,6 @@ import com.ilieinc.harborlauncher.ui.preferences.components.search.SearchProvide
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppDrawerFoldersPreference
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppDrawerPreferences
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppUpdatesPreferences
-import com.ilieinc.harborlauncher.ui.preferences.destinations.BackupAndRestorePreference
 import com.ilieinc.harborlauncher.ui.preferences.destinations.CloudSyncPreferences
 import com.ilieinc.harborlauncher.ui.preferences.destinations.CustomIconShapePreference
 import com.ilieinc.harborlauncher.ui.preferences.destinations.DebugMenuPreferences
@@ -208,7 +207,7 @@ fun PreferenceNavigation(
         ) { QuickstepPreferences() }
         composable<BackupAndRestore>(
             deepLinks = getDeepLink(BackupAndRestore),
-        ) { BackupAndRestorePreference() }
+        ) { CloudSyncPreferences() } // [Harbor] merged into Cloud sync; old deep link still works
         composable<CloudSync>(
             deepLinks = getDeepLink(CloudSync),
         ) { CloudSyncPreferences() }
