@@ -86,6 +86,9 @@ data class DraftPage(
     /** Grid cells where nothing was read, for adding an app the matcher missed. */
     val freeCells: Map<Cell, Box> = emptyMap(),
 ) {
+    /** Where [cell] is on the screenshot: where its item was read, or else the grid cell's place. */
+    fun placeOf(cell: Cell): Box? = boxes[cell] ?: freeCells[cell]
+
     /** Every cell's place that holds no item now (a removed item's place included), for adding one. */
     val emptyBoxes: Map<Cell, Box>
         get() {

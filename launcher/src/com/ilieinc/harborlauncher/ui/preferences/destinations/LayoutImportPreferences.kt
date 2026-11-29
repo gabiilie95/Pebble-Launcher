@@ -33,6 +33,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -95,6 +97,9 @@ private sealed interface EditTarget {
 
     /** A cell where nothing was read: the user adds the app the matcher missed. */
     data class EmptyCell(val pageId: Int, val cell: Cell) : EditTarget
+
+    /** A new folder the user is making in an empty cell. */
+    data class NewFolder(val pageId: Int, val cell: Cell) : EditTarget
 }
 
 /**
@@ -177,6 +182,21 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                 },
                 onRemove = null,
                 onDismiss = { editing = null },
+                onMakeFolder = { editing = EditTarget.NewFolder(target.pageId, target.cell) },
+                makeFolderLabel = stringResource(R.string.layout_import_add_folder),
+            )
+
+            is EditTarget.NewFolder -> FolderDialog(
+                apps = apps,
+                folder = DraftEntry.Folder("", "", emptyList(), id = "added-${target.pageId}-${target.cell.col}-${target.cell.row}"),
+                contents = emptyList(),
+                onSave = {
+                    session.addEntry(target.pageId, target.cell, it)
+                    editing = null
+                },
+                onRemove = { editing = null },
+                onDismiss = { editing = null },
+                removeLabel = stringResource(android.R.string.cancel),
             )
 
             is EditTarget.Item -> when (val entry = target.entry) {
@@ -507,32 +527,14 @@ private fun PageCard(
     PreferenceGroup(heading = heading, description = description) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(stringResource(R.string.layout_import_use_as), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = page.role == PageRole.HOME,
-                    onClick = { session.setPageRole(page.id, PageRole.HOME) },
-                    label = { Text(stringResource(R.string.layout_import_role_home)) },
-                )
-                for (folder in folders) {
-                    FilterChip(
-                        selected = page.role == PageRole.FOLDER_CONTENTS && page.folderId == folder.id,
-                        onClick = { session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, folder.id) },
-                        label = { Text(stringResource(R.string.layout_import_role_folder, folderName(folder)), maxLines = 1) },
-                    )
-                }
-                FilterChip(
-                    selected = page.role == PageRole.SKIP,
-                    onClick = { session.setPageRole(page.id, PageRole.SKIP) },
-                    label = { Text(stringResource(R.string.layout_import_role_skip)) },
-                )
-            }
+            RolePicker(page, folders, session)
             val folderName = folder?.name
             val shown = page.items.filterNot { (_, e) -> page.role == PageRole.FOLDER_CONTENTS && ImportDraft.isTitleOf(e, folderName) }
             if (page.preview != null) {
                 ScreenshotOverlay(page, shown, draft, apps, widgets, onEdit)
             }
-            // Items with no place on the screenshot (a folder placed in a free cell, for one).
-            val unplaced = shown.filter { (cell, _) -> page.preview == null || cell !in page.boxes }
+            // Items with no place on the screenshot.
+            val unplaced = shown.filter { (cell, _) -> page.preview == null || page.placeOf(cell) == null }
             if (unplaced.isNotEmpty() && page.role != PageRole.SKIP) {
                 Text(
                     stringResource(R.string.layout_import_not_on_screenshot),
@@ -548,6 +550,49 @@ private fun PageCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/** "Use this screenshot as": a home screen page, the contents of one of the folders, or nothing. */
+@Composable
+private fun RolePicker(page: DraftPage, folders: List<DraftEntry.Folder>, session: LayoutImportSession) {
+    var open by remember { mutableStateOf(false) }
+    val current = when (page.role) {
+        PageRole.HOME -> stringResource(R.string.layout_import_role_home)
+        PageRole.FOLDER_CONTENTS -> folders.firstOrNull { it.id == page.folderId }?.let { stringResource(R.string.layout_import_role_folder, folderName(it)) }
+            ?: stringResource(R.string.layout_import_role_home)
+        PageRole.SKIP -> stringResource(R.string.layout_import_role_skip)
+    }
+    Box(Modifier.padding(horizontal = 8.dp)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+            Text(current, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("▾")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.layout_import_role_home)) },
+                onClick = {
+                    session.setPageRole(page.id, PageRole.HOME)
+                    open = false
+                },
+            )
+            for (folder in folders) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.layout_import_role_folder, folderName(folder)), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    onClick = {
+                        session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, folder.id)
+                        open = false
+                    },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.layout_import_role_skip)) },
+                onClick = {
+                    session.setPageRole(page.id, PageRole.SKIP)
+                    open = false
+                },
+            )
         }
     }
 }
@@ -619,10 +664,13 @@ private fun ScreenshotOverlay(
                 }
             }
             for ((cell, entry) in items) {
-                val box = page.boxes[cell] ?: continue
+                val box = page.placeOf(cell) ?: continue
                 OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.Item(page.id, cell, entry)) }
             }
-            if (draft.dockPageId == page.id && page.role == PageRole.HOME) {
+            // The dock is the same on every page, so every home page of the same phone shows it.
+            val dockPage = draft.pages.firstOrNull { it.id == draft.dockPageId }?.preview
+            val sameScreen = dockPage != null && dockPage.width * preview.height == dockPage.height * preview.width
+            if (sameScreen && page.role == PageRole.HOME) {
                 for ((slot, box) in draft.dockBoxes) {
                     val entry = draft.dock.firstOrNull { it.first == slot }?.second
                     if (entry == null) {
@@ -791,6 +839,7 @@ private fun AppPickerDialog(
     onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
     onMakeFolder: (() -> Unit)? = null,
+    makeFolderLabel: String = stringResource(R.string.layout_import_make_folder),
 ) {
     var query by remember { mutableStateOf(initialQuery) }
     val shown = remember(query) {
@@ -823,7 +872,7 @@ private fun AppPickerDialog(
         },
         confirmButton = {
             Row {
-                onMakeFolder?.let { TextButton(onClick = it) { Text(stringResource(R.string.layout_import_make_folder)) } }
+                onMakeFolder?.let { TextButton(onClick = it) { Text(makeFolderLabel) } }
                 onRemove?.let { TextButton(onClick = it) { Text(stringResource(R.string.layout_import_remove)) } }
             }
         },
@@ -839,6 +888,7 @@ private fun FolderDialog(
     onSave: (DraftEntry.Folder) -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    removeLabel: String = stringResource(R.string.layout_import_remove),
 ) {
     var name by remember { mutableStateOf(folder.name) }
     var keys by remember { mutableStateOf(contents) }
@@ -889,7 +939,7 @@ private fun FolderDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onRemove) { Text(stringResource(R.string.layout_import_remove)) }
+            TextButton(onClick = onRemove) { Text(removeLabel) }
         },
     )
 }
