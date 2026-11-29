@@ -26,6 +26,8 @@ package name, so register exactly that.
    *Web client ID* from the Web SDK configuration.
 3. **Firestore Database**: create a database, then publish the rules in `firebase/firestore.rules`
    (paste them in the console's Rules tab, or `cd firebase && firebase deploy --only firestore:rules`).
+   Skipping this step makes sync fail even though sign-in works: the Firestore SDK reports it as "offline".
+   Harbor checks the project when that happens and says "Cloud Firestore is not set up" instead.
 4. Copy `firebase.properties.example` to `firebase.properties` (git-ignored) and fill it in. The three values are in
    the `google-services.json` you can download from the console: `project_info.project_id`,
    `client[0].client_info.mobilesdk_app_id` (appId) and `client[0].api_key[0].current_key` (apiKey).

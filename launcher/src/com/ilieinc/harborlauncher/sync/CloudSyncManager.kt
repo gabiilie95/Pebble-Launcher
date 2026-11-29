@@ -702,15 +702,28 @@ class CloudSyncManager private constructor(context: Context) {
         try {
             withTimeout(OPERATION_TIMEOUT_MS) { block() }
         } catch (e: TimeoutCancellationException) {
-            if (!quiet) report("Timed out while $what. Check your connection.")
+            if (!quiet) report(explainUnreachable() ?: "Timed out while $what. Check your connection.")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
             Log.w(TAG, "failed while $what", e)
-            if (!(quiet && isTransient(e))) report(AuthManager.describe(e) ?: "Something went wrong while $what.")
+            // The SDK says "offline" for project problems too (no database, API off), so find the real reason.
+            val reason = if (isTransient(e)) explainUnreachable() else null
+            when {
+                reason != null -> report(reason)
+                !(quiet && isTransient(e)) -> report(AuthManager.describe(e) ?: "Something went wrong while $what.")
+            }
         } finally {
             _ui.update { it.copy(busy = false, hasConflictBackup = CloudBackup.hasConflictBackup(appContext)) }
         }
+    }
+
+    private suspend fun explainUnreachable(): String? = try {
+        CloudDiagnostics.explainUnavailable()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Throwable) {
+        null
     }
 
     private fun isTransient(e: Throwable): Boolean = e is FirebaseFirestoreException && (
