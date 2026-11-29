@@ -28,7 +28,7 @@ class LayoutImportSession(context: Context) {
         data object Idle : Phase
         data class Working(val step: Step) : Phase
         data class Review(val draft: ImportDraft) : Phase
-        data class Done(val written: Int) : Phase
+        data class Done(val report: LayoutImportWriter.Report) : Phase
         data class Failed(val reason: Reason) : Phase
     }
 
@@ -211,8 +211,8 @@ class LayoutImportSession(context: Context) {
             try {
                 val mode = _state.value.mode
                 val layout = draft.toLayout(LayoutImportWriter.targetGrid(appContext, mode))
-                val written = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
-                _state.update { it.copy(phase = Phase.Done(written), canUndo = true) }
+                val report = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
+                _state.update { it.copy(phase = Phase.Done(report), canUndo = true) }
                 recognized = emptyList()
             } catch (t: Throwable) {
                 Log.e(TAG, "applying the import failed", t)
@@ -228,6 +228,9 @@ class LayoutImportSession(context: Context) {
             }
         }
     }
+
+    /** Restarts the launcher, which loads the imported layout from the table. */
+    fun showHomeScreen() = LayoutImportWriter.showImported(appContext)
 
     fun reset() {
         recognized = emptyList()

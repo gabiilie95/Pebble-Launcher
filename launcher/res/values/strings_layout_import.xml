@@ -55,15 +55,33 @@
         <item quantity="one">%d piece of text was not an installed app (widget text, for example) and was skipped.</item>
         <item quantity="other">%d pieces of text were not installed apps (widget text, for example) and were skipped.</item>
     </plurals>
-    <string name="layout_import_page">Page %1$d</string>
-    <string name="layout_import_page_from_video">Page %1$d (recording at %2$d:%3$02d)</string>
+    <string name="layout_import_goes_home">Home screen page %1$d</string>
+    <string name="layout_import_goes_folder">Inside folder %1$s</string>
+    <string name="layout_import_goes_nowhere">Not imported</string>
+    <string name="layout_import_source_screenshot">From screenshot %1$d</string>
+    <string name="layout_import_source_video">From the recording at %1$d:%2$02d</string>
+    <string name="layout_import_source_folder">%1$s. The folder is on home screen page %2$d.</string>
+    <string name="layout_import_use_as">Use this screenshot as</string>
+    <string name="layout_import_result">What will be added</string>
+    <string name="layout_import_result_page">Home screen page %1$d: %2$s</string>
+    <string name="layout_import_result_dock">Dock: %1$s</string>
+    <string name="layout_import_result_fitted">Fitted to this phone\'s grid. Items that don\'t fit go on an extra page.</string>
+    <plurals name="layout_import_result_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="layout_import_result_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="layout_import_show_home">Go to home screen</string>
+    <string name="layout_import_done_check">The home screen now has %1$d items and %2$d dock icons (written to %3$s, this grid loads %4$s).</string>
     <string name="layout_import_role_home">Home screen page</string>
     <string name="layout_import_role_skip">Skip</string>
     <string name="layout_import_unnamed_folder">Unnamed folder</string>
     <string name="layout_import_role_folder">Contents of %1$s</string>
     <string name="layout_import_dock">Dock</string>
     <string name="layout_import_dock_description">Dock icons have no names, so they are matched by icon. Tap a slot to change it.</string>
-    <string name="layout_import_summary">%1$d items on %2$d pages, fitted to this device\'s grid.</string>
     <string name="layout_import_apply">Apply to home screen</string>
 
     <string name="layout_import_legend">Green boxes were recognised, blue ones were picked by Gemini. Tap a red box to choose what it is, or any box to change it.</string>
@@ -99,8 +117,8 @@
     <string name="layout_import_save">Save</string>
 
     <plurals name="layout_import_done">
-        <item quantity="one">Imported %d item. It syncs to your group like any other change.</item>
-        <item quantity="other">Imported %d items. They sync to your group like any other change.</item>
+        <item quantity="one">Imported %d item. Tap Go to home screen to see it.</item>
+        <item quantity="other">Imported %d items. Tap Go to home screen to see them.</item>
     </plurals>
     <string name="layout_import_again">Import more</string>
     <string name="layout_import_undo">Undo last import</string>

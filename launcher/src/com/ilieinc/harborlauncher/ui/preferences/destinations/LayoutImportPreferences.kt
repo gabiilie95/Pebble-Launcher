@@ -68,6 +68,7 @@ import com.ilieinc.harborlauncher.layoutimport.DraftPage
 import com.ilieinc.harborlauncher.layoutimport.GeminiMode
 import com.ilieinc.harborlauncher.layoutimport.GeminiOutcome
 import com.ilieinc.harborlauncher.layoutimport.ImportDraft
+import com.ilieinc.harborlauncher.layoutimport.ImportItem
 import com.ilieinc.harborlauncher.layoutimport.IndexedWidget
 import com.ilieinc.harborlauncher.layoutimport.InstalledAppIndex
 import com.ilieinc.harborlauncher.layoutimport.InstalledWidgetIndex
@@ -79,6 +80,7 @@ import com.ilieinc.harborlauncher.layoutimport.LayoutImportWriter
 import com.ilieinc.harborlauncher.layoutimport.PageRole
 import com.ilieinc.harborlauncher.layoutimport.byGemini
 import com.ilieinc.harborlauncher.layoutimport.core.Cell
+import com.ilieinc.harborlauncher.layoutimport.core.MappedLayout
 import com.ilieinc.harborlauncher.layoutimport.core.NameMatcher
 import com.ilieinc.harborlauncher.sync.FirebaseConfig
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
@@ -123,7 +125,7 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
 
             is Phase.Failed -> FailedSection(phase.reason, onRetry = pick)
 
-            is Phase.Done -> DoneSection(phase.written, onAgain = { session.reset() })
+            is Phase.Done -> DoneSection(phase.report, onShow = session::showHomeScreen, onAgain = { session.reset() })
 
             is Phase.Review -> ReviewSection(
                 draft = phase.draft,
@@ -297,10 +299,17 @@ private fun FailedSection(reason: Reason, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun DoneSection(written: Int, onAgain: () -> Unit) {
+private fun DoneSection(report: LayoutImportWriter.Report, onShow: () -> Unit, onAgain: () -> Unit) {
     PreferenceGroup {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(pluralStringResource(R.plurals.layout_import_done, written, written))
+            Text(pluralStringResource(R.plurals.layout_import_done, report.written, report.written))
+            // Read back from the table, so a write that did not land is visible here.
+            Text(
+                stringResource(R.string.layout_import_done_check, report.desktopRows, report.hotseatRows, report.writtenDb, report.gridDb),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (report.writtenDb != report.gridDb || report.desktopRows + report.hotseatRows == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onShow, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.layout_import_show_home)) }
             OutlinedButton(onClick = onAgain) { Text(stringResource(R.string.layout_import_again)) }
         }
     }
@@ -315,9 +324,9 @@ private fun ReviewSection(
     onPickAgain: () -> Unit,
 ) {
     val apps = session.apps ?: return
-    var summary by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var result by remember { mutableStateOf<MappedLayout<ImportItem>?>(null) }
     LaunchedEffect(draft, state.mode) {
-        session.preview(draft) { layout -> summary = layout.itemCount to layout.pages.size }
+        session.preview(draft) { layout -> result = layout }
     }
 
     PreferenceGroup(heading = stringResource(R.string.layout_import_options)) {
@@ -410,8 +419,10 @@ private fun ReviewSection(
         }
     }
 
-    draft.pages.forEachIndexed { number, page ->
-        PageCard(number + 1, page, draft, apps, session.widgets, session, onEdit)
+    // Home screen pages are numbered in the order they will be on this phone.
+    val homeNumbers = draft.pages.filter { it.role == PageRole.HOME }.mapIndexed { i, p -> p.id to i + 1 }.toMap()
+    draft.pages.forEachIndexed { index, page ->
+        PageCard(index + 1, homeNumbers, page, draft, apps, session.widgets, session, onEdit)
     }
 
     if (draft.dockSlots > 0 || draft.dock.isNotEmpty()) {
@@ -431,9 +442,7 @@ private fun ReviewSection(
 
     PreferenceGroup {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            summary?.let { (items, pages) ->
-                Text(stringResource(R.string.layout_import_summary, items, pages))
-            }
+            result?.let { ResultSummary(it) }
             if (homeItems.any { (_, e) -> e is DraftEntry.Widget && e.widgetKey != null }) {
                 Text(
                     stringResource(R.string.layout_import_widget_setup),
@@ -441,7 +450,7 @@ private fun ReviewSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Button(onClick = { session.apply() }, modifier = Modifier.fillMaxWidth(), enabled = (summary?.first ?: 0) > 0) {
+            Button(onClick = { session.apply() }, modifier = Modifier.fillMaxWidth(), enabled = (result?.itemCount ?: 0) > 0) {
                 Text(stringResource(R.string.layout_import_apply))
             }
             TextButton(onClick = onPickAgain, modifier = Modifier.fillMaxWidth()) {
@@ -454,6 +463,7 @@ private fun ReviewSection(
 @Composable
 private fun PageCard(
     number: Int,
+    homeNumbers: Map<Int, Int>,
     page: DraftPage,
     draft: ImportDraft,
     apps: InstalledAppIndex,
@@ -461,12 +471,27 @@ private fun PageCard(
     session: LayoutImportSession,
     onEdit: (EditTarget) -> Unit,
 ) {
-    val heading = page.frameTimeMs?.let {
-        stringResource(R.string.layout_import_page_from_video, number, it / 60_000, (it / 1000) % 60)
-    } ?: stringResource(R.string.layout_import_page, number)
+    val source = page.frameTimeMs?.let {
+        stringResource(R.string.layout_import_source_video, it / 60_000, (it / 1000) % 60)
+    } ?: stringResource(R.string.layout_import_source_screenshot, number)
     val folders = draft.folders
-    PreferenceGroup(heading = heading) {
+    val folder = folders.firstOrNull { it.id == page.folderId }
+    // Where this screenshot's content goes, first; which screenshot it is, second.
+    val heading = when (page.role) {
+        PageRole.HOME -> stringResource(R.string.layout_import_goes_home, homeNumbers[page.id] ?: 0)
+        PageRole.FOLDER_CONTENTS -> stringResource(R.string.layout_import_goes_folder, folder?.let { folderName(it) } ?: "?")
+        PageRole.SKIP -> stringResource(R.string.layout_import_goes_nowhere)
+    }
+    val folderHome = folder?.let { f ->
+        draft.pages.firstOrNull { p -> p.role == PageRole.HOME && p.items.any { (_, e) -> (e as? DraftEntry.Folder)?.id == f.id } }?.let { homeNumbers[it.id] }
+    }
+    val description = when {
+        page.role == PageRole.FOLDER_CONTENTS && folderHome != null -> stringResource(R.string.layout_import_source_folder, source, folderHome)
+        else -> source
+    }
+    PreferenceGroup(heading = heading, description = description) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.layout_import_use_as), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = page.role == PageRole.HOME,
@@ -486,7 +511,7 @@ private fun PageCard(
                     label = { Text(stringResource(R.string.layout_import_role_skip)) },
                 )
             }
-            val folderName = folders.firstOrNull { it.id == page.folderId }?.name
+            val folderName = folder?.name
             val shown = page.items.filterNot { (_, e) -> page.role == PageRole.FOLDER_CONTENTS && ImportDraft.isTitleOf(e, folderName) }
             if (page.preview != null) {
                 ScreenshotOverlay(page, shown, draft, apps, widgets, onEdit)
@@ -509,6 +534,29 @@ private fun PageCard(
                 }
             }
         }
+    }
+}
+
+/** What will be written, page by page, after fitting it to this phone's grid. */
+@Composable
+private fun ResultSummary(layout: MappedLayout<ImportItem>) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(stringResource(R.string.layout_import_result), style = MaterialTheme.typography.titleSmall)
+        layout.pages.forEachIndexed { i, page ->
+            val widgets = page.count { it.item is ImportItem.Widget }
+            val folders = page.count { it.item is ImportItem.Folder }
+            val apps = page.size - widgets - folders
+            val parts = buildList {
+                if (apps > 0) add(pluralStringResource(R.plurals.layout_import_result_apps, apps, apps))
+                if (folders > 0) add(pluralStringResource(R.plurals.layout_import_result_folders, folders, folders))
+                if (widgets > 0) add(pluralStringResource(R.plurals.layout_import_found_widgets, widgets, widgets))
+            }
+            Text(stringResource(R.string.layout_import_result_page, i + 1, parts.joinToString(", ")), style = MaterialTheme.typography.bodyMedium)
+        }
+        if (layout.hotseat.isNotEmpty()) {
+            Text(stringResource(R.string.layout_import_result_dock, pluralStringResource(R.plurals.layout_import_result_apps, layout.hotseat.size, layout.hotseat.size)), style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(stringResource(R.string.layout_import_result_fitted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

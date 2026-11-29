@@ -2,6 +2,7 @@ package com.ilieinc.harborlauncher.layoutimport
 
 import android.content.ContentValues
 import android.content.Context
+import android.util.Log
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
@@ -28,7 +29,22 @@ import kotlinx.coroutines.withContext
  * notices the table change and pushes it to the group, and Lawnchair backups include it.
  */
 object LayoutImportWriter {
+    private const val TAG = "LayoutImportWriter"
+
     enum class Mode { REPLACE, ADD_PAGES }
+
+    /**
+     * What an import wrote, read back from the table afterwards, so a write that did not land shows
+     * on the screen instead of only in logcat.
+     */
+    data class Report(
+        val written: Int,
+        val desktopRows: Int,
+        val hotseatRows: Int,
+        /** The database file the import wrote to, and the one the launcher loads for this grid. */
+        val writtenDb: String,
+        val gridDb: String,
+    )
 
     private fun undoFile(context: Context) = File(context.filesDir, "harbor-import/before-import.zip")
 
@@ -48,17 +64,32 @@ object LayoutImportWriter {
         )
     }
 
-    /** Returns how many home screen items were written. */
-    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Int {
+    /** Writes [layout] and reads back what the table now holds. */
+    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Report {
         // A copy of the current layout first, so the import can be undone.
         val before = CloudBackup.export(context)
         withContext(Dispatchers.IO) {
             undoFile(context).apply { parentFile?.mkdirs() }.writeBytes(before)
         }
-        val written = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { write(context, layout, apps, widgets, mode) }
-        LauncherAppState.getInstance(context).model.forceReload()
-        return written
+        return withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+            val written = write(context, layout, apps, widgets, mode)
+            val controller = LauncherAppState.getInstance(context).model.modelDbController
+            Report(
+                written = written,
+                desktopRows = countWhere(context, "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}"),
+                hotseatRows = countWhere(context, "${Favorites.CONTAINER} = ${Favorites.CONTAINER_HOTSEAT}"),
+                writtenDb = controller.db.path.substringAfterLast('/'),
+                gridDb = InvariantDeviceProfile.INSTANCE.get(context).dbFile,
+            ).also { Log.i(TAG, "import ($mode): $it") }
+        }
     }
+
+    /**
+     * Shows the imported layout. Reloading the model in place left the old home screen showing (the
+     * launcher kept its bound workspace), so the launcher restarts and loads the table afresh, as it
+     * does after restoring a backup.
+     */
+    fun showImported(context: Context) = restartLauncher(context)
 
     /** Puts back the layout from before the last import. Restarts the launcher, like any restore. */
     suspend fun undo(context: Context): Boolean {
@@ -180,6 +211,9 @@ object LayoutImportWriter {
             }
         }
         prefs.putSync(LauncherPrefs.WORKSPACE_SCREEN_ORDER to order.joinToString(","))
+        // A freshly created database is flagged to be filled with the default layout on its next load,
+        // which would replace the import.
+        controller.clearEmptyDbFlag()
         return written
     }
 
