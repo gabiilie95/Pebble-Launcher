@@ -95,7 +95,8 @@ Small edits to upstream files:
 
 ```
 users/{uid}/groups/{groupId}                          name, createdAtMs
-users/{uid}/devices/{deviceId}                        name, groupId (the ONE group), lastSeenMs, model
+users/{uid}/devices/{deviceId}                        name, groupId (the ONE group), lastSeenMs, model,
+                                                      formFactor (phone/foldable/tablet; optional)
 users/{uid}/groups/{groupId}/state/current            PayloadMeta: revision, updatedAtMs, deviceId, deviceName,
                                                       schema, appVersion, size, sha256, chunks
 users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
@@ -121,6 +122,13 @@ users/{uid}/backups/{backupId}/chunks/{n}             i, data (Blob)
 - Limits: at most 10 groups; names of 1 to 40 characters, unique ignoring case and spacing.
 - Deleting a group unassigns its devices.
 - A device can remove other devices, but not itself (it signs out instead).
+- Form factors (`FormFactor.kt`, `GroupAdvice`): detected from Launcher3's `InvariantDeviceProfile.deviceType`.
+  Used to suggest group names, recommend a group and warn before joining a group of another kind (mixing is allowed;
+  Gabriel chose "suggest and warn" on 2026-11-29). If the published rules predate the field, `CloudStore.persist`
+  retries without it.
+- The status card on the Cloud sync screen comes from `SyncStatus.of` (sync-core, tested).
+- First-run setup: `onboarding/HarborSetup.kt` (shown once, full screen) and `HarborSetupScreen.kt`. It replaced the
+  launcher's call to `LayoutImportOnboarding.maybeShow`; installs that saw that older offer count as set up.
 - Changing group resets the local sync bookkeeping (`forGroupChange`), so the next sync asks "use the group's
   layout or keep this device's".
 

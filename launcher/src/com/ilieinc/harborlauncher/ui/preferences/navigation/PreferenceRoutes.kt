@@ -103,6 +103,14 @@ data object LayoutImport : PreferenceRootRoute, PreferenceDeepLink {
 @Serializable
 data object LayoutImportWelcome : PreferenceRoute
 
+// [Harbor] One sync group: members, last sync, rename, leave, delete.
+@Serializable
+data class CloudSyncGroupDetail(val groupId: String) : PreferenceRoute
+
+// [Harbor] First-run setup: sign in, choose a group, restore or import.
+@Serializable
+data object HarborSetupRoute : PreferenceRoute
+
 @Serializable
 data object Gestures : PreferenceRootRoute, PreferenceDeepLink {
     override val deepLink = "$URI/gestures"

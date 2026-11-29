@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import com.android.launcher3.BuildConfig
+import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.model.ModelDbController
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -17,6 +18,7 @@ import com.ilieinc.harborlauncher.sync.core.BackupKind
 import com.ilieinc.harborlauncher.sync.core.BackupMeta
 import com.ilieinc.harborlauncher.sync.core.BackupRules
 import com.ilieinc.harborlauncher.sync.core.DeviceRecord
+import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.sync.core.GroupError
 import com.ilieinc.harborlauncher.sync.core.GroupResult
 import com.ilieinc.harborlauncher.sync.core.GroupRules
@@ -24,6 +26,7 @@ import com.ilieinc.harborlauncher.sync.core.PayloadMeta
 import com.ilieinc.harborlauncher.sync.core.SyncAction
 import com.ilieinc.harborlauncher.sync.core.SyncDecider
 import com.ilieinc.harborlauncher.sync.core.SyncGroup
+import com.ilieinc.harborlauncher.sync.core.SyncStatus
 import com.ilieinc.harborlauncher.sync.core.forGroupChange
 import com.ilieinc.harborlauncher.util.MainThreadInitializedObject
 import com.ilieinc.harborlauncher.util.restartLauncher
@@ -45,6 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -71,9 +75,29 @@ data class SyncUiState(
     val backups: List<BackupMeta>? = null,
     /** Whether a cloud backup is made before a sync replaces this device's unsynced edits. */
     val autoBackup: Boolean = true,
+    /** Phone, foldable or tablet: what this device reports to its group. */
+    val formFactor: FormFactor = FormFactor.UNKNOWN,
+    /** The last upload of each group, by group id (who synced it and when). */
+    val groupStatus: Map<String, PayloadMeta> = emptyMap(),
 ) {
     val currentDevice: DeviceRecord? get() = account?.device(deviceId)
     val currentGroup: SyncGroup? get() = account?.groupOf(deviceId)
+    val signedIn: Boolean get() = auth is AuthState.SignedIn
+
+    /** One line of truth for the status header on the Cloud sync screen and in the setup flow. */
+    val status: SyncStatus
+        get() = SyncStatus.of(
+            configured = configured,
+            signedIn = signedIn,
+            accountLoaded = account != null,
+            inGroup = currentGroup != null,
+            enabled = enabled,
+            busy = busy,
+            needsChoice = pendingChoice != null,
+            updateReady = pendingRemote != null,
+            hasError = message != null,
+            lastSyncedAtMs = lastSyncedAtMs,
+        )
 }
 
 /**
@@ -117,6 +141,7 @@ class CloudSyncManager private constructor(context: Context) {
             deviceId = prefs.deviceId,
             hasConflictBackup = CloudBackup.hasConflictBackup(appContext),
             autoBackup = prefs.autoBackupBeforePull,
+            lastSyncedAtMs = prefs.load().lastSyncedAtMs,
         ),
     )
     val ui: StateFlow<SyncUiState> = _ui.asStateFlow()
@@ -285,9 +310,12 @@ class CloudSyncManager private constructor(context: Context) {
         val store = store ?: return
         val loaded = store.loadAccount(uid)
         val now = System.currentTimeMillis()
-        val registered = GroupRules.registerDevice(loaded, prefs.deviceId, prefs.defaultDeviceName, Build.MODEL, now)
+        val formFactor = formFactor()
+        val registered = GroupRules.registerDevice(loaded, prefs.deviceId, prefs.defaultDeviceName, Build.MODEL, now, formFactor)
         val known = loaded.device(prefs.deviceId)
-        val account = if (known == null || now - known.lastSeenMs > LAST_SEEN_REFRESH_MS) {
+        val account = if (known == null || known.formFactor != registered.device(prefs.deviceId)?.formFactor ||
+            now - known.lastSeenMs > LAST_SEEN_REFRESH_MS
+        ) {
             store.persist(uid, loaded, registered)
             registered
         } else {
@@ -296,13 +324,41 @@ class CloudSyncManager private constructor(context: Context) {
         _ui.update { it.copy(account = account) }
         val groupId = account.groupOf(prefs.deviceId)?.id
         if (groupId != prefs.groupId) onOwnGroupChanged(groupId)
+        val status = store.loadGroupStatus(uid, account.groups.map { it.id })
+        _ui.update { it.copy(groupStatus = status) }
+    }
+
+    @Volatile private var cachedFormFactor: FormFactor? = null
+
+    /**
+     * Launcher3's own idea of the device: foldables report two displays, tablets a large one. The
+     * device profile is created on the main thread, so it is read there once and cached.
+     */
+    private suspend fun formFactor(): FormFactor {
+        cachedFormFactor?.let { return it }
+        val detected = runCatching {
+            withContext(Dispatchers.Main) {
+                InvariantDeviceProfile.INSTANCE.get(appContext)
+                when (InvariantDeviceProfile.deviceType) {
+                    InvariantDeviceProfile.TYPE_MULTI_DISPLAY -> FormFactor.FOLDABLE
+                    InvariantDeviceProfile.TYPE_TABLET -> FormFactor.TABLET
+                    else -> if (appContext.resources.configuration.smallestScreenWidthDp >= 600) FormFactor.TABLET else FormFactor.PHONE
+                }
+            }
+        }.getOrElse {
+            Log.w(TAG, "could not detect the form factor", it)
+            FormFactor.UNKNOWN
+        }
+        cachedFormFactor = detected
+        _ui.update { it.copy(formFactor = detected) }
+        return detected
     }
 
     /** This device was moved to another group (or lost its group): forget what we tracked about the old one. */
     private fun onOwnGroupChanged(newGroupId: String?) {
         prefs.groupId = newGroupId
         prefs.save(prefs.load().forGroupChange())
-        _ui.update { it.copy(pendingChoice = null, pendingRemote = null) }
+        _ui.update { it.copy(pendingChoice = null, pendingRemote = null, lastSyncedAtMs = 0) }
         detachListener()
         if (newGroupId != null) {
             if (startedActivities > 0) attachListener()
@@ -316,7 +372,7 @@ class CloudSyncManager private constructor(context: Context) {
         val store = store ?: return false
         val loaded = store.loadAccount(uid)
         val now = System.currentTimeMillis()
-        val base = GroupRules.registerDevice(loaded, prefs.deviceId, prefs.defaultDeviceName, Build.MODEL, now)
+        val base = GroupRules.registerDevice(loaded, prefs.deviceId, prefs.defaultDeviceName, Build.MODEL, now, formFactor())
         return when (val result = operation(base)) {
             is GroupResult.Failed -> {
                 report(describe(result.error))
@@ -582,10 +638,25 @@ class CloudSyncManager private constructor(context: Context) {
             null -> SyncDecider.decide(inputs, remote?.toRemoteMeta(), localIsPristine = false)
         }
         when (action) {
-            SyncAction.Noop -> _ui.update { it.copy(pendingChoice = null, pendingRemote = null) }
+            SyncAction.Noop -> {
+                // Up to date with the group: that counts as a sync for the status line.
+                prefs.save(local.copy(lastSyncedAtMs = now))
+                _ui.update { state ->
+                    state.copy(
+                        pendingChoice = null,
+                        pendingRemote = null,
+                        lastSyncedAtMs = now,
+                        groupStatus = if (remote != null) state.groupStatus + (group.id to remote) else state.groupStatus,
+                    )
+                }
+            }
+
             is SyncAction.AdoptBase -> prefs.save(inputs.copy(baseRevision = action.revision))
+
             SyncAction.AskUser -> _ui.update { it.copy(pendingChoice = PendingChoice(remote!!, group.name)) }
+
             SyncAction.Push -> push(uid, store, group, inputs, fingerprint, request, now)
+
             is SyncAction.Pull -> pull(uid, store, group, inputs, remote!!, action, request, now)
         }
     }
@@ -614,7 +685,15 @@ class CloudSyncManager private constructor(context: Context) {
         when (result) {
             is UploadResult.Done -> {
                 prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = fingerprint, lastSyncedAtMs = now, dirty = false))
-                _ui.update { it.copy(lastSyncedAtMs = now, pendingChoice = null, pendingRemote = null, message = null) }
+                _ui.update {
+                    it.copy(
+                        lastSyncedAtMs = now,
+                        pendingChoice = null,
+                        pendingRemote = null,
+                        message = null,
+                        groupStatus = it.groupStatus + (group.id to result.meta),
+                    )
+                }
             }
 
             is UploadResult.Rejected -> when {

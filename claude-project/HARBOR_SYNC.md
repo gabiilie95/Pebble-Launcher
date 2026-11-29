@@ -26,6 +26,9 @@ package name, so register exactly that.
    *Web client ID* from the Web SDK configuration.
 3. **Firestore Database**: create a database, then publish the rules in `firebase/firestore.rules`
    (paste them in the console's Rules tab, or `cd firebase && firebase deploy --only firestore:rules`).
+   Republish them whenever they change. (The 2026-11-29 rules add the device `formFactor` field. With older rules the
+   app notices the rejection and writes device records without it, so sync keeps working, but device types are not
+   shared until the rules are republished.)
    Skipping this step makes sync fail even though sign-in works: the Firestore SDK reports it as "offline".
    Harbor checks the project when that happens and says "Cloud Firestore is not set up" instead.
 4. Copy `firebase.properties.example` to `firebase.properties` (git-ignored) and fill it in. The three values are in
@@ -56,7 +59,17 @@ Settings → **Cloud sync** → sign in.
 * The first device creates a group, which uploads its layout. On another device, sign in and join that group. You are
   asked whether to **use the group's layout** (this device's current layout is saved so you can restore it) or
   **keep this device's layout** (it replaces the group's).
-* After that it is automatic. Rename or delete groups, move a device, or remove old devices from the same screen.
+* After that it is automatic. The card at the top of Settings › Cloud sync says whether the device is up to date,
+  syncing, waiting to apply an update from another device, paused, or has a problem, with the one action that fits.
+* Each group has its own page (tap it in the list): when and from which device it last synced, its devices with their
+  type (phone, foldable, tablet) and last-seen time, and rename, leave and delete.
+* **Device types.** Each device records whether it is a phone, a foldable or a tablet. New groups get a name for the
+  device's type ("Phones", "Foldables", "Tablets"), the best-matching group is suggested first, and joining a group of
+  another type asks first (you can still mix; the layout is re-fitted to each screen).
+* **First-run setup.** A fresh install opens a full-screen setup once: welcome, sign in with Google (email and password
+  under "Other ways to sign in"), choose or create a group, restore the group's layout or keep this one, then the
+  offer to import from the old launcher. Every step can be skipped; Settings › Cloud sync › Run setup again reopens it.
+  Installs that already saw the older import offer are not shown it.
 * **Cloud backups** are restore points saved to your account, separate from the live sync copy. **Back up now**
   saves this device's layout and settings (you can name it). Each backup in the list shows the device, date and
   group; tap one to **Restore** it (the launcher restarts, and the restored layout then becomes the group's layout)

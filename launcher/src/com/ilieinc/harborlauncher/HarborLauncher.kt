@@ -169,8 +169,8 @@ class HarborLauncher : QuickstepLauncher() {
             defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
-        // [Harbor] First run: offer to bring the home screen over from the previous launcher.
-        com.ilieinc.harborlauncher.layoutimport.onboarding.LayoutImportOnboarding.maybeShow(this)
+        // [Harbor] First run: setup (sign in, choose a sync group, restore or import the home screen).
+        com.ilieinc.harborlauncher.onboarding.HarborSetup.maybeShow(this)
 
         if (prefs.autoLaunchRoot.get()) {
             lifecycleScope.launch {
