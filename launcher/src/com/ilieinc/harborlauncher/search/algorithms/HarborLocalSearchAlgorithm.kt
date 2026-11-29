@@ -91,6 +91,10 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                     val allResults = appResults + shortcutResults + (calcResult ?: emptyList()) + nonAppResults + generateActionResults(query)
 
                     val searchTargets = translateToSearchTargets(allResults)
+                    // [Harbor] No app or calculator match: Enter runs the web search.
+                    if (appResults.isEmpty() && calcResult.isNullOrEmpty()) {
+                        setWebSearchQuickLaunch(searchTargets)
+                    }
                     setFirstItemQuickLaunch(searchTargets)
                     val adapterItems = transformSearchResults(searchTargets)
                     withContext(Dispatchers.Main) {

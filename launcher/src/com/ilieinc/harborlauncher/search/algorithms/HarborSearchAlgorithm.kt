@@ -124,6 +124,14 @@ sealed class HarborSearchAlgorithm(
         }
     }
 
+    // [Harbor] Like Pixel Launcher: when nothing on the device matches, the web search is the
+    // highlighted result, so pressing Enter on the keyboard searches the web.
+    protected fun setWebSearchQuickLaunch(searchTargets: List<SearchTargetCompat>) {
+        if (searchTargets.any { it.extras.getBoolean(EXTRA_QUICK_LAUNCH, false) }) return
+        searchTargets.firstOrNull { it.packageName == START_PAGE && it.layoutType != TEXT_HEADER }
+            ?.extras?.putBoolean(EXTRA_QUICK_LAUNCH, true)
+    }
+
     protected fun setFirstItemQuickLaunch(searchTargets: List<SearchTargetCompat>) {
         val hasQuickLaunch = searchTargets.any { it.extras.getBoolean(EXTRA_QUICK_LAUNCH, false) }
         if (!hasQuickLaunch) {
