@@ -10,7 +10,6 @@ import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -45,19 +44,9 @@ class AboutViewModel(
                 },
                 commitHash = BuildConfig.COMMIT_HASH,
                 coreTeam = team,
-                supportAndPr = supportAndPr,
                 topLinks = topLinks,
                 bottomLinks = bottomLinks,
             )
-        }
-
-        viewModelScope.launch(Dispatchers.Default) {
-            val activeContributors = fetchActiveContributors()
-            val updatedCoreTeam = uiState.value.coreTeam.map { member ->
-                val status = if (member.githubUsername != null && activeContributors.contains(member.githubUsername.lowercase())) ContributorStatus.Active else ContributorStatus.Idle
-                member.copy(status = status)
-            }
-            uiState.update { it.copy(coreTeam = updatedCoreTeam) }
         }
 
         // Check if the build variant is Nightly
@@ -85,103 +74,14 @@ class AboutViewModel(
         nightlyBuildsRepository.resetToDownloaded(file)
     }
 
-    private suspend fun fetchActiveContributors(): Set<String> {
-        return runCatching {
-            nightlyBuildsRepository.api.getRepositoryEvents("LawnchairLauncher", "lawnchair")
-                .map { it.actor.login.lowercase() }
-                .toSet()
-        }.getOrDefault(emptySet())
-    }
-
     companion object {
+        // [Harbor] Harbor's creator. Lawnchair is credited as a team in bottomLinks instead of by individual names.
         private val team = listOf(
             TeamMember(
-                name = "Amogh Lele",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/31761843",
-                socialUrl = "https://github.com/sphericalkat",
-            ),
-            TeamMember(
-                name = "Antonio J. Roa Valverde",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/914983",
-                socialUrl = "https://x.com/6020peaks",
-            ),
-            TeamMember(
-                name = "David Sn",
-                role = Role.DevOps,
-                photoUrl = "https://i.imgur.com/b65akTl.png",
-                socialUrl = "https://codebucket.de",
-            ),
-            TeamMember(
-                name = "Zongle Wang",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/10363352",
-                socialUrl = "https://github.com/Goooler",
-                githubUsername = "Goooler",
-            ),
-            TeamMember(
-                name = "Harsh Shandilya",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/13348378",
-                socialUrl = "https://github.com/msfjarvis",
-            ),
-            TeamMember(
-                name = "John Andrew Camu (MrSluffy)",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/36076410",
-                socialUrl = "https://github.com/MrSluffy",
-                githubUsername = "MrSluffy",
-            ),
-            TeamMember(
-                name = "Kshitij Gupta",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/18647641",
-                socialUrl = "https://x.com/Agent_Fabulous",
-            ),
-            TeamMember(
-                name = "Manuel Lorenzo",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/183264",
-                socialUrl = "https://x.com/noloman",
-            ),
-            TeamMember(
-                name = "paphonb",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/8080853",
-                socialUrl = "https://x.com/paphonb",
-            ),
-            TeamMember(
-                name = "raphtlw",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/47694127",
-                socialUrl = "https://x.com/raphtlw",
-            ),
-            TeamMember(
-                name = "Rhyse Simpson",
-                role = Role.QuickSwitchMaintenance,
-                photoUrl = "https://avatars.githubusercontent.com/u/7065700",
-                socialUrl = "https://x.com/skittles9823",
-            ),
-            TeamMember(
-                name = "Pun Butrach",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/93124920",
-                socialUrl = "https://github.com/validcube",
-            ),
-            TeamMember(
-                name = "SuperDragonXD",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/70206496",
-                socialUrl = "https://github.com/SuperDragonXD",
-                githubUsername = "SuperDragonXD",
-            ),
-            TeamMember(
-                name = "Yasan Glass",
-                role = Role.Development,
-                photoUrl = "https://avatars.githubusercontent.com/u/41836211",
-                socialUrl = "https://yasan.glass",
-                githubUsername = "yasanglass",
+                name = "Gabriel Ilie",
+                role = Role.Creator,
+                photoUrl = "https://avatars.githubusercontent.com/u/10545633",
+                socialUrl = HarborLinks.CREATOR_GITHUB,
             ),
         )
 
@@ -204,11 +104,11 @@ class AboutViewModel(
             ),
         )
 
-        // [Harbor] Credits Lawnchair, the upstream project, instead of linking its community channels.
+        // [Harbor] Credits the Lawnchair team as a whole (linking its project) instead of listing individual names.
         private val bottomLinks = listOf(
             Link(
                 iconResId = R.drawable.ic_github,
-                labelResId = R.string.harbor_lawnchair_github,
+                labelResId = R.string.harbor_lawnchair_team,
                 url = HarborLinks.LAWNCHAIR_REPO,
             ),
             Link(
@@ -221,27 +121,6 @@ class AboutViewModel(
                 iconResId = R.drawable.ic_about,
                 labelResId = R.string.harbor_lawnchair_license,
                 url = HarborLinks.LAWNCHAIR_LICENSE,
-            ),
-        )
-
-        private val supportAndPr = listOf(
-            TeamMember(
-                name = "Daniel Souza",
-                role = Role.Support,
-                photoUrl = "https://avatars.githubusercontent.com/u/32078304",
-                socialUrl = "https://github.com/DanGLVK",
-            ),
-            TeamMember(
-                name = "Giuseppe Longobardo",
-                role = Role.Support,
-                photoUrl = "https://avatars.githubusercontent.com/u/49398464",
-                socialUrl = "https://github.com/joseph-20",
-            ),
-            TeamMember(
-                name = "Rik Koedoot",
-                role = Role.SupportAndPr,
-                photoUrl = "https://avatars.githubusercontent.com/u/29402532",
-                socialUrl = "https://github.com/RikKoedoot",
             ),
         )
     }

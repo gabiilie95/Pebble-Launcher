@@ -180,10 +180,11 @@ Harbor lands in `build/outputs/apk/` and Harbor Feed in `harbor-feed/build/outpu
 
 ## 🙏 Credits and licence
 
-Harbor is an independent project and is not affiliated with Google or the Lawnchair team.
+Harbor is created and developed by **Gabriel Ilie** ([@gabiilie95](https://github.com/gabiilie95)). It is an
+independent project and is not affiliated with Google or the Lawnchair team.
 
-It is built on [Lawnchair](https://github.com/LawnchairLauncher/lawnchair), which is in turn built on Launcher3 from
-the Android Open Source Project. Their code is used under the **Apache License 2.0** (see [LICENSE.txt](LICENSE.txt));
+It is built on [Lawnchair](https://github.com/LawnchairLauncher/lawnchair) by the Lawnchair team, which is in turn
+built on Launcher3 from the Android Open Source Project. Their code is used under the **Apache License 2.0** (see [LICENSE.txt](LICENSE.txt));
 a few files carry GPL-3.0 headers and stay under that licence. See [NOTICE.md](NOTICE.md) for details.
 
 <div align="center">
