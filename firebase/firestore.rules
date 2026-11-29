@@ -85,10 +85,11 @@ service cloud.firestore {
         // A device can only point at a group that exists once this write (or batch) has been applied,
         // and has exactly one groupId, so it can never belong to two groups.
         allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['name', 'groupId', 'lastSeenMs', 'model'])
+          && request.resource.data.keys().hasOnly(['name', 'groupId', 'lastSeenMs', 'model', 'formFactor'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 120
+          && (!('formFactor' in request.resource.data) || request.resource.data.formFactor is string)
           && (request.resource.data.groupId == null
               || existsAfter(/databases/$(database)/documents/users/$(uid)/groups/$(request.resource.data.groupId)));
       }

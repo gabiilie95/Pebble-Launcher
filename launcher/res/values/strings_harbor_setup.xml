@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor's first-run setup. Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="harbor_setup_welcome_title">Welcome to Harbor</string>
+    <string name="harbor_setup_welcome_body">Your home screen, on all your devices. Sign in to sync it, or bring it over from your old launcher.</string>
+    <string name="harbor_setup_get_started">Get started</string>
+    <string name="harbor_setup_skip">Skip setup</string>
+    <string name="harbor_setup_not_now">Not now</string>
+    <string name="harbor_setup_back">Back</string>
+
+    <string name="harbor_setup_sign_in_title">Sync your home screen</string>
+    <string name="harbor_setup_sign_in_body">Sign in, and your layout and launcher settings follow you to your other devices. You can do this later in Settings › Cloud sync.</string>
+
+    <string name="harbor_setup_group_title">Choose a sync group</string>
+    <string name="harbor_setup_group_body">Devices in the same group share one home screen. This %1$s can join a group you already have, or start a new one.</string>
+    <string name="harbor_setup_loading_account">Loading your groups…</string>
+
+    <string name="harbor_setup_choice_title">Restore “%1$s”?</string>
+    <string name="harbor_setup_choice_body">This group already has a home screen, last synced from %1$s. Use it here, or make this device’s layout the group’s?</string>
+    <string name="harbor_setup_choice_restore">Restore group’s layout</string>
+    <string name="harbor_setup_choice_restore_note">Harbor restarts to load it. Your current layout is kept as a backup.</string>
+    <string name="harbor_setup_choice_keep">Keep this device’s layout</string>
+    <string name="harbor_setup_syncing">Setting up sync…</string>
+
+    <string name="harbor_setup_done_title">You’re all set</string>
+    <string name="harbor_setup_done_synced">This device syncs with “%1$s”.</string>
+    <string name="harbor_setup_done_local">You can turn on sync any time in Settings › Cloud sync.</string>
+    <string name="harbor_setup_done_button">Go to home screen</string>
+</resources>

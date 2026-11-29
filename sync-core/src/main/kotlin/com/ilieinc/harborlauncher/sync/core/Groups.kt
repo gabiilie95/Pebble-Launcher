@@ -28,19 +28,27 @@ data class DeviceRecord(
     val groupId: String?,
     val lastSeenMs: Long,
     val model: String = "",
+    /** Phone, foldable or tablet; [FormFactor.UNKNOWN] for records written by older versions. */
+    val formFactor: FormFactor = FormFactor.UNKNOWN,
 ) {
-    fun toMap(): Map<String, Any?> = mapOf(
-        NAME to name,
-        GROUP_ID to groupId,
-        LAST_SEEN_MS to lastSeenMs,
-        MODEL to model,
-    )
+    /**
+     * [includeFormFactor] is false only as a fallback for a project whose published security rules
+     * predate the field (they reject unknown keys).
+     */
+    fun toMap(includeFormFactor: Boolean = true): Map<String, Any?> = buildMap {
+        put(NAME, name)
+        put(GROUP_ID, groupId)
+        put(LAST_SEEN_MS, lastSeenMs)
+        put(MODEL, model)
+        if (includeFormFactor && formFactor != FormFactor.UNKNOWN) put(FORM_FACTOR, formFactor.storageKey)
+    }
 
     companion object {
         const val NAME = "name"
         const val GROUP_ID = "groupId"
         const val LAST_SEEN_MS = "lastSeenMs"
         const val MODEL = "model"
+        const val FORM_FACTOR = "formFactor"
 
         fun fromMap(id: String, map: Map<String, Any?>): DeviceRecord? = DeviceRecord(
             id = id.takeIf { it.isNotEmpty() } ?: return null,
@@ -48,6 +56,7 @@ data class DeviceRecord(
             groupId = (map[GROUP_ID] as? String)?.takeIf { it.isNotEmpty() },
             lastSeenMs = (map[LAST_SEEN_MS] as? Number)?.toLong() ?: 0L,
             model = map[MODEL] as? String ?: "",
+            formFactor = FormFactor.fromStorage(map[FORM_FACTOR] as? String),
         )
     }
 }
@@ -112,15 +121,29 @@ object GroupRules {
 
     private fun failed(error: GroupError) = GroupResult.Failed(error)
 
-    /** Adds or refreshes this device's record. A known device keeps its name and group. */
-    fun registerDevice(state: AccountState, deviceId: String, defaultName: String, model: String, nowMs: Long): AccountState {
+    /**
+     * Adds or refreshes this device's record. A known device keeps its name and group. An unknown
+     * [formFactor] never overwrites a known one.
+     */
+    fun registerDevice(
+        state: AccountState,
+        deviceId: String,
+        defaultName: String,
+        model: String,
+        nowMs: Long,
+        formFactor: FormFactor = FormFactor.UNKNOWN,
+    ): AccountState {
         val existing = state.device(deviceId)
         return if (existing == null) {
             val name = normalizeName(defaultName) ?: "Device"
-            state.copy(devices = state.devices + DeviceRecord(deviceId, name, null, nowMs, model))
+            state.copy(devices = state.devices + DeviceRecord(deviceId, name, null, nowMs, model, formFactor))
         } else {
             state.copy(devices = state.devices.map {
-                if (it.id == deviceId) it.copy(lastSeenMs = nowMs, model = model) else it
+                if (it.id == deviceId) {
+                    it.copy(lastSeenMs = nowMs, model = model, formFactor = if (formFactor == FormFactor.UNKNOWN) it.formFactor else formFactor)
+                } else {
+                    it
+                }
             })
         }
     }

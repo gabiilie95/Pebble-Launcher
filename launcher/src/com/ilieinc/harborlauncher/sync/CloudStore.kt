@@ -3,12 +3,14 @@ package com.ilieinc.harborlauncher.sync
 import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import com.ilieinc.harborlauncher.sync.core.AccountState
 import com.ilieinc.harborlauncher.sync.core.Chunker
 import com.ilieinc.harborlauncher.sync.core.DeviceRecord
+import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.sync.core.PayloadMeta
 import com.ilieinc.harborlauncher.sync.core.SyncAction
 import com.ilieinc.harborlauncher.sync.core.SyncDecider
@@ -29,7 +31,7 @@ class Downloaded(val meta: PayloadMeta, val bytes: ByteArray)
  * Firestore layout (everything lives under the signed-in user, see firestore.rules):
  *
  *   users/{uid}/groups/{groupId}                          name, createdAtMs
- *   users/{uid}/devices/{deviceId}                        name, groupId (the one group), lastSeenMs, model
+ *   users/{uid}/devices/{deviceId}                        name, groupId (the one group), lastSeenMs, model, formFactor
  *   users/{uid}/groups/{groupId}/state/current            PayloadMeta: revision, sha256, chunks, ...
  *   users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
  *
@@ -54,8 +56,28 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         )
     }
 
+    /**
+     * Set once the project's published rules rejected the `formFactor` field (rules older than this
+     * app). Device records are then written without it, so sync keeps working until the rules are
+     * republished.
+     */
+    @Volatile private var formFactorRejected = false
+
     /** Writes only what differs between [old] and [new], in one atomic batch. */
     suspend fun persist(uid: String, old: AccountState, new: AccountState) {
+        try {
+            commit(uid, old, new, includeFormFactor = !formFactorRejected)
+        } catch (e: FirebaseFirestoreException) {
+            val retry = e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED &&
+                !formFactorRejected &&
+                new.devices.any { it.formFactor != FormFactor.UNKNOWN }
+            if (!retry) throw e
+            formFactorRejected = true
+            commit(uid, old, new, includeFormFactor = false)
+        }
+    }
+
+    private suspend fun commit(uid: String, old: AccountState, new: AccountState, includeFormFactor: Boolean) {
         val batch = db.batch()
         var writes = 0
         for (group in new.groups) {
@@ -72,7 +94,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         }
         for (device in new.devices) {
             if (old.device(device.id) != device) {
-                batch.set(devices(uid).document(device.id), device.toMap())
+                batch.set(devices(uid).document(device.id), device.toMap(includeFormFactor))
                 writes++
             }
         }
@@ -83,6 +105,17 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
             }
         }
         if (writes > 0) batch.commit().await()
+    }
+
+    /**
+     * The last upload of each group (who synced it and when), for the group list. Best effort: a
+     * group whose metadata cannot be read is left out.
+     */
+    suspend fun loadGroupStatus(uid: String, groupIds: List<String>): Map<String, PayloadMeta> = buildMap {
+        for (id in groupIds) {
+            val meta = runCatching { stateDoc(uid, id).get().await().data?.let { PayloadMeta.fromMap(it) } }.getOrNull()
+            if (meta != null) put(id, meta)
+        }
     }
 
     // ------------------------------------------------------------------ layout payload

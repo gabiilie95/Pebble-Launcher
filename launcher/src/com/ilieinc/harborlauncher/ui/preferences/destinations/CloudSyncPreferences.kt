@@ -1,50 +1,40 @@
 package com.ilieinc.harborlauncher.ui.preferences.destinations
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import android.text.format.DateUtils
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
-import com.ilieinc.harborlauncher.sync.AuthManager
 import com.ilieinc.harborlauncher.sync.AuthState
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
 import com.ilieinc.harborlauncher.sync.SyncUiState
-import com.ilieinc.harborlauncher.sync.core.DeviceRecord
+import com.ilieinc.harborlauncher.sync.core.GroupAdvice
 import com.ilieinc.harborlauncher.sync.core.SyncGroup
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
+import com.ilieinc.harborlauncher.ui.preferences.LocalNavController
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.ClickablePreference
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.SwitchPreference
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroup
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceLayout
-import kotlinx.coroutines.launch
+import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceTemplate
+import com.ilieinc.harborlauncher.ui.preferences.navigation.CloudSyncGroupDetail
+import com.ilieinc.harborlauncher.ui.preferences.navigation.HarborSetupRoute
 
+/**
+ * Settings › Cloud sync. From the top: the status card, choosing a group (only while this device
+ * has none), this device, the groups (each opens its own page), the account, cloud backups and the
+ * danger zone, and the backup file section that works without an account.
+ */
 @Composable
 fun CloudSyncPreferences(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -56,187 +46,40 @@ fun CloudSyncPreferences(modifier: Modifier = Modifier) {
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {
+        SyncStatusCard(state, manager, Modifier.padding(bottom = 8.dp))
         when {
-            !state.configured -> NotConfiguredSection()
+            !state.configured -> Unit
+
             state.auth is AuthState.SignedIn -> SignedInSection(state, manager)
-            else -> SignInSection(state, manager)
+
+            else -> PreferenceGroup(
+                heading = stringResource(R.string.cloud_sync_sign_in_heading),
+                description = stringResource(R.string.cloud_sync_sign_in_description),
+            ) {
+                SignInPanel(state, manager, Modifier.padding(16.dp))
+            }
         }
         LocalBackupSection()
     }
 
-    state.pendingChoice?.let { choice ->
-        // Not dismissable by tapping outside: sync waits for an answer, and either answer is safe.
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.cloud_sync_choice_title, choice.groupName)) },
-            text = { Text(stringResource(R.string.cloud_sync_choice_body, choice.remote.deviceName.ifBlank { "another device" })) },
-            confirmButton = {
-                TextButton(onClick = { manager.resolveChoice(useCloud = true) }) {
-                    Text(stringResource(R.string.cloud_sync_choice_use_cloud))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { manager.resolveChoice(useCloud = false) }) {
-                    Text(stringResource(R.string.cloud_sync_choice_keep))
-                }
-            },
-        )
-    }
+    FirstSyncChoiceDialog(state, manager)
 }
-
-// ---------------------------------------------------------------------------------------------- not set up
-
-@Composable
-private fun NotConfiguredSection() {
-    PreferenceGroup {
-        ClickablePreference(
-            label = stringResource(R.string.cloud_sync_not_configured_title),
-            subtitle = stringResource(R.string.cloud_sync_not_configured_body),
-            onClick = {},
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------------------------- signed out
-
-@Composable
-private fun SignInSection(state: SyncUiState, manager: CloudSyncManager) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
-    var info by rememberSaveable { mutableStateOf<String?>(null) }
-    var working by rememberSaveable { mutableStateOf(false) }
-    val resetSentText = stringResource(R.string.cloud_sync_reset_sent)
-
-    fun run(action: suspend () -> Result<Unit>, onSuccess: () -> Unit = {}) {
-        scope.launch {
-            working = true
-            error = null
-            info = null
-            action().onSuccess { onSuccess() }.onFailure { error = AuthManager.describe(it) }
-            working = false
-        }
-    }
-
-    PreferenceGroup(
-        heading = stringResource(R.string.cloud_sync_sign_in_heading),
-        description = stringResource(R.string.cloud_sync_sign_in_description),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedTextField(
-                value = email,
-                onValueChange = { email = it },
-                label = { Text(stringResource(R.string.cloud_sync_email)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text(stringResource(R.string.cloud_sync_password)) },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            (error ?: info)?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !working && email.isNotBlank() && password.isNotEmpty(),
-                    onClick = { run({ manager.auth.signInWithEmail(email, password) }) },
-                ) { Text(stringResource(R.string.cloud_sync_sign_in)) }
-                OutlinedButton(
-                    enabled = !working && email.isNotBlank() && password.isNotEmpty(),
-                    onClick = { run({ manager.auth.createAccount(email, password) }) },
-                ) { Text(stringResource(R.string.cloud_sync_create_account)) }
-            }
-            TextButton(
-                enabled = !working && email.isNotBlank(),
-                onClick = { run({ manager.auth.sendPasswordReset(email) }, onSuccess = { info = resetSentText }) },
-            ) { Text(stringResource(R.string.cloud_sync_forgot_password)) }
-            if (state.googleSignInAvailable) {
-                OutlinedButton(
-                    enabled = !working,
-                    onClick = {
-                        val activity = context.findActivity() ?: return@OutlinedButton
-                        run({ manager.auth.signInWithGoogle(activity) })
-                    },
-                ) { Text(stringResource(R.string.cloud_sync_google)) }
-            }
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------- signed in
 
 @Composable
 private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
+    val navController = LocalNavController.current
     val signedIn = state.auth as AuthState.SignedIn
     val account = state.account
     val group = state.currentGroup
     val device = state.currentDevice
+    val now = rememberNow()
 
     var renamingDevice by rememberSaveable { mutableStateOf(false) }
     var creatingGroup by rememberSaveable { mutableStateOf(false) }
-    var openGroupId by rememberSaveable { mutableStateOf<String?>(null) }
     var removingDeviceId by rememberSaveable { mutableStateOf<String?>(null) }
-    var renamingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
-    var deletingGroupId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    PreferenceGroup(heading = stringResource(R.string.cloud_sync_account_heading)) {
-        ClickablePreference(
-            label = signedIn.email ?: signedIn.displayName ?: signedIn.uid,
-            subtitle = stringResource(R.string.cloud_sync_signed_in_as, signedIn.displayName ?: signedIn.email ?: ""),
-            onClick = {},
-        )
-        ClickablePreference(
-            label = stringResource(R.string.cloud_sync_sign_out),
-            onClick = manager::signOut,
-        )
-    }
-
-    PreferenceGroup {
-        SwitchPreference(
-            checked = state.enabled,
-            onCheckedChange = manager::setEnabled,
-            label = stringResource(R.string.cloud_sync_sync_this_device),
-            description = stringResource(R.string.cloud_sync_sync_this_device_description),
-            enabled = group != null,
-        )
-        ClickablePreference(
-            label = stringResource(R.string.cloud_sync_sync_now),
-            subtitle = syncStatusText(state),
-            onClick = manager::syncNow,
-        )
-        state.pendingRemote?.let { remote ->
-            ClickablePreference(
-                label = stringResource(R.string.cloud_sync_update_ready, remote.deviceName.ifBlank { "another device" }),
-                subtitle = stringResource(R.string.cloud_sync_update_ready_description),
-                onClick = manager::syncNow,
-            )
-        }
-        state.message?.let { message ->
-            ClickablePreference(
-                label = message,
-                subtitle = stringResource(R.string.cloud_sync_dismiss),
-                onClick = manager::dismissMessage,
-            )
-        }
-        if (state.hasConflictBackup) {
+    if (state.hasConflictBackup) {
+        PreferenceGroup {
             ClickablePreference(
                 label = stringResource(R.string.cloud_sync_restore_previous),
                 subtitle = stringResource(R.string.cloud_sync_restore_previous_description),
@@ -246,53 +89,97 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
         }
     }
 
+    if (account != null && group == null) {
+        PreferenceGroup(
+            heading = stringResource(R.string.cloud_sync_choose_group_heading),
+            description = stringResource(R.string.cloud_sync_choose_group_description),
+        ) {
+            GroupChoices(state, manager)
+        }
+    }
+
     PreferenceGroup(heading = stringResource(R.string.cloud_sync_this_device_heading)) {
-        ClickablePreference(
-            label = device?.name ?: "",
-            subtitle = device?.model?.takeIf { it.isNotBlank() },
-            onClick = { renamingDevice = true },
+        PreferenceTemplate(
+            title = { Text(device?.name ?: state.currentDevice?.name.orEmpty()) },
+            description = {
+                Text(
+                    listOfNotNull(formFactorLabel(state.formFactor), device?.model?.takeIf { it.isNotBlank() })
+                        .joinToString(" · "),
+                )
+            },
+            startWidget = { Icon(formFactorIcon(state.formFactor), contentDescription = null) },
+            onClick = { if (device != null) renamingDevice = true },
+        )
+        SwitchPreference(
+            checked = state.enabled,
+            onCheckedChange = manager::setEnabled,
+            label = stringResource(R.string.cloud_sync_auto_sync),
+            description = stringResource(
+                if (group == null) R.string.cloud_sync_auto_sync_no_group else R.string.cloud_sync_auto_sync_description,
+            ),
+            enabled = group != null,
         )
     }
 
-    PreferenceGroup(
-        heading = stringResource(R.string.cloud_sync_groups_heading),
-        description = stringResource(
-            if (group == null) R.string.cloud_sync_no_group else R.string.cloud_sync_groups_description,
-        ),
-    ) {
-        for (g in account?.groups.orEmpty().sortedBy { it.name.lowercase() }) {
-            val members = account?.membersOf(g.id).orEmpty()
-            val names = members.joinToString { it.name }.ifBlank { stringResource(R.string.cloud_sync_members_none) }
-            ClickablePreference(
-                label = g.name,
-                subtitle = if (g.id == group?.id) stringResource(R.string.cloud_sync_group_this_device, names) else names,
-                onClick = { openGroupId = g.id },
-            )
-        }
-        ClickablePreference(
-            label = stringResource(R.string.cloud_sync_create_group),
-            subtitle = stringResource(R.string.cloud_sync_create_group_description),
-            onClick = { creatingGroup = true },
-        )
-        if (group != null) {
-            ClickablePreference(
-                label = stringResource(R.string.cloud_sync_leave_group),
-                onClick = manager::leaveGroup,
-            )
-        }
-    }
-
-    val others = account?.devices.orEmpty().filter { it.id != state.deviceId }.sortedBy { it.name.lowercase() }
-    if (others.isNotEmpty()) {
-        PreferenceGroup(heading = stringResource(R.string.cloud_sync_other_devices_heading)) {
-            for (other in others) {
+    if (account != null && account.groups.isNotEmpty()) {
+        PreferenceGroup(
+            heading = stringResource(R.string.cloud_sync_groups_heading),
+            description = stringResource(R.string.cloud_sync_groups_description),
+        ) {
+            val groups = account.groups.sortedWith(compareBy<SyncGroup> { it.id != group?.id }.thenBy { it.name.lowercase() })
+            for (g in groups) {
+                val summary = groupSummary(account.membersOf(g.id).size, state.groupStatus[g.id]?.updatedAtMs, now)
+                PreferenceTemplate(
+                    title = { Text(g.name) },
+                    description = {
+                        Text(if (g.id == group?.id) stringResource(R.string.cloud_sync_group_summary_current, summary) else summary)
+                    },
+                    startWidget = { Icon(groupIcon(account, g.id), contentDescription = null) },
+                    onClick = { navController.navigate(CloudSyncGroupDetail(g.id)) },
+                )
+            }
+            if (group != null) {
                 ClickablePreference(
-                    label = other.name,
-                    subtitle = deviceSubtitle(other, account?.groupOf(other.id)),
+                    label = stringResource(R.string.cloud_sync_create_group),
+                    subtitle = stringResource(R.string.cloud_sync_create_group_description),
+                    onClick = { creatingGroup = true },
+                )
+            }
+        }
+    }
+
+    val unassigned = account?.unassigned().orEmpty().filter { it.id != state.deviceId }.sortedBy { it.name.lowercase() }
+    if (unassigned.isNotEmpty()) {
+        PreferenceGroup(heading = stringResource(R.string.cloud_sync_unassigned_heading)) {
+            for (other in unassigned) {
+                PreferenceTemplate(
+                    title = { Text(other.name) },
+                    description = {
+                        val lastSeen = if (other.lastSeenMs > 0) relativeTime(other.lastSeenMs, now) else "–"
+                        Text(stringResource(R.string.cloud_sync_group_member_subtitle, formFactorLabel(other.formFactor), lastSeen))
+                    },
+                    startWidget = { Icon(formFactorIcon(other.formFactor), contentDescription = null) },
                     onClick = { removingDeviceId = other.id },
                 )
             }
         }
+    }
+
+    PreferenceGroup(heading = stringResource(R.string.cloud_sync_account_heading)) {
+        ClickablePreference(
+            label = signedIn.email ?: signedIn.displayName ?: signedIn.uid,
+            subtitle = signedIn.displayName?.takeIf { signedIn.email != null },
+            onClick = {},
+        )
+        ClickablePreference(
+            label = stringResource(R.string.cloud_sync_run_setup),
+            subtitle = stringResource(R.string.cloud_sync_run_setup_description),
+            onClick = { navController.navigate(HarborSetupRoute) },
+        )
+        ClickablePreference(
+            label = stringResource(R.string.cloud_sync_sign_out),
+            onClick = manager::signOut,
+        )
     }
 
     CloudBackupSection(state, manager)
@@ -322,61 +209,12 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
         TextInputDialog(
             title = stringResource(R.string.cloud_sync_create_group),
             label = stringResource(R.string.cloud_sync_group_name),
-            initial = "",
+            initial = account?.let { GroupAdvice.suggestName(it, state.formFactor) }.orEmpty(),
             onConfirm = {
                 manager.createGroup(it)
                 creatingGroup = false
             },
             onDismiss = { creatingGroup = false },
-        )
-    }
-    openGroupId?.let { id ->
-        val target = account?.group(id)
-        if (target == null) {
-            openGroupId = null
-        } else {
-            GroupActionsDialog(
-                group = target,
-                isCurrent = target.id == group?.id,
-                onMoveHere = {
-                    manager.joinGroup(target.id)
-                    openGroupId = null
-                },
-                onRename = {
-                    renamingGroupId = target.id
-                    openGroupId = null
-                },
-                onDelete = {
-                    deletingGroupId = target.id
-                    openGroupId = null
-                },
-                onDismiss = { openGroupId = null },
-            )
-        }
-    }
-    renamingGroupId?.let { id ->
-        TextInputDialog(
-            title = stringResource(R.string.cloud_sync_rename),
-            label = stringResource(R.string.cloud_sync_group_name),
-            initial = account?.group(id)?.name.orEmpty(),
-            onConfirm = {
-                manager.renameGroup(id, it)
-                renamingGroupId = null
-            },
-            onDismiss = { renamingGroupId = null },
-        )
-    }
-    deletingGroupId?.let { id ->
-        val name = account?.group(id)?.name.orEmpty()
-        ConfirmDialog(
-            title = stringResource(R.string.cloud_sync_delete_group),
-            text = stringResource(R.string.cloud_sync_delete_group_confirm, name),
-            confirmLabel = stringResource(R.string.cloud_sync_delete_group),
-            onConfirm = {
-                manager.deleteGroup(id)
-                deletingGroupId = null
-            },
-            onDismiss = { deletingGroupId = null },
         )
     }
     removingDeviceId?.let { id ->
@@ -392,108 +230,4 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
             onDismiss = { removingDeviceId = null },
         )
     }
-}
-
-// ---------------------------------------------------------------------------------------------- pieces
-
-@Composable
-private fun syncStatusText(state: SyncUiState): String = when {
-    state.busy -> stringResource(R.string.cloud_sync_syncing)
-
-    state.lastSyncedAtMs == 0L -> stringResource(R.string.cloud_sync_never_synced)
-
-    else -> stringResource(
-        R.string.cloud_sync_last_synced,
-        DateUtils.getRelativeTimeSpanString(state.lastSyncedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS),
-    )
-}
-
-@Composable
-private fun deviceSubtitle(device: DeviceRecord, group: SyncGroup?): String {
-    val groupName = group?.name ?: stringResource(R.string.cloud_sync_no_group_short)
-    val lastSeen = if (device.lastSeenMs > 0) {
-        DateUtils.getRelativeTimeSpanString(device.lastSeenMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
-    } else {
-        "–"
-    }
-    return "$groupName\n" + stringResource(R.string.cloud_sync_device_subtitle, device.model.ifBlank { "–" }, lastSeen)
-}
-
-@Composable
-private fun TextInputDialog(
-    title: String,
-    initial: String,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-    label: String? = null,
-) {
-    var text by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = label?.let { { Text(it) } },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(enabled = text.isNotBlank(), onClick = { onConfirm(text) }) {
-                Text(stringResource(R.string.cloud_sync_save))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cloud_sync_cancel)) } },
-    )
-}
-
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    text: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(confirmLabel) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cloud_sync_cancel)) } },
-    )
-}
-
-@Composable
-private fun GroupActionsDialog(
-    group: SyncGroup,
-    isCurrent: Boolean,
-    onMoveHere: () -> Unit,
-    onRename: () -> Unit,
-    onDelete: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(group.name) },
-        text = {
-            Column {
-                if (!isCurrent) {
-                    TextButton(onClick = onMoveHere) { Text(stringResource(R.string.cloud_sync_move_here)) }
-                }
-                TextButton(onClick = onRename) { Text(stringResource(R.string.cloud_sync_rename)) }
-                TextButton(onClick = onDelete) { Text(stringResource(R.string.cloud_sync_delete_group)) }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cloud_sync_cancel)) } },
-    )
-}
-
-private tailrec fun Context.findActivity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.findActivity()
-    else -> null
 }

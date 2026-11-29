@@ -18,6 +18,7 @@ import com.ilieinc.harborlauncher.backup.ui.CreateBackupScreen
 import com.ilieinc.harborlauncher.backup.ui.restoreBackupGraph
 import com.ilieinc.harborlauncher.backup.ui.restoreNovaBackupGraph
 import com.ilieinc.harborlauncher.layoutimport.onboarding.LayoutImportWelcomeScreen
+import com.ilieinc.harborlauncher.onboarding.HarborSetupScreen
 import com.ilieinc.harborlauncher.preferences.BasePreferenceManager
 import com.ilieinc.harborlauncher.preferences.preferenceManager
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
@@ -30,6 +31,7 @@ import com.ilieinc.harborlauncher.ui.preferences.components.search.SearchProvide
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppDrawerFoldersPreference
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppDrawerPreferences
 import com.ilieinc.harborlauncher.ui.preferences.destinations.AppUpdatesPreferences
+import com.ilieinc.harborlauncher.ui.preferences.destinations.CloudSyncGroupPreferences
 import com.ilieinc.harborlauncher.ui.preferences.destinations.CloudSyncPreferences
 import com.ilieinc.harborlauncher.ui.preferences.destinations.CustomIconShapePreference
 import com.ilieinc.harborlauncher.ui.preferences.destinations.DebugMenuPreferences
@@ -216,6 +218,11 @@ fun PreferenceNavigation(
             deepLinks = getDeepLink(LayoutImport),
         ) { LayoutImportPreferences() }
         composable<LayoutImportWelcome> { LayoutImportWelcomeScreen() }
+        composable<CloudSyncGroupDetail> { backStackEntry ->
+            val route: CloudSyncGroupDetail = backStackEntry.toRoute()
+            CloudSyncGroupPreferences(route.groupId)
+        }
+        composable<HarborSetupRoute> { HarborSetupScreen() }
         // [Harbor] App updates.
         composable<AppUpdates>(
             deepLinks = getDeepLink(AppUpdates),
