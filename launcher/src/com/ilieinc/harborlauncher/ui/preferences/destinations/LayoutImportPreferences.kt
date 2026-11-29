@@ -560,8 +560,10 @@ private fun RolePicker(page: DraftPage, folders: List<DraftEntry.Folder>, sessio
     var open by remember { mutableStateOf(false) }
     val current = when (page.role) {
         PageRole.HOME -> stringResource(R.string.layout_import_role_home)
+
         PageRole.FOLDER_CONTENTS -> folders.firstOrNull { it.id == page.folderId }?.let { stringResource(R.string.layout_import_role_folder, folderName(it)) }
             ?: stringResource(R.string.layout_import_role_home)
+
         PageRole.SKIP -> stringResource(R.string.layout_import_role_skip)
     }
     Box(Modifier.padding(horizontal = 8.dp)) {
