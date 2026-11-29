@@ -99,8 +99,8 @@
     <string name="layout_import_save">Save</string>
 
     <plurals name="layout_import_done">
-        <item quantity="one">Imported %d item. It syncs to your group like any other change.</item>
-        <item quantity="other">Imported %d items. They sync to your group like any other change.</item>
+        <item quantity="one">Imported %d item. Harbor restarts to show your new home screen.</item>
+        <item quantity="other">Imported %d items. Harbor restarts to show your new home screen.</item>
     </plurals>
     <string name="layout_import_again">Import more</string>
     <string name="layout_import_undo">Undo last import</string>

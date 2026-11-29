@@ -2,6 +2,7 @@ package com.ilieinc.harborlauncher.layoutimport
 
 import android.content.ContentValues
 import android.content.Context
+import android.util.Log
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
@@ -28,6 +29,8 @@ import kotlinx.coroutines.withContext
  * notices the table change and pushes it to the group, and Lawnchair backups include it.
  */
 object LayoutImportWriter {
+    private const val TAG = "LayoutImportWriter"
+
     enum class Mode { REPLACE, ADD_PAGES }
 
     private fun undoFile(context: Context) = File(context.filesDir, "harbor-import/before-import.zip")
@@ -56,9 +59,16 @@ object LayoutImportWriter {
             undoFile(context).apply { parentFile?.mkdirs() }.writeBytes(before)
         }
         val written = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { write(context, layout, apps, widgets, mode) }
-        LauncherAppState.getInstance(context).model.forceReload()
+        Log.i(TAG, "import ($mode) wrote $written items; the favorites table now holds ${withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { countWhere(context, "1") }} rows")
         return written
     }
+
+    /**
+     * Shows the imported layout. Reloading the model in place left the old home screen showing (the
+     * launcher kept its bound workspace), so the launcher restarts and loads the table afresh, as it
+     * does after restoring a backup.
+     */
+    fun showImported(context: Context) = restartLauncher(context)
 
     /** Puts back the layout from before the last import. Restarts the launcher, like any restore. */
     suspend fun undo(context: Context): Boolean {
@@ -180,6 +190,9 @@ object LayoutImportWriter {
             }
         }
         prefs.putSync(LauncherPrefs.WORKSPACE_SCREEN_ORDER to order.joinToString(","))
+        // A freshly created database is flagged to be filled with the default layout on its next load,
+        // which would replace the import.
+        controller.clearEmptyDbFlag()
         return written
     }
 

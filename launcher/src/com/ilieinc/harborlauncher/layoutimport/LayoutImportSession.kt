@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -214,6 +215,9 @@ class LayoutImportSession(context: Context) {
                 val written = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
                 _state.update { it.copy(phase = Phase.Done(written), canUndo = true) }
                 recognized = emptyList()
+                // Long enough to read the result, then the launcher restarts on the new home screen.
+                delay(RESTART_DELAY_MS)
+                LayoutImportWriter.showImported(appContext)
             } catch (t: Throwable) {
                 Log.e(TAG, "applying the import failed", t)
                 setPhase(Phase.Failed(Reason.APPLY_FAILED))
@@ -246,6 +250,8 @@ class LayoutImportSession(context: Context) {
 
         /** Widgets offered first when the user picks one. */
         const val SUGGESTIONS = 12
+
+        const val RESTART_DELAY_MS = 1_500L
 
         const val PREFS = "harbor_layout_import"
         const val PREF_GEMINI = "gemini"
