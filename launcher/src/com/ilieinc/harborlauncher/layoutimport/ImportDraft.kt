@@ -83,7 +83,16 @@ data class DraftPage(
     val preview: Bitmap? = null,
     /** Where each item was seen, as fractions of the screenshot's width and height. */
     val boxes: Map<Cell, Box> = emptyMap(),
-)
+    /** Grid cells where nothing was read, for adding an app the matcher missed. */
+    val freeCells: Map<Cell, Box> = emptyMap(),
+) {
+    /** Every cell's place that holds no item now (a removed item's place included), for adding one. */
+    val emptyBoxes: Map<Cell, Box>
+        get() {
+            val covered = items.flatMap { (cell, e) -> (0 until e.span.y).flatMap { dy -> (0 until e.span.x).map { dx -> Cell(cell.col + dx, cell.row + dy) } } }.toSet()
+            return (boxes + freeCells).filterKeys { it !in covered }
+        }
+}
 
 data class ImportDraft(
     val pages: List<DraftPage>,

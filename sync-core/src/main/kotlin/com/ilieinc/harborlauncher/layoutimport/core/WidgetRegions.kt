@@ -36,6 +36,9 @@ data class WidgetRegion(
  * The page's At a Glance (date and weather at the top, with no container) is not a widget.
  */
 object WidgetRegions {
+    /** Where [cell] is on the screenshot: from above its icon to below its label, a column wide. */
+    fun cellBox(geometry: GridGeometry, rows: Int, cell: Cell): Box = Cells(geometry, rows).box(cell)
+
     /** Channel difference across an edge, over 0..255. */
     private const val EDGE_CONTRAST = 30
 
