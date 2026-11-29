@@ -13,9 +13,12 @@ Skip). After that it is in Settings → Import from screenshots.
    swipe slowly through the pages and open each folder, pausing about a second on each.
 2. In Harbor: Settings → Import from screenshots → **Choose screenshots or recordings**. Pick the
    first page first; pages keep the order you pick them in.
-3. Check the preview:
-   - Tap an item to change the app, remove it, or turn it into a folder.
-   - Items with a red **?** were not recognised. Pick the app, or they are left out.
+3. Check the preview. Each page shows its screenshot with a box over every app, folder and widget
+   found on it: green when matched, red when unsure.
+   - Tap a box to change the app, remove it, or turn it into a folder.
+   - Red boxes were not recognised. Pick the app, or they are left out.
+   - Widgets are found too. Tap one to pick which installed widget it is: the likely ones (right
+     size, similar preview, named by text on it) come first, then all widgets.
    - Each page can be a home screen page, **Skip**, or **Contents of <folder>**. A frame or
      screenshot of an opened folder is detected automatically: Pixel-style launchers show the
      folder's name (or "Edit Name" for a folder without one) below its apps. Big folders that page
@@ -59,6 +62,15 @@ The imported layout is an ordinary layout: it syncs to the device's group and is
   "Google" is not the Google app), a partly read name needs an icon that looks like the app, and an
   icon alone must match closely. Text with no real evidence (widget text, contact names) is left out.
   A label whose icon contains 2 to 4 recognisable small app icons becomes a folder.
+- Widgets: `WidgetRegions` finds them in cells that hold no app or folder but have text or long
+  straight edges (widget backgrounds and frames; wallpapers rarely have them), then picks the best
+  split of those cells into rectangles, so two widgets side by side stay apart. At a Glance is left
+  out. `InstalledWidgetIndex` lists every installed widget in every profile and renders its preview
+  (preview layout, preview image, or the launcher's placeholder); `WidgetMatcher` compares the
+  screenshot crop with those previews (`LookDescriptor`), the text on the widget with the widget's
+  and app's names, and the size with the widget's size range. Only a clear winner is taken; the rest
+  are left for the user to pick. A widget is written as a restored widget (`APPWIDGET_ID` -1), and
+  Launcher3 binds it on load, or shows "tap to set up" when Harbor may not bind widgets yet.
 - `LayoutMapper` fits pages to this device's grid: positions are kept where they fit, squeezed when
   the grid is smaller, moved to the nearest free cell on collisions, and spilled onto extra pages, so
   nothing is dropped. The first page keeps its top row free for At a Glance when it is on.
@@ -74,7 +86,9 @@ the Android code is in `launcher/src/com/ilieinc/harborlauncher/layoutimport/` a
 
 - Labels must be visible on the home screen; launchers with hidden labels give only dock-style
   icon matching, which is not run on the workspace yet.
-- Widgets are not imported. In **Replace it** mode existing widgets are removed.
+- Widget identification compares a live widget with its preview, which often looks different, so
+  many widgets need picking by hand. The widget's own settings (which clock, which contact) are not
+  carried over. In **Replace it** mode existing widgets are removed.
 - Themed (monochrome) icons on the screenshot match less well than full-colour icons, which matters
   only for the dock and for folder previews.
 - Folders only get the apps visible in their 2×2 preview, unless a screenshot or recording of the
@@ -83,5 +97,7 @@ the Android code is in `launcher/src/com/ilieinc/harborlauncher/layoutimport/` a
   unlinked; pick its folder on the page card.
 - Verified so far: the sync-core unit tests pass, including fixtures measured from real Pixel
   Launcher screenshots and frames of a screen recording (grid, widgets, folders, opened named,
-  unnamed and multi-page folders), and real icon crops. The debug APK builds. The ML Kit and icon
+  unnamed and multi-page folders), and real icon crops. Widget detection finds all five widgets on
+  four real screenshots and a recording frame with the right size and position (checked locally;
+  the screenshots are not committed). The debug APK builds. The ML Kit, icon and widget
   matching parts run only on a device and have not been tried there yet.

@@ -142,7 +142,7 @@ object GridDetector {
     internal fun isWidgetText(text: String): Boolean = widgetText.any { it.containsMatchIn(text) }
 
     /** Splits an OCR line wherever the gap between words is wider than a word space. */
-    internal fun splitAtGaps(words: List<TextLine>): List<TextLine> {
+    fun splitAtGaps(words: List<TextLine>): List<TextLine> {
         val sorted = words.filter { it.text.isNotBlank() }.sortedBy { it.box.left }
         val out = mutableListOf<TextLine>()
         for (word in sorted) {
