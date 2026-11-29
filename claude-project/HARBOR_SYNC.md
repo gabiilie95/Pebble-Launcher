@@ -69,8 +69,10 @@ Settings → **Cloud sync** → sign in.
 * **What syncs**: the home screen layout (apps, folders, widgets, dock) and launcher settings, using Lawnchair's own
   backup format (layout database, preferences, icon overrides). The wallpaper is not synced.
 * **Restoring on a different device** goes through Launcher3's restore path: the layout is re-fitted to that device's
-  grid, apps that are not installed appear as "restoring" icons that open their Play Store page, and widgets may need
-  to be re-added.
+  grid, and widgets may need to be re-added. Apps that are not installed stay in their place as greyed-out
+  placeholders with their real icon (like a new Pixel restoring apps): tapping one offers to open its Play Store page
+  or remove it, and it turns into the real app once installed. Placeholders sync like any other icon, so a
+  device that lacks an app does not remove it from the group's layout.
 * **When it syncs**: local edits are pushed a few seconds after you stop, and when you leave the launcher. A newer
   layout from another device is applied immediately if it arrives right after you open the launcher, otherwise when
   you leave it. Applying restarts the launcher, which is why it never happens in the middle of use.

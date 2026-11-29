@@ -85,6 +85,8 @@ class HarborBackup(
 
         val dbController = ModelDbController(context)
         RestoreDbTask.performRestore(context, dbController)
+        // [Harbor] Apps missing on this device stay as placeholder icons that open the Play Store.
+        MissingAppPlaceholders.keepMissingApps(dbController.db)
     }
 
     private suspend fun readZip(handlers: Map<String, suspend (InputStream) -> Unit>) {
@@ -183,8 +185,15 @@ class HarborBackup(
 
                         getFiles(context, forRestore = false).entries.forEach {
                             if (!it.value.exists()) return@forEach
+                            // [Harbor] The layout carries app icons so other devices can draw placeholders.
+                            val file = if (it.key == LAUNCHER_DB_FILE_NAME) {
+                                MissingAppPlaceholders.embedIcons(context, it.value)
+                            } else {
+                                it.value
+                            }
                             out.putNextEntry(ZipEntry(it.key))
-                            it.value.inputStream().use { input -> input.copyTo(out) }
+                            file.inputStream().use { input -> input.copyTo(out) }
+                            if (file != it.value) file.delete()
                         }
                     }
                 }
