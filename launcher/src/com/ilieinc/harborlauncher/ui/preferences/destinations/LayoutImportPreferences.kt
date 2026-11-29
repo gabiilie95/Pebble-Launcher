@@ -92,6 +92,9 @@ import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceLay
 private sealed interface EditTarget {
     data class Item(val pageId: Int, val cell: Cell, val entry: DraftEntry) : EditTarget
     data class DockSlot(val slot: Int) : EditTarget
+
+    /** A cell where nothing was read: the user adds the app the matcher missed. */
+    data class EmptyCell(val pageId: Int, val cell: Cell) : EditTarget
 }
 
 /**
@@ -161,6 +164,18 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                     session.setDockEntry(target.slot, null)
                     editing = null
                 },
+                onDismiss = { editing = null },
+            )
+
+            is EditTarget.EmptyCell -> AppPickerDialog(
+                apps = apps,
+                title = stringResource(R.string.layout_import_add_here),
+                initialQuery = "",
+                onPick = {
+                    session.addEntry(target.pageId, target.cell, DraftEntry.App("", it, 1f))
+                    editing = null
+                },
+                onRemove = null,
                 onDismiss = { editing = null },
             )
 
@@ -598,17 +613,45 @@ private fun ScreenshotOverlay(
             if (skipped) return@BoxWithConstraints
             val w = maxWidth
             val h = maxHeight
+            if (page.role == PageRole.HOME) {
+                for ((cell, box) in page.emptyBoxes) {
+                    EmptyBox(box, w, h) { onEdit(EditTarget.EmptyCell(page.id, cell)) }
+                }
+            }
             for ((cell, entry) in items) {
                 val box = page.boxes[cell] ?: continue
                 OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.Item(page.id, cell, entry)) }
             }
             if (draft.dockPageId == page.id && page.role == PageRole.HOME) {
                 for ((slot, box) in draft.dockBoxes) {
-                    val entry = draft.dock.firstOrNull { it.first == slot }?.second ?: continue
-                    OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.DockSlot(slot)) }
+                    val entry = draft.dock.firstOrNull { it.first == slot }?.second
+                    if (entry == null) {
+                        EmptyBox(box, w, h) { onEdit(EditTarget.DockSlot(slot)) }
+                    } else {
+                        OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.DockSlot(slot)) }
+                    }
                 }
             }
         }
+    }
+}
+
+/** A place where nothing was read: a faint square with a plus, tap to add an app there. */
+@Composable
+private fun EmptyBox(box: com.ilieinc.harborlauncher.layoutimport.core.Box, width: Dp, height: Dp, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier
+            .offset(x = width * box.left, y = height * box.top)
+            .size(width * box.width, height * box.height)
+            .padding(2.dp)
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.18f))
+            .border(1.dp, Color.White.copy(alpha = 0.55f), shape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("+", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)
     }
 }
 
@@ -745,7 +788,7 @@ private fun AppPickerDialog(
     title: String,
     initialQuery: String,
     onPick: (String) -> Unit,
-    onRemove: () -> Unit,
+    onRemove: (() -> Unit)?,
     onDismiss: () -> Unit,
     onMakeFolder: (() -> Unit)? = null,
 ) {
@@ -781,7 +824,7 @@ private fun AppPickerDialog(
         confirmButton = {
             Row {
                 onMakeFolder?.let { TextButton(onClick = it) { Text(stringResource(R.string.layout_import_make_folder)) } }
-                TextButton(onClick = onRemove) { Text(stringResource(R.string.layout_import_remove)) }
+                onRemove?.let { TextButton(onClick = it) { Text(stringResource(R.string.layout_import_remove)) } }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },

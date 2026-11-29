@@ -78,11 +78,18 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                     if (content.duplicateOf != null) return@mapIndexedNotNull null
                     val grid = content.grid
                     if (dock.isEmpty()) {
-                        findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let { found ->
+                        val found = findDock(bitmap, grid)
+                        if (found.isNotEmpty() || dockPageId == null) {
                             dock = found.map { it.first to it.second }
                             dockSlots = grid.columns
                             dockPageId = id
-                            dockBoxes = found.associate { it.first to it.third.relativeTo(bitmap) }
+                            // Every slot gets a place, so the user can fill the ones no icon matched.
+                            val y = found.map { it.third.centerY }.average().takeIf { found.isNotEmpty() }?.toFloat()
+                                ?: grid.dockSearchRange().let { (it.start + it.endInclusive) / 2f }
+                            val known = found.associate { it.first to it.third }
+                            dockBoxes = (0 until grid.columns).associateWith { col ->
+                                (known[col] ?: Box.centered(grid.columnCenterX(col), y, grid.iconSize)).relativeTo(bitmap)
+                            }
                         }
                     }
                     val resolved = grid.labels.mapNotNull { label ->
@@ -103,6 +110,12 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                     // Every label's place, matched or not: a label can still turn out to be a folder.
                     val boxes = grid.labels.associate { it.cell to itemBox(it, grid.columnPitch) } +
                         widgets.associate { it.first to it.third } + folders.associate { it.first to it.third }
+                    // Cells nothing was read in, so the user can add what the matcher missed.
+                    val taken = boxes.keys + widgetCells
+                    val free = (0 until sourceRows).flatMap { row -> (0 until grid.columns).map { Cell(it, row) } }
+                        .filter { it !in taken }
+                        .associateWith { WidgetRegions.cellBox(grid.geometry, sourceRows, it) }
+                        .filterValues { it.top >= 0f && it.bottom <= bitmap.height }
                     DraftPage(
                         id = id,
                         sourceIndex = r.image.sourceIndex,
@@ -112,6 +125,7 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                         items = items + widgets.map { it.first to it.second } + folders.map { it.first to it.second },
                         preview = bitmap.preview(),
                         boxes = boxes.mapValues { it.value.relativeTo(bitmap) },
+                        freeCells = free.mapValues { it.value.relativeTo(bitmap) },
                     )
                 }
 

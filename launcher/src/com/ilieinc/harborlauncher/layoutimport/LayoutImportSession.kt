@@ -174,6 +174,11 @@ class LayoutImportSession(context: Context) {
         }
     }
 
+    /** Puts [entry] in an empty cell of a page. */
+    fun addEntry(pageId: Int, cell: Cell, entry: DraftEntry) = editDraft { draft ->
+        draft.editPage(pageId) { page -> page.copy(items = page.items.filterNot { it.first == cell } + (cell to entry)) }
+    }
+
     fun setDockEntry(slot: Int, appKey: String?) = editDraft { draft ->
         val others = draft.dock.filter { it.first != slot }
         val entry = appKey?.let { slot to DraftEntry.App("", it, 1f) }
