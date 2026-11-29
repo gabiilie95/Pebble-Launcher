@@ -9,6 +9,7 @@ import com.ilieinc.harborlauncher.preferences2.firstCached
 import com.ilieinc.harborlauncher.search.algorithms.data.SettingInfo
 import com.ilieinc.harborlauncher.search.algorithms.engine.SearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.SearchResult
+import com.ilieinc.harborlauncher.search.core.SettingsIndex
 import java.lang.reflect.Modifier
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
@@ -34,12 +35,27 @@ object SettingsSearchProvider : SearchProvider {
         }
 
         val maxResults = prefs2.maxSettingsEntryResultCount.firstCached()
-        val settingsInfoList = findSettingsByNameAndAction(query, maxResults)
+        // [Harbor] Readable pages first ("Bluetooth", "Battery", ...), then the raw Settings actions
+        // for longer queries, without repeating a page.
+        val indexed = findIndexedSettings(context, query, maxResults)
+        val raw = if (query.trim().length >= MIN_RAW_QUERY_LENGTH) findSettingsByNameAndAction(query, maxResults) else emptyList()
+        val settingsInfoList = (indexed + raw.filter { r -> indexed.none { it.action == r.action } }).take(maxResults)
 
         val searchResults = settingsInfoList.map { settingInfo ->
             SearchResult.Setting(data = settingInfo)
         }
         emit(searchResults)
+    }
+}
+
+// [Harbor] Raw "ACTION_..." names are noisy for short queries such as "wi".
+private const val MIN_RAW_QUERY_LENGTH = 4
+
+// [Harbor]
+private fun findIndexedSettings(context: Context, query: String, max: Int): List<SettingInfo> {
+    val labels = settingsIndexLabels.mapValues { (_, res) -> context.getString(res) }
+    return SettingsIndex.search(query, labels, max).map { entry ->
+        SettingInfo(id = "index_${entry.id}", name = entry.id, action = entry.action, label = labels[entry.id])
     }
 }
 
