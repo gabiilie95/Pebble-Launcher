@@ -59,7 +59,7 @@ object ContactsSearchProvider : SearchProvider, SearchPermission {
                 Log.e("ContactSearch", "Something went wrong ", e)
             }
             return withContext(Dispatchers.IO + exceptionHandler) {
-                val contactMap = HashMap<String, ContactInfo>()
+                val contactMap = LinkedHashMap<String, ContactInfo>() // [Harbor] keep the query order, so results don't reshuffle
 
                 val projection = arrayOf(
                     ContactsContract.Data._ID,
@@ -80,7 +80,7 @@ object ContactsSearchProvider : SearchProvider, SearchPermission {
                     projection,
                     selection,
                     selectionArgs,
-                    null,
+                    ContactsContract.Data.DISPLAY_NAME + " COLLATE NOCASE ASC", // [Harbor] stable order
                 )?.use {
                     while (it.moveToNext() && contactMap.size < max) {
                         val contactIdIndex = it.getColumnIndex(ContactsContract.Data.CONTACT_ID)

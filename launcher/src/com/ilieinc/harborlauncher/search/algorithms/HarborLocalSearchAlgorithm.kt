@@ -1,6 +1,8 @@
 package com.ilieinc.harborlauncher.search.algorithms
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.allapps.BaseAllAppsAdapter
@@ -35,16 +37,24 @@ import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.AppSear
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.MatchType
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.CustomWebSearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.WebSuggestionProvider
+import com.ilieinc.harborlauncher.search.core.SearchContinuity
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(context) {
 
@@ -65,6 +75,12 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
         WebSuggestionProvider,
     )
 
+    // [Harbor] Results from the previous query, per provider, so sections keep their place while typing.
+    private class ProviderSnapshot(val query: String, val results: Map<String, List<SearchResult>>)
+
+    @Volatile
+    private var lastSnapshot: ProviderSnapshot? = null
+
     override fun doSearch(query: String, callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
         modelRetryJob?.cancel()
         modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
@@ -73,30 +89,35 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
 
             currentJob?.cancel()
             currentJob = coroutineScope.launch {
-                // Each provider flow starts by emitting an empty list so that combine() can
-                // produce a first value without waiting for the slowest provider (e.g. web
-                // suggestions blocked on a network roundtrip, or contacts/files with no
-                // timeout). App and shortcut matches are computed synchronously above, so this
-                // lets them appear immediately and then be augmented as providers complete.
-                // See issue #7325 (symptom 1: results gated behind the slowest provider).
-                val nonAppProvidersFlow = combine(
-                    searchProviders.map { provider ->
-                        provider.search(context, query).onStart { emit(emptyList()) }
-                    },
-                ) { resultsArray ->
-                    resultsArray.toList().flatten()
+                // [Harbor] Steady results while typing (Pixel Launcher keeps its list still as you type):
+                // 1. Apps and shortcuts show at once. The other sections keep the previous query's results while
+                //    the new query is a continuation, instead of collapsing and popping back in.
+                // 2. The other providers' new results are gathered and shown together, once all of them have
+                //    answered or SETTLE_MS has passed, so the list changes once instead of once per provider.
+                //    Results gated behind the slowest provider (upstream issue #7325) stay fixed by the deadline.
+                // 3. Web suggestions (a network request) wait WEB_DEBOUNCE_MS, so fast typing doesn't fire a
+                //    request, and a reflow, for every letter.
+                // Section order is fixed by sectionBuilders and each provider keeps its own order.
+                val previous = lastSnapshot
+                val latest = LinkedHashMap<String, List<SearchResult>>()
+                searchProviders.forEach { provider ->
+                    latest[provider.id] = if (previous != null && SearchContinuity.continues(previous.query, query)) {
+                        previous.results[provider.id].orEmpty()
+                    } else {
+                        emptyList()
+                    }
                 }
+                val calcResult = CalculatorSearchProvider.search(context, query).firstOrNull().orEmpty()
+                val actionResults = generateActionResults(query)
 
-                nonAppProvidersFlow.collect { nonAppResults ->
-                    val calcResult = CalculatorSearchProvider.search(context, query)
-                        .firstOrNull()
-
-                    val allResults = appResults + shortcutResults + (calcResult ?: emptyList()) + nonAppResults + generateActionResults(query)
+                suspend fun publish() {
+                    val nonAppResults = searchProviders.flatMap { latest[it.id].orEmpty() }
+                    val allResults = appResults + shortcutResults + calcResult + nonAppResults + actionResults
 
                     val searchTargets = translateToSearchTargets(allResults)
                     // [Harbor] No app or calculator match: Enter runs the web search.
                     // A typo-tolerant (fuzzy) app match alone does not count, so "weather" still searches the web.
-                    if (!hasStrongAppMatch(appResults, query) && calcResult.isNullOrEmpty()) {
+                    if (!hasStrongAppMatch(appResults, query) && calcResult.isEmpty()) {
                         setWebSearchQuickLaunch(searchTargets)
                     }
                     setFirstItemQuickLaunch(searchTargets)
@@ -105,13 +126,69 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                         callback.onSearchResult(query, ArrayList(adapterItems))
                     }
                 }
+
+                publish()
+
+                val updates = Channel<Pair<String, List<SearchResult>>>(Channel.UNLIMITED)
+                val producer = launch {
+                    merge(
+                        *searchProviders.map { provider ->
+                            providerFlow(provider, query)
+                                .map { provider.id to it }
+                                .catch { e ->
+                                    Log.w(TAG, "Search provider ${provider.id} failed", e)
+                                    emit(provider.id to emptyList())
+                                }
+                        }.toTypedArray(),
+                    ).collect { updates.send(it) }
+                    updates.close()
+                }
+
+                val answered = HashSet<String>()
+                fun applyUpdate(update: Pair<String, List<SearchResult>>) {
+                    latest[update.first] = update.second
+                    answered += update.first
+                }
+
+                val deadline = SystemClock.uptimeMillis() + SETTLE_MS
+                var open = true
+                while (open && answered.size < searchProviders.size) {
+                    val remaining = deadline - SystemClock.uptimeMillis()
+                    if (remaining <= 0) break
+                    val result = withTimeoutOrNull(remaining) { updates.receiveCatching() } ?: break
+                    val update = result.getOrNull()
+                    if (update == null) open = false else applyUpdate(update)
+                }
+                lastSnapshot = ProviderSnapshot(query, HashMap(latest))
+                publish()
+
+                // Late results (a slow network) update their own section in place.
+                for (update in updates) {
+                    if (latest[update.first] == update.second) continue
+                    applyUpdate(update)
+                    lastSnapshot = ProviderSnapshot(query, HashMap(latest))
+                    publish()
+                }
+                producer.join()
             }
         }
     }
 
+    // [Harbor]
+    private fun providerFlow(provider: SearchProvider, query: String): Flow<List<SearchResult>> =
+        if (provider === WebSuggestionProvider) {
+            flow {
+                delay(WEB_DEBOUNCE_MS)
+                emitAll(provider.search(context, query))
+            }
+        } else {
+            provider.search(context, query)
+        }
+
     override fun doZeroStateSearch(callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
         modelRetryJob?.cancel()
         currentJob?.cancel()
+        lastSnapshot = null // [Harbor] a new query after clearing starts fresh
 
         val prefs = PreferenceManager.getInstance(context)
         val historyEnabled = prefs.searchResulRecentSuggestion.get()
@@ -179,6 +256,7 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                     searchUrl = webProvider.getSearchUrl(query),
                     providerIconRes = webProvider.iconRes,
                     tintIcon = webProvider is CustomWebSearchProvider,
+                    providerId = webProvider.id, // [Harbor] Google searches open in the Google app
                 ),
             )
         }
@@ -214,5 +292,12 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
         return sectionBuilders.flatMap { builder ->
             builder.build(context, factory, results)
         }
+    }
+
+    // [Harbor]
+    private companion object {
+        const val TAG = "HarborLocalSearch"
+        const val SETTLE_MS = 400L
+        const val WEB_DEBOUNCE_MS = 150L
     }
 }

@@ -30,6 +30,7 @@ sealed interface SearchResult {
             val searchUrl: String,
             @DrawableRes val providerIconRes: Int,
             val tintIcon: Boolean = false,
+            val providerId: String? = null, // [Harbor] picks the Google app for Google searches
         ) : Action
         data class EmptyState(
             @StringRes val titleRes: Int,
