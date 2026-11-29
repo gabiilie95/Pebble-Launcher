@@ -123,6 +123,5 @@ class AboutViewModel(
                 url = HarborLinks.LAWNCHAIR_LICENSE,
             ),
         )
-
     }
 }
