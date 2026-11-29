@@ -2,7 +2,7 @@
 <!-- Cloud sync (Firebase). Kept in its own file so merges from upstream stay clean. -->
 <resources>
     <string name="cloud_sync_label">Cloud sync</string>
-    <string name="cloud_sync_description">Keep your home screen the same on every device</string>
+    <string name="cloud_sync_description">Sync your home screen across devices, backups</string>
 
     <string name="cloud_sync_not_configured_title">Cloud sync isn’t set up</string>
     <string name="cloud_sync_not_configured_body">Add your Firebase details to firebase.properties and rebuild. The README explains how.</string>
@@ -88,6 +88,9 @@
     <string name="cloud_backup_delete_confirm">Delete “%1$s” from your account? This can’t be undone.</string>
     <string name="cloud_backup_auto">Back up before replacing changes</string>
     <string name="cloud_backup_auto_description">Save a cloud backup when a sync or a restore is about to replace this device’s layout</string>
+
+    <string name="local_backup_heading">Backup file</string>
+    <string name="local_backup_description">Save your layout and settings to a file, or bring in a layout from a file or from Nova Launcher. No account needed.</string>
 
     <string name="cloud_sync_cancel">Cancel</string>
     <string name="cloud_sync_save">Save</string>

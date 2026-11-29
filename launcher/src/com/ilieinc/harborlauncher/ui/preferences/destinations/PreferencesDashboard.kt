@@ -76,7 +76,6 @@ import com.ilieinc.harborlauncher.ui.preferences.components.layout.ProvideDescri
 import com.ilieinc.harborlauncher.ui.preferences.navigation.About
 import com.ilieinc.harborlauncher.ui.preferences.navigation.AppDrawer
 import com.ilieinc.harborlauncher.ui.preferences.navigation.AppUpdates
-import com.ilieinc.harborlauncher.ui.preferences.navigation.BackupAndRestore
 import com.ilieinc.harborlauncher.ui.preferences.navigation.CloudSync
 import com.ilieinc.harborlauncher.ui.preferences.navigation.DebugMenu
 import com.ilieinc.harborlauncher.ui.preferences.navigation.Dock
@@ -229,14 +228,7 @@ fun PreferencesDashboard(
                 isSelected = currentRoute is LayoutImport,
             )
 
-            PreferenceCategory(
-                label = stringResource(R.string.backup_and_restore_label),
-                description = stringResource(R.string.backup_and_restore_description),
-                iconResource = R.drawable.backup_restore,
-                onNavigate = { onNavigate(BackupAndRestore) },
-                isSelected = currentRoute is BackupAndRestore,
-            )
-
+            // [Harbor] Backup and restore now lives on the Cloud sync page.
             // [Harbor] App updates.
             PreferenceCategory(
                 label = stringResource(R.string.app_updates_label),

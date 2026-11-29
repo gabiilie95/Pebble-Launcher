@@ -61,6 +61,7 @@ fun CloudSyncPreferences(modifier: Modifier = Modifier) {
             state.auth is AuthState.SignedIn -> SignedInSection(state, manager)
             else -> SignInSection(state, manager)
         }
+        LocalBackupSection()
     }
 
     state.pendingChoice?.let { choice ->
