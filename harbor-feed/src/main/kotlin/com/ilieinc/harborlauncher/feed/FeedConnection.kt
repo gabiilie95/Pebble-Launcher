@@ -34,10 +34,12 @@ internal class FeedConnection(
     private val connections = mutableSetOf<ServiceConnection>()
 
     override fun bindService(cb: IBridgeCallback, flags: Int) {
+        val caller = context.packageManager.getNameForUid(getCallingUid())
         if (!FeedProxy.isTrustedCaller(context, getCallingUid())) {
-            Log.w(TAG, "Refusing feed connection from uid ${getCallingUid()}: not signed with Harbor's key")
+            FeedLog.add(context, "Refused $caller: not signed with Harbor Feed's key")
             return
         }
+        FeedLog.add(context, "$caller asked for the feed")
         onActive(this)
         val connection = object : ServiceConnection {
             private var connected = false
@@ -45,6 +47,7 @@ internal class FeedConnection(
             override fun onServiceConnected(name: ComponentName, service: IBinder) {
                 if (connected) return
                 connected = true
+                FeedLog.add(context, "Google app connected (${name.shortClassName})")
                 try {
                     cb.onServiceConnected(name, FeedProxy(context, service))
                 } catch (e: RemoteException) {
@@ -55,23 +58,34 @@ internal class FeedConnection(
             override fun onServiceDisconnected(name: ComponentName?) {
                 if (!connected) return
                 connected = false
+                FeedLog.add(context, "Google app disconnected")
                 try {
                     cb.onServiceDisconnected(name)
                 } catch (e: RemoteException) {
                     Log.w(TAG, "Launcher went away while disconnecting", e)
                 }
             }
+
+            override fun onNullBinding(name: ComponentName) {
+                // The Google app accepted the bind but returned no overlay: it does not serve this client.
+                FeedLog.add(context, "Google app refused the connection (no overlay returned)")
+            }
+
+            override fun onBindingDied(name: ComponentName) {
+                FeedLog.add(context, "Google app connection died; Harbor will reconnect on its next start")
+                onServiceDisconnected(name)
+            }
         }
         val bound = try {
             context.bindService(googleIntent, connection, flags)
         } catch (e: SecurityException) {
-            Log.e(TAG, "The Google app refused the feed connection", e)
+            FeedLog.add(context, "Not allowed to bind to the Google app", e)
             false
         }
         if (bound) {
             synchronized(connections) { connections += connection }
         } else {
-            Log.w(TAG, "Could not bind to the Google app's feed. Is the Google app installed and up to date?")
+            FeedLog.add(context, "Could not bind to the Google app's feed service (is the Google app installed and enabled?)")
         }
     }
 
