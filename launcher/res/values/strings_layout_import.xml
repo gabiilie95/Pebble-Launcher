@@ -85,7 +85,8 @@
     <string name="layout_import_apply">Apply to home screen</string>
 
     <string name="layout_import_legend">Green boxes were recognised, blue ones were picked by Gemini. Tap a red box to choose what it is, any box to change it, or a + square to add an app Harbor missed.</string>
-    <string name="layout_import_add_here">Add an app here</string>
+    <string name="layout_import_add_here">Add an app or folder here</string>
+    <string name="layout_import_add_folder">Add a folder</string>
     <string name="layout_import_not_on_screenshot">Also added to this page</string>
     <plurals name="layout_import_found">
         <item quantity="one">Found %1$d item</item>

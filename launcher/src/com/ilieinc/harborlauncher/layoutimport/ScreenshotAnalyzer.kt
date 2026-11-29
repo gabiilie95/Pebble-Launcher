@@ -260,11 +260,13 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
             if (folderId == null) {
                 // Its folder was not recognised on any home page (an unnamed folder whose preview did
                 // not match, for one): keep the apps in a folder on the page it was opened from,
-                // in the first free cell. The user can move it after importing.
+                // in the first free cell, one where no label was read if there is one.
                 val homePage = pages.take(pages.indexOfFirst { it.id == pageId }).lastOrNull { it.role == PageRole.HOME }
                 val cell = homePage?.let { p ->
                     val taken = p.items.map { it.first }.toSet()
-                    (0 until maxOf(p.rows, 1) + 1).asSequence().flatMap { row -> (0 until p.columns).asSequence().map { Cell(it, row) } }
+                    // A folder without a name sits where no label was read, so those cells come first.
+                    val unlabelled = p.freeCells.keys.sortedWith(compareBy({ it.row }, { it.col })).firstOrNull { it !in taken }
+                    unlabelled ?: (0 until maxOf(p.rows, 1) + 1).asSequence().flatMap { row -> (0 until p.columns).asSequence().map { Cell(it, row) } }
                         .firstOrNull { it !in taken }
                 }
                 if (homePage != null && cell != null) {
