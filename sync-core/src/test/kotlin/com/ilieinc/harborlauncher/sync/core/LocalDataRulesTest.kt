@@ -35,6 +35,7 @@ class LocalDataRulesTest {
                 listOf("Internal error in Cloud Firestore (27.2.0).", "attempt to write a readonly database (code 1032 SQLITE_READONLY_DBMOVED)"),
             ),
         )
+        assertTrue(LocalDataRules.isFirestoreInternalError(listOf("The client has already been terminated")))
         assertFalse(LocalDataRules.isFirestoreInternalError(listOf(null, "Attempt to invoke virtual method on a null object reference")))
         assertFalse(LocalDataRules.isFirestoreInternalError(emptyList()))
     }
