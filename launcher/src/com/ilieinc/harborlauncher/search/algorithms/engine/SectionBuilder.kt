@@ -165,11 +165,7 @@ data object ActionsSectionBuilder : SectionBuilder {
 
         val targets = mutableListOf<SearchTargetCompat>()
 
-        if (marketSearch.isNotEmpty()) {
-            factory.createMarketSearchTarget(marketSearch.first().query)?.let {
-                targets.add(it)
-            }
-        }
+        // [Harbor] Web search first, then the store search, as on Pixel Launcher.
         if (webSearch.isNotEmpty()) {
             factory.createWebSearchActionTarget(
                 query = webSearch.first().query,
@@ -178,6 +174,11 @@ data object ActionsSectionBuilder : SectionBuilder {
                 providerIconRes = webSearch.first().providerIconRes,
                 tintIcon = webSearch.first().tintIcon,
             ).let {
+                targets.add(it)
+            }
+        }
+        if (marketSearch.isNotEmpty()) {
+            factory.createMarketSearchTarget(marketSearch.first().query)?.let {
                 targets.add(it)
             }
         }
