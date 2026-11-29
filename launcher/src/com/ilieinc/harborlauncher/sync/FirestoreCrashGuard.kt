@@ -45,8 +45,7 @@ object FirestoreCrashGuard {
         return true
     }
 
-    private fun causeMessages(throwable: Throwable): List<String?> =
-        generateSequence(throwable) { it.cause.takeIf { cause -> cause !== it } }.take(10).map { it.message }.toList()
+    private fun causeMessages(throwable: Throwable): List<String?> = generateSequence(throwable) { it.cause.takeIf { cause -> cause !== it } }.take(10).map { it.message }.toList()
 
     private fun isForeground(): Boolean {
         val state = ActivityManager.RunningAppProcessInfo()

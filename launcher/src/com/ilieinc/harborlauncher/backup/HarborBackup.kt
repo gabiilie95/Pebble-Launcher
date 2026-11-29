@@ -16,6 +16,7 @@ import com.android.launcher3.model.ModelDbController
 import com.android.launcher3.provider.RestoreDbTask
 import com.google.protobuf.Timestamp
 import com.ilieinc.harborlauncher.HarborProto.BackupInfo
+import com.ilieinc.harborlauncher.sync.core.LocalDataRules
 import com.ilieinc.harborlauncher.util.hasFlag
 import com.ilieinc.harborlauncher.util.scaleDownTo
 import com.ilieinc.harborlauncher.util.scaleDownToDisplaySize
@@ -27,7 +28,6 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.text.SimpleDateFormat
 import java.util.Date
-import com.ilieinc.harborlauncher.sync.core.LocalDataRules
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
