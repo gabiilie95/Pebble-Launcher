@@ -14,10 +14,12 @@ import com.ilieinc.harborlauncher.update.core.UpdatePicker
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Harbor's own updater: reads the repository's GitHub Releases, downloads the newer APK, checks it and hands it to
@@ -76,8 +78,13 @@ object HarborUpdater {
         if (_status.value == Status.Idle) _status.value = Status.ReadyToInstall(version, file)
     }
 
-    /** Checks GitHub. Returns the update to offer, or null when up to date or the check failed. */
-    suspend fun check(context: Context): UpdateCandidate? = mutex.withLock {
+    /**
+     * Checks GitHub. Returns the update to offer, or null when up to date or the check failed.
+     * Safe to call from the main thread (the settings screen does): the network work runs on [Dispatchers.IO].
+     */
+    suspend fun check(context: Context): UpdateCandidate? = withContext(Dispatchers.IO) { checkLocked(context) }
+
+    private suspend fun checkLocked(context: Context): UpdateCandidate? = mutex.withLock {
         val prefs = UpdatePrefs(context)
         val ready = _status.value as? Status.ReadyToInstall
         _status.value = Status.Checking
@@ -113,7 +120,9 @@ object HarborUpdater {
      * Downloads [candidate], verifies its SHA-256 (when GitHub reports one), package name and signing key.
      * [onProgress] gets 0..1.
      */
-    suspend fun download(context: Context, candidate: UpdateCandidate, onProgress: (Float) -> Unit = {}): Status = mutex.withLock {
+    suspend fun download(context: Context, candidate: UpdateCandidate, onProgress: (Float) -> Unit = {}): Status = withContext(Dispatchers.IO) { downloadLocked(context, candidate, onProgress) }
+
+    private suspend fun downloadLocked(context: Context, candidate: UpdateCandidate, onProgress: (Float) -> Unit): Status = mutex.withLock {
         val prefs = UpdatePrefs(context)
         val file = apkFile(context)
         _status.value = Status.Downloading(candidate, 0f)

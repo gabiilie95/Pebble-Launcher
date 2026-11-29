@@ -31,7 +31,7 @@ class UpdateJobService : JobService() {
         val job = scope.launch {
             try {
                 when (params.jobId) {
-                    JOB_CHECK -> runCheck(context, params)
+                    JOB_CHECK, JOB_CHECK_NOW -> runCheck(context, params)
                     JOB_DOWNLOAD -> runDownload(context)
                 }
             } catch (e: Exception) {
@@ -126,6 +126,10 @@ class UpdateJobService : JobService() {
         private const val TAG = "UpdateJobService"
         const val JOB_CHECK = 0x4842_0101
         const val JOB_DOWNLOAD = 0x4842_0102
+        const val JOB_CHECK_NOW = 0x4842_0103
+
+        /** How often the background check runs; a start-up check runs too when the last one is older than this. */
+        private val CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(6)
 
         private fun component(context: Context) = ComponentName(context, UpdateJobService::class.java)
 
@@ -135,20 +139,35 @@ class UpdateJobService : JobService() {
             val js = context.getSystemService(JobScheduler::class.java) ?: return
             if (!UpdatePrefs(context).autoCheck) {
                 js.cancel(JOB_CHECK)
+                js.cancel(JOB_CHECK_NOW)
                 return
+            }
+            // A periodic job's first run can wait a whole interval (and restarts after every update), so a new
+            // release would go unnoticed for hours. Check soon after start when the last check is stale.
+            val sinceLast = System.currentTimeMillis() - UpdatePrefs(context).lastCheckedAtMs
+            if ((sinceLast !in 0..CHECK_INTERVAL_MS) && js.getPendingJob(JOB_CHECK_NOW) == null) {
+                js.schedule(
+                    JobInfo.Builder(JOB_CHECK_NOW, component(context))
+                        .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                        .setMinimumLatency(TimeUnit.SECONDS.toMillis(30))
+                        .build(),
+                )
             }
             if (js.getPendingJob(JOB_CHECK) != null) return
             js.schedule(
                 JobInfo.Builder(JOB_CHECK, component(context))
                     .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
-                    .setPeriodic(TimeUnit.HOURS.toMillis(6), TimeUnit.HOURS.toMillis(1))
+                    .setPeriodic(CHECK_INTERVAL_MS, TimeUnit.HOURS.toMillis(1))
                     .setPersisted(true)
                     .build(),
             )
         }
 
         fun reschedule(context: Context) {
-            context.getSystemService(JobScheduler::class.java)?.cancel(JOB_CHECK)
+            context.getSystemService(JobScheduler::class.java)?.run {
+                cancel(JOB_CHECK)
+                cancel(JOB_CHECK_NOW)
+            }
             schedule(context)
         }
 
