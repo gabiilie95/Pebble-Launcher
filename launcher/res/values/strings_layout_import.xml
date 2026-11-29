@@ -45,6 +45,27 @@
     <string name="layout_import_summary">%1$d items on %2$d pages, fitted to this device\'s grid.</string>
     <string name="layout_import_apply">Apply to home screen</string>
 
+    <string name="layout_import_legend">Green boxes were recognised. Tap a red box to choose what it is, or any box to change it.</string>
+    <string name="layout_import_not_on_screenshot">Also added to this page</string>
+    <plurals name="layout_import_found">
+        <item quantity="one">Found %1$d item</item>
+        <item quantity="other">Found %1$d items</item>
+    </plurals>
+    <plurals name="layout_import_found_widgets">
+        <item quantity="one">%1$d widget</item>
+        <item quantity="other">%1$d widgets</item>
+    </plurals>
+    <plurals name="layout_import_unpicked_widgets">
+        <item quantity="one">%1$d widget was not recognised. Tap its red box to pick it, or it will be left out.</item>
+        <item quantity="other">%1$d widgets were not recognised. Tap their red boxes to pick them, or they will be left out.</item>
+    </plurals>
+    <string name="layout_import_pick_widget">Which widget is this?</string>
+    <string name="layout_import_search_widgets">Search widgets</string>
+    <string name="layout_import_widgets_likely">Likely matches</string>
+    <string name="layout_import_widgets_all">All widgets</string>
+    <string name="layout_import_widget_size">%1$s · %2$d×%3$d</string>
+    <string name="layout_import_widget_unknown">Widget</string>
+    <string name="layout_import_widget_setup">Some widgets ask you to set them up: tap each one on the home screen once.</string>
     <string name="layout_import_pick_app">Which app is \"%1$s\"?</string>
     <string name="layout_import_pick_dock_app">Choose the dock app</string>
     <string name="layout_import_search">Search apps</string>

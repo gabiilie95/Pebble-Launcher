@@ -5,7 +5,9 @@ import android.net.Uri
 import android.util.Log
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.ilieinc.harborlauncher.layoutimport.core.Cell
+import com.ilieinc.harborlauncher.layoutimport.core.LookDescriptor
 import com.ilieinc.harborlauncher.layoutimport.core.MappedLayout
+import com.ilieinc.harborlauncher.layoutimport.core.WidgetMatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,10 +46,12 @@ class LayoutImportSession(context: Context) {
     val state: StateFlow<State> = _state
 
     private var index: InstalledAppIndex? = null
+    private var widgetIndex: InstalledWidgetIndex? = null
     private var analyzer: ScreenshotAnalyzer? = null
     private var recognized: List<ScreenshotAnalyzer.Recognized> = emptyList()
 
     val apps: InstalledAppIndex? get() = index
+    val widgets: InstalledWidgetIndex? get() = widgetIndex
 
     fun pick(uris: List<Uri>) {
         if (uris.isEmpty()) return
@@ -84,8 +88,41 @@ class LayoutImportSession(context: Context) {
         val analyzer = analyzer ?: return
         setPhase(Phase.Working(Step.MATCHING))
         val draft = withContext(Dispatchers.Default) { analyzer.buildDraft(recognized, _state.value.columnsHint) }
+            .let { matchWidgets(it) }
         val hasItems = draft.pages.any { it.items.isNotEmpty() } || draft.dock.isNotEmpty()
         setPhase(if (hasItems) Phase.Review(draft) else Phase.Failed(Reason.NO_LABELS))
+    }
+
+    /**
+     * Decides which installed widget each widget on the screenshots is, comparing it with the
+     * previews of the widgets that can be its size; the rest wait for the user to pick.
+     */
+    private suspend fun matchWidgets(draft: ImportDraft): ImportDraft {
+        val found = draft.pages.flatMap { page -> page.items.mapNotNull { it.second as? DraftEntry.Widget } }
+        if (found.isEmpty()) return draft
+        val index = widgetIndex ?: withContext(Dispatchers.Default) { InstalledWidgetIndex.load(appContext) }.also { widgetIndex = it }
+        val sizes = found.map { it.span }.toSet()
+        index.loadPreviews(appContext, index.widgets.filter { w -> sizes.any { WidgetMatcher.fits(it, w.candidate()) } })
+        val candidates = index.widgets.map { it.candidate() }
+        return withContext(Dispatchers.Default) {
+            draft.copy(
+                pages = draft.pages.map { page ->
+                    page.copy(
+                        items = page.items.map { (cell, entry) ->
+                            if (entry !is DraftEntry.Widget || entry.widgetKey != null) return@map cell to entry
+                            val look = entry.crop?.let { LookDescriptor.of(it.lookPixels()) }
+                            val ranked = WidgetMatcher.rank(entry.span, entry.text, look, candidates)
+                            val accepted = WidgetMatcher.accepted(ranked)
+                            cell to entry.copy(
+                                widgetKey = accepted?.candidate?.key,
+                                confidence = accepted?.score ?: 0f,
+                                suggestions = ranked.filter { it.sizeFits }.take(SUGGESTIONS).map { it.candidate.key },
+                            )
+                        },
+                    )
+                },
+            )
+        }
     }
 
     // ------------------------------------------------------------------ edits from the preview
@@ -113,7 +150,7 @@ class LayoutImportSession(context: Context) {
     fun removeUnmatched() = editDraft { draft ->
         draft.copy(
             pages = draft.pages.map { page ->
-                page.copy(items = page.items.filterNot { (_, e) -> e is DraftEntry.App && e.appKey == null })
+                page.copy(items = page.items.filterNot { (_, e) -> (e is DraftEntry.App && e.appKey == null) || (e is DraftEntry.Widget && e.widgetKey == null) })
             },
             dock = draft.dock.filterNot { it.second.appKey == null },
         )
@@ -140,7 +177,7 @@ class LayoutImportSession(context: Context) {
             try {
                 val mode = _state.value.mode
                 val layout = draft.toLayout(LayoutImportWriter.targetGrid(appContext, mode))
-                val written = LayoutImportWriter.apply(appContext, layout, apps, mode)
+                val written = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
                 _state.update { it.copy(phase = Phase.Done(written), canUndo = true) }
                 recognized = emptyList()
             } catch (t: Throwable) {
@@ -172,5 +209,8 @@ class LayoutImportSession(context: Context) {
 
     private companion object {
         const val TAG = "LayoutImport"
+
+        /** Widgets offered first when the user picks one. */
+        const val SUGGESTIONS = 12
     }
 }

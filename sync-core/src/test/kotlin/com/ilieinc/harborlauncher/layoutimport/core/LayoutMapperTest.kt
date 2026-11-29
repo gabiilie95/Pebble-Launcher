@@ -131,4 +131,39 @@ class LayoutMapperTest {
         assertEquals(3, LayoutMapper.squeeze(5, 6, 4))
         assertEquals(0, LayoutMapper.squeeze(7, 9, 1))
     }
+
+    private val spans = mapOf("clock" to Span(2, 2), "contacts" to Span(4, 1), "wide" to Span(5, 2))
+
+    private fun spanOf(item: String) = spans[item] ?: Span.ONE
+
+    @Test
+    fun `widgets keep their size and place, and apps make room for them`() {
+        val target = TargetGrid(columns = 4, rows = 6, hotseatSlots = 4)
+        val layout = LayoutMapper.map(
+            target,
+            listOf(page(4, Cell(0, 1) to "clock", Cell(1, 1) to "app", Cell(0, 3) to "contacts")),
+            spanOf = ::spanOf,
+        )
+        val clock = layout.pages[0].first { it.item == "clock" }
+        assertEquals(Cell(0, 1), clock.cell)
+        assertEquals(Span(2, 2), clock.span)
+        assertEquals(Span(4, 1), layout.pages[0].first { it.item == "contacts" }.span)
+        // The app the clock now covers moves next to it.
+        assertEquals(Cell(2, 1), layout.cellOf("app").second)
+    }
+
+    @Test
+    fun `a widget wider than the target grid shrinks to fit, and one that cannot fit spills over`() {
+        val target = TargetGrid(columns = 4, rows = 3, hotseatSlots = 4, firstPageReservedRows = 1)
+        val layout = LayoutMapper.map(
+            target,
+            listOf(page(5, Cell(0, 0) to "wide", Cell(0, 2) to "clock")),
+            spanOf = ::spanOf,
+        )
+        val wide = layout.pages[0].first { it.item == "wide" }
+        assertEquals(Span(4, 2), wide.span)
+        assertEquals(Cell(0, 1), wide.cell)
+        // Nothing is left on page one for a 2x2, so the clock gets a page of its own.
+        assertEquals(1 to Cell(0, 0), layout.cellOf("clock"))
+    }
 }

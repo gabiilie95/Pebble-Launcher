@@ -7,9 +7,11 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.model.data.AppInfo
+import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.ilieinc.harborlauncher.layoutimport.core.MappedLayout
+import com.ilieinc.harborlauncher.layoutimport.core.Span
 import com.ilieinc.harborlauncher.layoutimport.core.TargetGrid
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
@@ -47,13 +49,13 @@ object LayoutImportWriter {
     }
 
     /** Returns how many home screen items were written. */
-    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, mode: Mode): Int {
+    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Int {
         // A copy of the current layout first, so the import can be undone.
         val before = CloudBackup.export(context)
         withContext(Dispatchers.IO) {
             undoFile(context).apply { parentFile?.mkdirs() }.writeBytes(before)
         }
-        val written = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { write(context, layout, apps, mode) }
+        val written = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { write(context, layout, apps, widgets, mode) }
         LauncherAppState.getInstance(context).model.forceReload()
         return written
     }
@@ -68,7 +70,7 @@ object LayoutImportWriter {
         return true
     }
 
-    private fun write(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, mode: Mode): Int {
+    private fun write(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Int {
         val controller = LauncherAppState.getInstance(context).model.modelDbController
         val userCache = UserCache.INSTANCE.get(context)
         var written = 0
@@ -105,8 +107,29 @@ object LayoutImportWriter {
             }
         }
 
-        fun insertItem(item: ImportItem, container: Int, screen: Int, x: Int, y: Int) {
+        fun insertItem(item: ImportItem, container: Int, screen: Int, x: Int, y: Int, span: Span = Span.ONE) {
             when (item) {
+                // Written like a restored widget: on load the launcher allocates an id and binds it,
+                // asking the user for permission (tap to set up) the first time if it must.
+                is ImportItem.Widget -> {
+                    val widget = widgets?.get(item.key) ?: return
+                    val values = ContentValues().apply {
+                        put(Favorites._ID, controller.generateNewItemId())
+                        put(Favorites.CONTAINER, container)
+                        put(Favorites.SCREEN, screen)
+                        put(Favorites.CELLX, x)
+                        put(Favorites.CELLY, y)
+                        put(Favorites.SPANX, span.x)
+                        put(Favorites.SPANY, span.y)
+                        put(Favorites.ITEM_TYPE, Favorites.ITEM_TYPE_APPWIDGET)
+                        put(Favorites.APPWIDGET_ID, LauncherAppWidgetInfo.NO_ID)
+                        put(Favorites.APPWIDGET_PROVIDER, widget.info.provider.flattenToString())
+                        put(Favorites.RESTORED, LauncherAppWidgetInfo.FLAG_ID_NOT_VALID or LauncherAppWidgetInfo.FLAG_PROVIDER_NOT_READY)
+                        put(Favorites.PROFILE_ID, userCache.getSerialNumberForUser(widget.user))
+                    }
+                    if (controller.insert(values) >= 0) written++
+                }
+
                 is ImportItem.App -> appValues(item.key, container, screen, x, y, 0)?.let {
                     if (controller.insert(it) >= 0) written++
                 }
@@ -136,7 +159,7 @@ object LayoutImportWriter {
         val screens = layout.pages.indices.map { firstScreen + it }
         for ((pageIndex, page) in layout.pages.withIndex()) {
             for (placed in page) {
-                insertItem(placed.item, Favorites.CONTAINER_DESKTOP, screens[pageIndex], placed.cell.col, placed.cell.row)
+                insertItem(placed.item, Favorites.CONTAINER_DESKTOP, screens[pageIndex], placed.cell.col, placed.cell.row, placed.span)
             }
         }
         // Hotseat items use their slot as both screen and x.

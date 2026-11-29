@@ -1,5 +1,6 @@
 package com.ilieinc.harborlauncher.ui.preferences.destinations
 
+import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -10,14 +11,20 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -43,19 +50,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.layoutimport.DraftEntry
 import com.ilieinc.harborlauncher.layoutimport.DraftPage
 import com.ilieinc.harborlauncher.layoutimport.ImportDraft
+import com.ilieinc.harborlauncher.layoutimport.IndexedWidget
 import com.ilieinc.harborlauncher.layoutimport.InstalledAppIndex
+import com.ilieinc.harborlauncher.layoutimport.InstalledWidgetIndex
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Phase
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Reason
@@ -164,6 +177,23 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                         editing = null
                     },
                 )
+
+                is DraftEntry.Widget -> session.widgets?.let { widgets ->
+                    WidgetPickerDialog(
+                        widgets = widgets,
+                        widget = entry,
+                        onPick = { key ->
+                            val picked = widgets[key]
+                            session.setEntry(target.pageId, target.cell, entry.copy(widgetKey = key, confidence = 1f, label = picked?.label ?: entry.label))
+                            editing = null
+                        },
+                        onRemove = {
+                            session.setEntry(target.pageId, target.cell, null)
+                            editing = null
+                        },
+                        onDismiss = { editing = null },
+                    )
+                }
 
                 is DraftEntry.Folder -> FolderDialog(
                     apps = apps,
@@ -284,29 +314,48 @@ private fun ReviewSection(
     }
 
     val unmatched = draft.unmatchedCount
-    if (unmatched > 0 || draft.ignored.isNotEmpty()) {
-        Column(Modifier.padding(horizontal = 32.dp)) {
-            if (unmatched > 0) {
-                Text(
-                    pluralStringResource(R.plurals.layout_import_unmatched, unmatched, unmatched),
-                    color = MaterialTheme.colorScheme.error,
-                )
-                TextButton(onClick = { session.removeUnmatched() }) {
-                    Text(stringResource(R.string.layout_import_remove_unmatched))
-                }
+    val unpickedWidgets = draft.unpickedWidgets
+    val homeItems = draft.pages.filter { it.role == PageRole.HOME }.flatMap { it.items }
+    val widgetCount = homeItems.count { it.second is DraftEntry.Widget }
+    Column(Modifier.padding(horizontal = 32.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val found = pluralStringResource(R.plurals.layout_import_found, homeItems.size + draft.dock.size, homeItems.size + draft.dock.size)
+        Text(
+            if (widgetCount > 0) "$found · ${pluralStringResource(R.plurals.layout_import_found_widgets, widgetCount, widgetCount)}" else found,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(R.string.layout_import_legend),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (unmatched > 0) {
+            Text(
+                pluralStringResource(R.plurals.layout_import_unmatched, unmatched, unmatched),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (unpickedWidgets > 0) {
+            Text(
+                pluralStringResource(R.plurals.layout_import_unpicked_widgets, unpickedWidgets, unpickedWidgets),
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        if (unmatched > 0 || unpickedWidgets > 0) {
+            TextButton(onClick = { session.removeUnmatched() }) {
+                Text(stringResource(R.string.layout_import_remove_unmatched))
             }
-            if (draft.ignored.isNotEmpty()) {
-                Text(
-                    pluralStringResource(R.plurals.layout_import_ignored, draft.ignored.size, draft.ignored.size),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        }
+        if (draft.ignored.isNotEmpty()) {
+            Text(
+                pluralStringResource(R.plurals.layout_import_ignored, draft.ignored.size, draft.ignored.size),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 
     draft.pages.forEachIndexed { number, page ->
-        PageCard(number + 1, page, draft, apps, session, onEdit)
+        PageCard(number + 1, page, draft, apps, session.widgets, session, onEdit)
     }
 
     if (draft.dockSlots > 0 || draft.dock.isNotEmpty()) {
@@ -329,6 +378,13 @@ private fun ReviewSection(
             summary?.let { (items, pages) ->
                 Text(stringResource(R.string.layout_import_summary, items, pages))
             }
+            if (homeItems.any { (_, e) -> e is DraftEntry.Widget && e.widgetKey != null }) {
+                Text(
+                    stringResource(R.string.layout_import_widget_setup),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Button(onClick = { session.apply() }, modifier = Modifier.fillMaxWidth(), enabled = (summary?.first ?: 0) > 0) {
                 Text(stringResource(R.string.layout_import_apply))
             }
@@ -345,6 +401,7 @@ private fun PageCard(
     page: DraftPage,
     draft: ImportDraft,
     apps: InstalledAppIndex,
+    widgets: InstalledWidgetIndex?,
     session: LayoutImportSession,
     onEdit: (EditTarget) -> Unit,
 ) {
@@ -354,44 +411,148 @@ private fun PageCard(
     val folders = draft.folders
     PreferenceGroup(heading = heading) {
         Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = page.role == PageRole.HOME,
                     onClick = { session.setPageRole(page.id, PageRole.HOME) },
                     label = { Text(stringResource(R.string.layout_import_role_home)) },
                 )
+                for (folder in folders) {
+                    FilterChip(
+                        selected = page.role == PageRole.FOLDER_CONTENTS && page.folderId == folder.id,
+                        onClick = { session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, folder.id) },
+                        label = { Text(stringResource(R.string.layout_import_role_folder, folderName(folder)), maxLines = 1) },
+                    )
+                }
                 FilterChip(
                     selected = page.role == PageRole.SKIP,
                     onClick = { session.setPageRole(page.id, PageRole.SKIP) },
                     label = { Text(stringResource(R.string.layout_import_role_skip)) },
                 )
             }
-            if (folders.isNotEmpty()) {
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (folder in folders) {
-                        FilterChip(
-                            selected = page.role == PageRole.FOLDER_CONTENTS && page.folderId == folder.id,
-                            onClick = { session.setPageRole(page.id, PageRole.FOLDER_CONTENTS, folder.id) },
-                            label = { Text(stringResource(R.string.layout_import_role_folder, folderName(folder)), maxLines = 1) },
-                        )
-                    }
-                }
+            val folderName = folders.firstOrNull { it.id == page.folderId }?.name
+            val shown = page.items.filterNot { (_, e) -> page.role == PageRole.FOLDER_CONTENTS && ImportDraft.isTitleOf(e, folderName) }
+            if (page.preview != null) {
+                ScreenshotOverlay(page, shown, draft, apps, widgets, onEdit)
             }
-            if (page.role != PageRole.SKIP) {
-                val rows = maxOf(page.rows, (page.items.maxOfOrNull { it.first.row } ?: -1) + 1)
-                for (row in 0 until rows) {
-                    Row(Modifier.fillMaxWidth()) {
-                        for (col in 0 until page.columns) {
-                            val cell = Cell(col, row)
-                            val entry = page.items.firstOrNull { it.first == cell }?.second
-                            val isFolderTitle = page.role == PageRole.FOLDER_CONTENTS && entry != null &&
-                                ImportDraft.isTitleOf(entry, folders.firstOrNull { it.id == page.folderId }?.name)
-                            CellView(entry.takeUnless { isFolderTitle }, apps, Modifier.weight(1f), folderApps = (entry as? DraftEntry.Folder)?.let(draft::appsIn)) {
-                                if (entry != null) onEdit(EditTarget.Item(page.id, cell, entry))
-                            }
+            // Items with no place on the screenshot (a folder placed in a free cell, for one).
+            val unplaced = shown.filter { (cell, _) -> page.preview == null || cell !in page.boxes }
+            if (unplaced.isNotEmpty() && page.role != PageRole.SKIP) {
+                Text(
+                    stringResource(R.string.layout_import_not_on_screenshot),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    for ((cell, entry) in unplaced) {
+                        CellView(entry, apps, Modifier.width(72.dp), widgets = widgets, folderApps = (entry as? DraftEntry.Folder)?.let(draft::appsIn)) {
+                            onEdit(EditTarget.Item(page.id, cell, entry))
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Colours for a box: recognised, or waiting for the user. */
+private val MatchedColor = Color(0xFF3DDC84)
+
+/**
+ * The page's screenshot with a box over everything read off it: green when recognised, red when
+ * the user must choose. A small badge on each box shows what it was matched to. Tapping a box
+ * opens the same editor as before.
+ */
+@Composable
+private fun ScreenshotOverlay(
+    page: DraftPage,
+    items: List<Pair<Cell, DraftEntry>>,
+    draft: ImportDraft,
+    apps: InstalledAppIndex,
+    widgets: InstalledWidgetIndex?,
+    onEdit: (EditTarget) -> Unit,
+) {
+    val preview = page.preview ?: return
+    val image = remember(preview) { preview.asImageBitmap() }
+    val skipped = page.role == PageRole.SKIP
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(
+            Modifier
+                .widthIn(max = if (skipped) 160.dp else 300.dp)
+                .fillMaxWidth()
+                .aspectRatio(preview.width.toFloat() / preview.height)
+                .clip(RoundedCornerShape(16.dp)),
+        ) {
+            Image(
+                image,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize().alpha(if (skipped) 0.4f else 1f),
+                contentScale = ContentScale.FillBounds,
+            )
+            if (skipped) return@BoxWithConstraints
+            val w = maxWidth
+            val h = maxHeight
+            for ((cell, entry) in items) {
+                val box = page.boxes[cell] ?: continue
+                OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.Item(page.id, cell, entry)) }
+            }
+            if (draft.dockPageId == page.id && page.role == PageRole.HOME) {
+                for ((slot, box) in draft.dockBoxes) {
+                    val entry = draft.dock.firstOrNull { it.first == slot }?.second ?: continue
+                    OverlayBox(box, w, h, entry, apps, widgets, draft) { onEdit(EditTarget.DockSlot(slot)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OverlayBox(
+    box: com.ilieinc.harborlauncher.layoutimport.core.Box,
+    width: Dp,
+    height: Dp,
+    entry: DraftEntry,
+    apps: InstalledAppIndex,
+    widgets: InstalledWidgetIndex?,
+    draft: ImportDraft,
+    onClick: () -> Unit,
+) {
+    val matched = when (entry) {
+        is DraftEntry.App -> entry.appKey != null
+        is DraftEntry.Folder -> true
+        is DraftEntry.Widget -> entry.widgetKey != null
+    }
+    val color = if (matched) MatchedColor else MaterialTheme.colorScheme.error
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier
+            .offset(x = width * box.left, y = height * box.top)
+            .size(width * box.width, height * box.height)
+            .clip(shape)
+            .background(color.copy(alpha = if (matched) 0.12f else 0.28f))
+            .border(2.dp, color, shape)
+            .clickable(onClick = onClick),
+    ) {
+        // What it was matched to, so a wrong match shows at a glance.
+        val badge: Bitmap? = when (entry) {
+            is DraftEntry.App -> entry.appKey?.let { apps[it]?.icon }
+            is DraftEntry.Folder -> draft.appsIn(entry).firstOrNull()?.let { apps[it]?.icon }
+            is DraftEntry.Widget -> entry.widgetKey?.let { widgets?.get(it)?.appIcon }
+        }
+        Box(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(2.dp)
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(if (badge != null) Color.White else color),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (badge != null) {
+                Image(badge.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize())
+            } else {
+                Text("?", color = MaterialTheme.colorScheme.onError, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -402,6 +563,7 @@ private fun CellView(
     entry: DraftEntry?,
     apps: InstalledAppIndex,
     modifier: Modifier = Modifier,
+    widgets: InstalledWidgetIndex? = null,
     folderApps: List<String>? = null,
     onClick: () -> Unit,
 ) {
@@ -429,6 +591,17 @@ private fun CellView(
                     ) { Text("?", color = MaterialTheme.colorScheme.onErrorContainer) }
                     label = entry.label
                 }
+            }
+
+            is DraftEntry.Widget -> {
+                val widget = entry.widgetKey?.let { widgets?.get(it) }
+                val picture = widget?.preview ?: entry.crop
+                if (picture != null) {
+                    Image(picture.asImageBitmap(), contentDescription = null, modifier = iconModifier.clip(RoundedCornerShape(8.dp)))
+                } else {
+                    Box(iconModifier.clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.errorContainer))
+                }
+                label = widget?.label ?: entry.label.ifEmpty { stringResource(R.string.layout_import_widget_unknown) }
             }
 
             is DraftEntry.Folder -> {
@@ -567,6 +740,101 @@ private fun FolderDialog(
             TextButton(onClick = onRemove) { Text(stringResource(R.string.layout_import_remove)) }
         },
     )
+}
+
+/**
+ * Picks which installed widget a widget on the screenshot is: the likeliest first (they can be its
+ * size and look most like it), then every widget, searchable by its name or its app's.
+ */
+@Composable
+private fun WidgetPickerDialog(
+    widgets: InstalledWidgetIndex,
+    widget: DraftEntry.Widget,
+    onPick: (String) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    val likely = remember(widget) { widget.suggestions.mapNotNull { widgets[it] } }
+    val shown = remember(query) {
+        val q = query.trim()
+        if (q.isEmpty()) {
+            likely.map { true to it } + widgets.widgets.filter { it !in likely }.map { false to it }
+        } else {
+            widgets.widgets.filter { it.label.contains(q, ignoreCase = true) || it.appLabel.contains(q, ignoreCase = true) }.map { false to it }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.layout_import_pick_widget)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                widget.crop?.let { crop ->
+                    Image(
+                        crop.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 140.dp).clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.layout_import_search_widgets)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                LazyColumn(Modifier.heightIn(max = 340.dp)) {
+                    shown.forEachIndexed { i, (isLikely, w) ->
+                        val header = when {
+                            i == 0 && isLikely -> R.string.layout_import_widgets_likely
+                            !isLikely && (i == 0 || shown[i - 1].first) && query.isBlank() -> R.string.layout_import_widgets_all
+                            else -> null
+                        }
+                        if (header != null) {
+                            item(key = "header-$header") {
+                                Text(
+                                    stringResource(header),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(vertical = 8.dp),
+                                )
+                            }
+                        }
+                        item(key = "${if (isLikely) "likely" else "all"}-${w.key}") {
+                            WidgetRow(w) { onPick(w.key) }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onRemove) { Text(stringResource(R.string.layout_import_remove)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+@Composable
+private fun WidgetRow(widget: IndexedWidget, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val picture = widget.preview ?: widget.appIcon
+        Box(Modifier.size(width = 72.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+            picture?.let { Image(it.asImageBitmap(), contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit) }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(widget.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                stringResource(R.string.layout_import_widget_size, widget.appLabel, widget.defaultSpan.x, widget.defaultSpan.y),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

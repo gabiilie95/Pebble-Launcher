@@ -12,11 +12,15 @@ import com.ilieinc.harborlauncher.layoutimport.core.DetectedLabel
 import com.ilieinc.harborlauncher.layoutimport.core.FolderLayouts
 import com.ilieinc.harborlauncher.layoutimport.core.FrameContent
 import com.ilieinc.harborlauncher.layoutimport.core.FrameReader
+import com.ilieinc.harborlauncher.layoutimport.core.GridDetector
 import com.ilieinc.harborlauncher.layoutimport.core.IconDescriptor
 import com.ilieinc.harborlauncher.layoutimport.core.MatchResolver
 import com.ilieinc.harborlauncher.layoutimport.core.NameMatcher
 import com.ilieinc.harborlauncher.layoutimport.core.OcrLine
+import com.ilieinc.harborlauncher.layoutimport.core.Raster
+import com.ilieinc.harborlauncher.layoutimport.core.Span
 import com.ilieinc.harborlauncher.layoutimport.core.TextLine
+import com.ilieinc.harborlauncher.layoutimport.core.WidgetRegions
 import com.ilieinc.harborlauncher.sync.await
 
 /**
@@ -61,6 +65,8 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
 
         var dock: List<Pair<Int, DraftEntry.App>> = emptyList()
         var dockSlots = 0
+        var dockPageId: Int? = null
+        var dockBoxes: Map<Int, Box> = emptyMap()
         val ignored = mutableListOf<String>()
         val ignoredLabels = mutableListOf<IgnoredLabel>()
         val panelNames = HashMap<Int, String?>()
@@ -72,26 +78,40 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                     if (content.duplicateOf != null) return@mapIndexedNotNull null
                     val grid = content.grid
                     if (dock.isEmpty()) {
-                        findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let {
-                            dock = it
+                        findDock(bitmap, grid).takeIf { it.isNotEmpty() }?.let { found ->
+                            dock = found.map { it.first to it.second }
                             dockSlots = grid.columns
+                            dockPageId = id
+                            dockBoxes = found.associate { it.first to it.third.relativeTo(bitmap) }
                         }
                     }
-                    val items = grid.labels.mapNotNull { label ->
+                    val resolved = grid.labels.mapNotNull { label ->
                         val entry = resolve(bitmap, label)
                         if (entry == null) {
                             ignored += label.text
                             if (!label.wide) ignoredLabels += IgnoredLabel(id, label.cell, label.text)
                         }
-                        entry?.let { label.cell to it }
+                        entry?.let { label to it }
                     }
+                    val items = resolved.map { (label, entry) -> label.cell to entry }
+                    // Widgets take the cells no app or folder label holds.
+                    val widgets = findWidgets(r, grid, sourceRows, resolved.map { it.first })
+                    val widgetCells = widgets.flatMap { (cell, w, _) -> covered(cell, w.span) }.toSet()
+                    val texts = widgets.flatMap { it.second.text }.toSet()
+                    ignored.removeAll { it in texts }
+                    val folders = unlabelledFolders(bitmap, grid, sourceRows, id).filterNot { it.first in widgetCells }
+                    // Every label's place, matched or not: a label can still turn out to be a folder.
+                    val boxes = grid.labels.associate { it.cell to itemBox(it, grid.columnPitch) } +
+                        widgets.associate { it.first to it.third } + folders.associate { it.first to it.third }
                     DraftPage(
                         id = id,
                         sourceIndex = r.image.sourceIndex,
                         frameTimeMs = r.image.frameTimeMs,
                         columns = grid.columns,
                         rows = sourceRows,
-                        items = items + unlabelledFolders(bitmap, grid, sourceRows, id),
+                        items = items + widgets.map { it.first to it.second } + folders.map { it.first to it.second },
+                        preview = bitmap.preview(),
+                        boxes = boxes.mapValues { it.value.relativeTo(bitmap) },
                     )
                 }
 
@@ -112,21 +132,44 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                         rows = (content.apps.maxOfOrNull { it.cell.row } ?: -1) + 1,
                         items = items,
                         role = PageRole.FOLDER_CONTENTS,
+                        preview = bitmap.preview(),
+                        boxes = content.apps.associate { it.cell to itemBox(it, content.geometry.columnPitch).relativeTo(bitmap) },
                     )
                 }
             }
         }
-        val draft = linkFolderPages(ImportDraft(pages, dockSlots, dock, emptyList()), panelNames, ignoredLabels)
+        val draft = linkFolderPages(ImportDraft(pages, dockSlots, dock, emptyList(), dockPageId, dockBoxes), panelNames, ignoredLabels)
         // Labels that became folders once their opened panel was seen are no longer ignored.
         val used = draft.folders.map { it.label }.toSet()
         return draft.copy(ignored = ignored.filterNot { it in used })
     }
 
     /**
+     * Widgets on a home page ([WidgetRegions]), each with a crop of how it looks there. Which widget
+     * it is gets decided later ([LayoutImportSession]), once the installed widgets are loaded.
+     */
+    private fun findWidgets(r: Recognized, grid: DetectedGrid, rows: Int, labels: List<DetectedLabel>): List<Triple<Cell, DraftEntry.Widget, Box>> {
+        val bitmap = r.image.bitmap
+        val occupied = labels.flatMap { if (it.wide) covered(it.cell, Span(2, 2)) else listOf(it.cell) }.toSet()
+        val labelBoxes = labels.map { it.labelBox }.toSet()
+        val statusBar = bitmap.height * 0.05f
+        val text = r.lines.flatMap { GridDetector.splitAtGaps(it.words) }
+            .map { it.copy(text = it.text.trim()) }
+            .filter { it.text.isNotEmpty() && it.box.centerY > statusBar }
+            .filterNot { line -> labelBoxes.any { line.box.centerX in it.left..it.right && line.box.centerY in it.top..it.bottom } }
+        val raster = bitmap.raster(RASTER_WIDTH)
+        return WidgetRegions.find(raster, grid.geometry, rows, occupied, text).map { region ->
+            val crop = bitmap.crop(region.box)
+            val label = region.text.firstOrNull { line -> line.count { it.isLetter() } >= 3 } ?: region.text.firstOrNull().orEmpty()
+            Triple(region.cell, DraftEntry.Widget(label, null, Span(region.spanX, region.spanY), 0f, crop, region.text), region.box)
+        }
+    }
+
+    /**
      * Folders without a name have no label, so the grid has nothing at their cell: empty cells are
      * checked for a folder icon's preview of small app icons.
      */
-    private fun unlabelledFolders(bitmap: Bitmap, grid: DetectedGrid, rows: Int, pageId: Int): List<Pair<Cell, DraftEntry>> {
+    private fun unlabelledFolders(bitmap: Bitmap, grid: DetectedGrid, rows: Int, pageId: Int): List<Triple<Cell, DraftEntry, Box>> {
         val g = grid.geometry
         val taken = grid.labels.flatMap { label ->
             if (label.wide) {
@@ -135,7 +178,7 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                 listOf(label.cell)
             }
         }.toSet()
-        val found = mutableListOf<Pair<Cell, DraftEntry>>()
+        val found = mutableListOf<Triple<Cell, DraftEntry, Box>>()
         for (row in 0 until rows) {
             for (col in 0 until g.columns) {
                 val cell = Cell(col, row)
@@ -143,7 +186,7 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                 val labelTop = g.labelCenterY(row) - g.labelHeight / 2f
                 val box = Box.centered(g.columnCenterX(col), g.iconCenterY(labelTop), g.iconSize)
                 val apps = folderContents(bitmap, box, FolderLayouts.ALL) ?: continue
-                found += cell to DraftEntry.Folder("", "", apps, id = "unnamed-$pageId-$col-$row")
+                found += Triple(cell, DraftEntry.Folder("", "", apps, id = "unnamed-$pageId-$col-$row"), box)
             }
         }
         return found
@@ -282,7 +325,7 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
      * column centre, keep the height where the icons match installed apps best, then keep the
      * columns that matched convincingly.
      */
-    private fun findDock(bitmap: Bitmap, grid: DetectedGrid): List<Pair<Int, DraftEntry.App>> {
+    private fun findDock(bitmap: Bitmap, grid: DetectedGrid): List<Triple<Int, DraftEntry.App, Box>> {
         val range = grid.dockSearchRange()
         val step = grid.iconSize * 0.1f
         var bestY = -1f
@@ -304,7 +347,9 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         }
         if (bestY < 0) return emptyList()
         return bestRow.mapIndexedNotNull { col, match ->
-            match?.takeIf { it.second >= MatchResolver.ICON_ONLY_MIN }?.let { col to DraftEntry.App("", it.first, it.second) }
+            match?.takeIf { it.second >= MatchResolver.ICON_ONLY_MIN }?.let {
+                Triple(col, DraftEntry.App("", it.first, it.second), Box.centered(grid.columnCenterX(col), bestY, grid.iconSize))
+            }
         }
     }
 
@@ -322,6 +367,12 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
     }
 
     private companion object {
+        /** Width of the scaled-down copy widget detection works on. */
+        const val RASTER_WIDTH = 320
+
+        /** Width of the screenshot copies the review screen draws its boxes on. */
+        const val PREVIEW_WIDTH = 540
+
         /** A folder's preview icons must each match an installed app at least this well. */
         const val FOLDER_PREVIEW_MIN = 0.78f
 
@@ -333,6 +384,45 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
     }
 
     private fun Rect.toBox() = Box(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat())
+
+    /** An item's icon and label together, a cell wide. */
+    private fun itemBox(label: DetectedLabel, columnPitch: Float): Box {
+        val icon = label.iconBox
+        val halfWidth = maxOf(icon.width, if (label.wide) columnPitch * 2f else columnPitch) * 0.46f
+        return Box(icon.centerX - halfWidth, icon.top - icon.height * 0.08f, icon.centerX + halfWidth, label.labelBox.bottom + label.labelBox.height * 0.2f)
+    }
+
+    private fun Box.relativeTo(bitmap: Bitmap) = Box(left / bitmap.width, top / bitmap.height, right / bitmap.width, bottom / bitmap.height)
+
+    /** A copy small enough to keep for every page of the review screen. */
+    private fun Bitmap.preview(): Bitmap {
+        val w = minOf(PREVIEW_WIDTH, width)
+        return Bitmap.createScaledBitmap(this, w, (height.toLong() * w / width).toInt().coerceAtLeast(1), true)
+    }
+
+    private fun covered(cell: Cell, span: Span) = (0 until span.y).flatMap { dy -> (0 until span.x).map { dx -> Cell(cell.col + dx, cell.row + dy) } }
+
+    private fun Bitmap.raster(targetWidth: Int): Raster {
+        val w = minOf(targetWidth, width)
+        val h = (height.toLong() * w / width).toInt().coerceAtLeast(1)
+        val scaled = Bitmap.createScaledBitmap(this, w, h, true)
+        val pixels = IntArray(w * h)
+        scaled.getPixels(pixels, 0, w, 0, 0, w, h)
+        if (scaled !== this) scaled.recycle()
+        for (i in pixels.indices) pixels[i] = pixels[i] and 0xFFFFFF
+        return Raster(w, h, pixels, w.toFloat() / width)
+    }
+
+    private fun Bitmap.crop(box: Box): Bitmap? {
+        val left = box.left.toInt().coerceIn(0, width - 1)
+        val top = box.top.toInt().coerceIn(0, height - 1)
+        val right = box.right.toInt().coerceIn(left + 1, width)
+        val bottom = box.bottom.toInt().coerceIn(top + 1, height)
+        val crop = Bitmap.createBitmap(this, left, top, right - left, bottom - top)
+        // Small enough to keep for every widget in the review screen.
+        val scale = minOf(1f, 480f / crop.width)
+        return if (scale < 1f) Bitmap.createScaledBitmap(crop, (crop.width * scale).toInt(), (crop.height * scale).toInt(), true).also { if (it !== crop) crop.recycle() } else crop
+    }
 
     /**
      * How bright text is drawn: the 95th percentile of luma in its box (the glyphs, not the

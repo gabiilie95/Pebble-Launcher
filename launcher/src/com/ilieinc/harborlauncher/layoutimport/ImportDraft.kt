@@ -1,11 +1,14 @@
 package com.ilieinc.harborlauncher.layoutimport
 
+import android.graphics.Bitmap
+import com.ilieinc.harborlauncher.layoutimport.core.Box
 import com.ilieinc.harborlauncher.layoutimport.core.Cell
 import com.ilieinc.harborlauncher.layoutimport.core.LayoutMapper
 import com.ilieinc.harborlauncher.layoutimport.core.MappedLayout
 import com.ilieinc.harborlauncher.layoutimport.core.NameMatcher
 import com.ilieinc.harborlauncher.layoutimport.core.SourceDock
 import com.ilieinc.harborlauncher.layoutimport.core.SourcePage
+import com.ilieinc.harborlauncher.layoutimport.core.Span
 import com.ilieinc.harborlauncher.layoutimport.core.TargetGrid
 
 /** Something read off a screenshot, as the user reviews it. */
@@ -28,7 +31,25 @@ sealed interface DraftEntry {
         /** The user set the contents by hand: [appKeys] is the whole folder. */
         val edited: Boolean = false,
     ) : DraftEntry
+
+    /**
+     * A widget, covering [span] cells from its cell. [widgetKey] is null until it is recognised or
+     * the user picks one; [suggestions] are the likeliest widgets, best first.
+     */
+    data class Widget(
+        override val label: String,
+        val widgetKey: String?,
+        val span: Span,
+        val confidence: Float,
+        /** The widget as it looks on the screenshot. */
+        val crop: Bitmap?,
+        val text: List<String> = emptyList(),
+        val suggestions: List<String> = emptyList(),
+    ) : DraftEntry
 }
+
+/** How many cells an entry covers on the grid. */
+val DraftEntry.span: Span get() = (this as? DraftEntry.Widget)?.span ?: Span.ONE
 
 enum class PageRole { HOME, FOLDER_CONTENTS, SKIP }
 
@@ -43,6 +64,10 @@ data class DraftPage(
     val role: PageRole = PageRole.HOME,
     /** With [PageRole.FOLDER_CONTENTS]: which folder ([DraftEntry.Folder.id]) this page's apps belong in. */
     val folderId: String? = null,
+    /** The screenshot or frame, scaled down for the review screen. */
+    val preview: Bitmap? = null,
+    /** Where each item was seen, as fractions of the screenshot's width and height. */
+    val boxes: Map<Cell, Box> = emptyMap(),
 )
 
 data class ImportDraft(
@@ -51,6 +76,9 @@ data class ImportDraft(
     val dock: List<Pair<Int, DraftEntry.App>>,
     /** Text that sat on the grid but matched no installed app (widget text, apps not installed). */
     val ignored: List<String> = emptyList(),
+    /** The page whose screenshot the dock was read from, and where each dock slot's icon was seen there. */
+    val dockPageId: Int? = null,
+    val dockBoxes: Map<Int, Box> = emptyMap(),
 ) {
     /** The folders on the home pages, which folder content pages can belong to. */
     val folders: List<DraftEntry.Folder>
@@ -62,6 +90,12 @@ data class ImportDraft(
         get() = pages.filter { it.role == PageRole.HOME }.sumOf { page ->
             page.items.count { (_, e) -> e is DraftEntry.App && e.appKey == null }
         } + dock.count { it.second.appKey == null }
+
+    /** Widgets still waiting for the user to pick which widget they are. */
+    val unpickedWidgets: Int
+        get() = pages.filter { it.role == PageRole.HOME }.sumOf { page ->
+            page.items.count { (_, e) -> e is DraftEntry.Widget && e.widgetKey == null }
+        }
 
     /** Apps from the opened-folder pages, by the folder they belong to. */
     private val folderPageApps: Map<String, List<String>>
@@ -101,12 +135,14 @@ data class ImportDraft(
                                 else -> cell to ImportItem.Folder(entry.name, apps)
                             }
                         }
+
+                        is DraftEntry.Widget -> entry.widgetKey?.let { cell to ImportItem.Widget(it, entry.span) }
                     }
                 },
             )
         }
         val dockItems = SourceDock<ImportItem>(dockSlots, dock.mapNotNull { (slot, e) -> e.appKey?.let { slot to ImportItem.App(it) } })
-        return LayoutMapper.map(target, homePages, dockItems)
+        return LayoutMapper.map(target, homePages, dockItems) { (it as? ImportItem.Widget)?.span ?: Span.ONE }
     }
 
     companion object {
@@ -119,4 +155,5 @@ data class ImportDraft(
 sealed interface ImportItem {
     data class App(val key: String) : ImportItem
     data class Folder(val name: String, val keys: List<String>) : ImportItem
+    data class Widget(val key: String, val span: Span) : ImportItem
 }
