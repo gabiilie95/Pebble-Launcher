@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -29,7 +28,7 @@ class LayoutImportSession(context: Context) {
         data object Idle : Phase
         data class Working(val step: Step) : Phase
         data class Review(val draft: ImportDraft) : Phase
-        data class Done(val written: Int) : Phase
+        data class Done(val report: LayoutImportWriter.Report) : Phase
         data class Failed(val reason: Reason) : Phase
     }
 
@@ -212,12 +211,9 @@ class LayoutImportSession(context: Context) {
             try {
                 val mode = _state.value.mode
                 val layout = draft.toLayout(LayoutImportWriter.targetGrid(appContext, mode))
-                val written = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
-                _state.update { it.copy(phase = Phase.Done(written), canUndo = true) }
+                val report = LayoutImportWriter.apply(appContext, layout, apps, widgetIndex, mode)
+                _state.update { it.copy(phase = Phase.Done(report), canUndo = true) }
                 recognized = emptyList()
-                // Long enough to read the result, then the launcher restarts on the new home screen.
-                delay(RESTART_DELAY_MS)
-                LayoutImportWriter.showImported(appContext)
             } catch (t: Throwable) {
                 Log.e(TAG, "applying the import failed", t)
                 setPhase(Phase.Failed(Reason.APPLY_FAILED))
@@ -232,6 +228,9 @@ class LayoutImportSession(context: Context) {
             }
         }
     }
+
+    /** Restarts the launcher, which loads the imported layout from the table. */
+    fun showHomeScreen() = LayoutImportWriter.showImported(appContext)
 
     fun reset() {
         recognized = emptyList()
@@ -250,8 +249,6 @@ class LayoutImportSession(context: Context) {
 
         /** Widgets offered first when the user picks one. */
         const val SUGGESTIONS = 12
-
-        const val RESTART_DELAY_MS = 1_500L
 
         const val PREFS = "harbor_layout_import"
         const val PREF_GEMINI = "gemini"

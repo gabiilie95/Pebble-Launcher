@@ -33,6 +33,19 @@ object LayoutImportWriter {
 
     enum class Mode { REPLACE, ADD_PAGES }
 
+    /**
+     * What an import wrote, read back from the table afterwards, so a write that did not land shows
+     * on the screen instead of only in logcat.
+     */
+    data class Report(
+        val written: Int,
+        val desktopRows: Int,
+        val hotseatRows: Int,
+        /** The database file the import wrote to, and the one the launcher loads for this grid. */
+        val writtenDb: String,
+        val gridDb: String,
+    )
+
     private fun undoFile(context: Context) = File(context.filesDir, "harbor-import/before-import.zip")
 
     fun hasUndo(context: Context) = undoFile(context).exists()
@@ -51,16 +64,24 @@ object LayoutImportWriter {
         )
     }
 
-    /** Returns how many home screen items were written. */
-    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Int {
+    /** Writes [layout] and reads back what the table now holds. */
+    suspend fun apply(context: Context, layout: MappedLayout<ImportItem>, apps: InstalledAppIndex, widgets: InstalledWidgetIndex?, mode: Mode): Report {
         // A copy of the current layout first, so the import can be undone.
         val before = CloudBackup.export(context)
         withContext(Dispatchers.IO) {
             undoFile(context).apply { parentFile?.mkdirs() }.writeBytes(before)
         }
-        val written = withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { write(context, layout, apps, widgets, mode) }
-        Log.i(TAG, "import ($mode) wrote $written items; the favorites table now holds ${withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) { countWhere(context, "1") }} rows")
-        return written
+        return withContext(MODEL_EXECUTOR.asCoroutineDispatcher()) {
+            val written = write(context, layout, apps, widgets, mode)
+            val controller = LauncherAppState.getInstance(context).model.modelDbController
+            Report(
+                written = written,
+                desktopRows = countWhere(context, "${Favorites.CONTAINER} = ${Favorites.CONTAINER_DESKTOP}"),
+                hotseatRows = countWhere(context, "${Favorites.CONTAINER} = ${Favorites.CONTAINER_HOTSEAT}"),
+                writtenDb = controller.db.path.substringAfterLast('/'),
+                gridDb = InvariantDeviceProfile.INSTANCE.get(context).dbFile,
+            ).also { Log.i(TAG, "import ($mode): $it") }
+        }
     }
 
     /**
