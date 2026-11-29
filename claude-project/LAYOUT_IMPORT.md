@@ -25,8 +25,27 @@ Skip). After that it is in Settings → Import from screenshots.
      sideways give one page per folder page, and all of them fill the same folder.
    - The dock row is matched by icon only, since dock icons have no names. Tap a slot to change it.
    - If positions look shifted, set **Columns in the screenshots** to the old launcher's grid width.
+   - Blue boxes were picked by Gemini (see below). Check them like any other.
 4. Choose **Replace it** or **Add as new pages**, then **Apply to home screen**.
 5. **Undo last import** puts back the layout from before the import (the launcher restarts).
+
+### Gemini check (optional)
+
+**Check unsure items with Gemini** (on the first import screen and under Options) adds a pass after
+Harbor's own matching:
+
+- **On this phone** (the default): Gemini Nano through ML Kit's GenAI Prompt API. Nothing leaves the
+  phone. It needs a phone with Gemini Nano (recent Pixels); elsewhere it does nothing. When Nano can
+  be downloaded, the first import starts the download and the next one uses it.
+- **Also in the cloud**: Nano when the phone has it, otherwise Gemini in the cloud through Firebase
+  AI Logic (Gemini Developer API), which sends the screenshots to Google. Off until chosen. It needs,
+  once, in the Firebase console: **AI Logic → Get started → Gemini Developer API**. If the Firebase
+  API key is restricted in Google Cloud, allow the "Firebase AI Logic API" on it too.
+
+For each page, the items Harbor is unsure about (unmatched, or matched below 0.85) are boxed and
+numbered on the screenshot, and Gemini picks for each one of the up to 6 likeliest apps or widgets
+(`GeminiCheck` in sync-core builds the prompt and reads the answer). It can only choose from that
+list, so it cannot invent an app, and it never removes anything.
 
 The imported layout is an ordinary layout: it syncs to the device's group and is included in backups.
 
@@ -95,6 +114,8 @@ the Android code is in `launcher/src/com/ilieinc/harborlauncher/layoutimport/` a
   opened folder is included.
 - An unnamed folder that is opened in a recording but whose preview icons were not recognised stays
   unlinked; pick its folder on the page card.
+- The Gemini check has not run on a device: the prompt and answer parsing are unit tested, the rest
+  only compiles. The cloud model name is `gemini-flash-latest` (`ImportGemini.CLOUD_MODEL`).
 - Verified so far: the sync-core unit tests pass, including fixtures measured from real Pixel
   Launcher screenshots and frames of a screen recording (grid, widgets, folders, opened named,
   unnamed and multi-page folders), and real icon crops. Widget detection finds all five widgets on

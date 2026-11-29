@@ -286,11 +286,16 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         }
         // Every app's icon score goes in, so an icon that is clearly not the named app's can veto it.
         val best = MatchResolver.resolve(names, icons).firstOrNull()
+        // The likeliest apps whatever was accepted, for the user (or Gemini) to choose from.
+        val suggestions = (names.keys + icons.keys).map { MatchResolver.Scored(it, names[it], icons[it]) }
+            .sortedByDescending { it.combined }
+            .take(SUGGESTIONS)
+            .map { it.key }
         return when {
-            best != null -> DraftEntry.App(text, best.key, best.combined)
+            best != null -> DraftEntry.App(text, best.key, best.combined, suggestions)
 
             // Ask only when there is real evidence; anything weaker is text that is not an app.
-            names.values.any { it >= NameMatcher.DEFAULT_MIN_SCORE } || icons.values.any { it >= UNSURE_ICON } -> DraftEntry.App(text, null, 0f)
+            names.values.any { it >= NameMatcher.DEFAULT_MIN_SCORE } || icons.values.any { it >= UNSURE_ICON } -> DraftEntry.App(text, null, 0f, suggestions)
 
             else -> null
         }
@@ -330,14 +335,14 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
         val step = grid.iconSize * 0.1f
         var bestY = -1f
         var bestTotal = 0f
-        var bestRow: List<Pair<String, Float>?> = emptyList()
+        var bestRow: List<List<Pair<String, Float>>?> = emptyList()
         var y = range.start
         while (y <= range.endInclusive) {
             val row = (0 until grid.columns).map { col ->
                 val query = descriptorAt(bitmap, grid.columnCenterX(col), y, grid.iconSize) ?: return@map null
-                apps.apps.map { it.key to query.similarity(it.descriptor) }.maxByOrNull { it.second }
+                apps.apps.map { it.key to query.similarity(it.descriptor) }.sortedByDescending { it.second }.take(SUGGESTIONS)
             }
-            val total = row.sumOf { (it?.second ?: 0f).toDouble() }.toFloat()
+            val total = row.sumOf { (it?.firstOrNull()?.second ?: 0f).toDouble() }.toFloat()
             if (total > bestTotal) {
                 bestTotal = total
                 bestY = y
@@ -346,9 +351,9 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
             y += step
         }
         if (bestY < 0) return emptyList()
-        return bestRow.mapIndexedNotNull { col, match ->
-            match?.takeIf { it.second >= MatchResolver.ICON_ONLY_MIN }?.let {
-                Triple(col, DraftEntry.App("", it.first, it.second), Box.centered(grid.columnCenterX(col), bestY, grid.iconSize))
+        return bestRow.mapIndexedNotNull { col, ranked ->
+            ranked?.firstOrNull()?.takeIf { it.second >= MatchResolver.ICON_ONLY_MIN }?.let {
+                Triple(col, DraftEntry.App("", it.first, it.second, ranked.map { r -> r.first }), Box.centered(grid.columnCenterX(col), bestY, grid.iconSize))
             }
         }
     }
@@ -369,6 +374,9 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
     private companion object {
         /** Width of the scaled-down copy widget detection works on. */
         const val RASTER_WIDTH = 320
+
+        /** Likeliest apps kept per item, for the picker and the Gemini check. */
+        const val SUGGESTIONS = 6
 
         /** Width of the screenshot copies the review screen draws its boxes on. */
         const val PREVIEW_WIDTH = 540

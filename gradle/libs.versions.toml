@@ -139,6 +139,10 @@ androidx-credentials-play-services-auth = "androidx.credentials:credentials-play
 google-googleid = "com.google.android.libraries.identity.googleid:googleid:1.1.1"
 # [Harbor] Layout import: on-device text recognition (bundled Latin model, no network use).
 mlkit-text-recognition = "com.google.mlkit:text-recognition:16.0.1"
+# [Harbor] Layout import, optional Gemini check: Gemini Nano on the phone (ML Kit GenAI Prompt API),
+# or cloud Gemini through Firebase AI Logic when the user allows it.
+mlkit-genai-prompt = "com.google.mlkit:genai-prompt:1.0.0-beta5"
+firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
 hoko-blur = "io.github.hokofly:hoko-blur:1.5.5"
 javax-inject = "javax.inject:javax.inject:1"
 kdrag0n-colorkt = "dev.kdrag0n:colorkt:1.0.5"

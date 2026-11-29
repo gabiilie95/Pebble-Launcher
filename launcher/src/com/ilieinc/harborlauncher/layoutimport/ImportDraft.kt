@@ -16,8 +16,18 @@ sealed interface DraftEntry {
     /** The text OCR read under the icon ("" for dock icons, which have no label). */
     val label: String
 
-    /** An app; [appKey] is null when nothing matched well enough and the user must pick or drop it. */
-    data class App(override val label: String, val appKey: String?, val confidence: Float) : DraftEntry
+    /**
+     * An app; [appKey] is null when nothing matched well enough and the user must pick or drop it.
+     * [suggestions] are the likeliest apps, best first.
+     */
+    data class App(
+        override val label: String,
+        val appKey: String?,
+        val confidence: Float,
+        val suggestions: List<String> = emptyList(),
+        /** Gemini picked [appKey]; the user has not changed it since. */
+        val byGemini: Boolean = false,
+    ) : DraftEntry
 
     /**
      * A folder; [name] is "" for a folder without one. [id] stays the same when the user renames
@@ -45,8 +55,13 @@ sealed interface DraftEntry {
         val crop: Bitmap?,
         val text: List<String> = emptyList(),
         val suggestions: List<String> = emptyList(),
+        /** Gemini picked [widgetKey]; the user has not changed it since. */
+        val byGemini: Boolean = false,
     ) : DraftEntry
 }
+
+/** Gemini picked what this entry is, and the user has not changed it since. */
+val DraftEntry.byGemini: Boolean get() = (this as? DraftEntry.App)?.byGemini ?: (this as? DraftEntry.Widget)?.byGemini ?: false
 
 /** How many cells an entry covers on the grid. */
 val DraftEntry.span: Span get() = (this as? DraftEntry.Widget)?.span ?: Span.ONE
