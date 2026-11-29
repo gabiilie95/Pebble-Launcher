@@ -52,7 +52,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 
-import androidx.core.content.res.ResourcesCompat;
 import com.ilieinc.harborlauncher.DeviceProfileOverrides.TextFactors;
 import com.android.launcher3.CellLayout.ContainerType;
 import com.android.launcher3.DevicePaddings.DevicePadding;
@@ -90,6 +89,7 @@ import java.util.function.Consumer;
 
 import com.ilieinc.harborlauncher.preferences2.PreferenceCacheExtensionsKt;
 import com.ilieinc.harborlauncher.DeviceProfileOverrides;
+import com.ilieinc.harborlauncher.font.SystemFontFamilies; // [Harbor]
 import com.ilieinc.harborlauncher.HarborApp;
 import com.ilieinc.harborlauncher.HarborAppKt;
 import com.ilieinc.harborlauncher.hotseat.HotseatMode;
@@ -740,7 +740,8 @@ public class DeviceProfile {
         // Load the default font to use on notification dots
         Typeface typeface = null;
         if (showNotificationCount) {
-            typeface = ResourcesCompat.getFont(context, R.font.googlesansflex_variable);
+            // [Harbor] Use the system font (Google Sans on Pixels) rather than the bundled one.
+            typeface = SystemFontFamilies.orDefault("google-sans-text-medium");
         }
 
         // Load dot color

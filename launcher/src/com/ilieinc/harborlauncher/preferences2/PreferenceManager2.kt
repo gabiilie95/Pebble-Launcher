@@ -46,7 +46,7 @@ import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.DynamicResource
 import com.android.launcher3.util.SafeCloseable
 import com.ilieinc.harborlauncher.data.Converters
-import com.ilieinc.harborlauncher.font.FontCache
+import com.ilieinc.harborlauncher.font.SystemDefaultFont
 import com.ilieinc.harborlauncher.gestures.config.GestureHandlerConfig
 import com.ilieinc.harborlauncher.gestures.handlers.SleepMode
 import com.ilieinc.harborlauncher.gestures.type.GestureType
@@ -461,8 +461,8 @@ class PreferenceManager2 @Inject constructor(
         defaultValue = context.resources.getBoolean(R.bool.config_default_enable_font_selection),
         onSet = { newValue ->
             if (!newValue) {
-                val fontCache = FontCache.INSTANCE.get(context)
-                HarborPreferenceManager.getInstance(context).fontWorkspace.set(newValue = fontCache.uiText)
+                // [Harbor] Turning font selection off goes back to the system font.
+                HarborPreferenceManager.getInstance(context).fontWorkspace.set(newValue = SystemDefaultFont(context))
             }
         },
     )
