@@ -25,6 +25,7 @@ import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.PackageManagerHelper
 import com.ilieinc.harborlauncher.allapps.views.SearchResultView
+import com.ilieinc.harborlauncher.search.WebSearchIntents
 import com.ilieinc.harborlauncher.search.algorithms.data.Calculation
 import com.ilieinc.harborlauncher.search.algorithms.data.ContactInfo
 import com.ilieinc.harborlauncher.search.algorithms.data.FileInfo
@@ -46,7 +47,6 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
-import java.util.UUID
 import okio.ByteString
 
 class SearchTargetFactory(
@@ -81,7 +81,7 @@ class SearchTargetFactory(
     fun createWebSuggestionsTarget(suggestion: String, suggestionProvider: String): SearchTargetCompat {
         val webSearchProvider = WebSearchProvider.fromString(suggestionProvider)
         val url = webSearchProvider.getSearchUrl(suggestion)
-        val browserIntent = Intent(Intent.ACTION_VIEW, url.toUri())
+        val browserIntent = WebSearchIntents.create(context, suggestion, webSearchProvider.id, url) // [Harbor] Google app first
         val id = suggestion + url
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_allapps_search)
         val action = SearchActionCompat.Builder(id, suggestion).apply {
@@ -102,8 +102,8 @@ class SearchTargetFactory(
     ): SearchTargetCompat {
         val result = calculation.result
         val equation = calculation.equation
-        val uuid = UUID.randomUUID().toString()
-        val id = "calculator:$uuid"
+        // [Harbor] A stable id, so the result row updates in place instead of being replaced on every keystroke.
+        val id = "calculator:$equation"
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.calculator)
         val action = SearchActionCompat.Builder(id, result)
             .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
@@ -143,9 +143,13 @@ class SearchTargetFactory(
         )
     }
 
-    fun createSearchHistoryTarget(recentKeyword: RecentKeyword, searchUrl: (String) -> String): SearchTargetCompat {
+    fun createSearchHistoryTarget(
+        recentKeyword: RecentKeyword,
+        searchUrl: (String) -> String,
+        providerId: String? = null, // [Harbor]
+    ): SearchTargetCompat {
         val value = recentKeyword.getValueByKey("display1") ?: ""
-        val browserIntent = Intent(Intent.ACTION_VIEW, searchUrl(value).toUri())
+        val browserIntent = WebSearchIntents.create(context, value, providerId, searchUrl(value)) // [Harbor] Google app first
         val id = recentKeyword.data.toString() + searchUrl(value)
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_recent)
         val action = SearchActionCompat.Builder(id, value)
@@ -240,9 +244,10 @@ class SearchTargetFactory(
         searchUrl: String,
         @DrawableRes providerIconRes: Int,
         tintIcon: Boolean = false,
+        providerId: String? = null, // [Harbor]
     ): SearchTargetCompat {
         val id = "browser:$query:$providerName"
-        val browserIntent = Intent(Intent.ACTION_VIEW, searchUrl.toUri())
+        val browserIntent = WebSearchIntents.create(context, query, providerId, searchUrl) // [Harbor] Google app first
         val title = context.getString(R.string.all_apps_search_on_web_message, providerName)
 
         val icon = Icon.createWithResource(context, providerIconRes).apply {

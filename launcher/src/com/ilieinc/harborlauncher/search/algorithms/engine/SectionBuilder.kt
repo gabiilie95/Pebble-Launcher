@@ -146,6 +146,7 @@ data object HistorySectionBuilder : SectionBuilder {
                 factory.createSearchHistoryTarget(
                     it.data,
                     webSuggestion::getSearchUrl,
+                    webSuggestion.id, // [Harbor]
                 )
             },
         )
@@ -173,6 +174,7 @@ data object ActionsSectionBuilder : SectionBuilder {
                 searchUrl = webSearch.first().searchUrl,
                 providerIconRes = webSearch.first().providerIconRes,
                 tintIcon = webSearch.first().tintIcon,
+                providerId = webSearch.first().providerId, // [Harbor]
             ).let {
                 targets.add(it)
             }
