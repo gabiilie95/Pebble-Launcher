@@ -543,7 +543,14 @@ class CloudSyncManager private constructor(context: Context) {
         if (request.reason == Reason.FOREGROUND || request.reason == Reason.USER) {
             guarded("refreshing your account", quiet = request.reason != Reason.USER) { refreshAccount() }
         }
-        val group = _ui.value.currentGroup ?: return
+        val group = _ui.value.currentGroup
+        if (group == null) {
+            // Without a group there is nothing to sync. Say so instead of doing nothing, which looked like a hang.
+            if (request.reason == Reason.USER && _ui.value.account != null) {
+                report("This device is not in a sync group. Create a group or join one below, then sync.")
+            }
+            return
+        }
         val uid = signedUid() ?: return
         val store = store ?: return
         syncMutex.withLock {
