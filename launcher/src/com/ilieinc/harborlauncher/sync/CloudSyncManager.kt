@@ -123,6 +123,10 @@ class CloudSyncManager private constructor(context: Context) {
     private var store: CloudStore? = null
     private var backupStore: BackupStore? = null
     private var listener: ListenerRegistration? = null
+
+    /** Set once Firestore is shut down for a restart; nothing may use it again in this process. */
+    @Volatile
+    private var firestoreStopped = false
     private var changeJob: Job? = null
     private var backgroundJob: Job? = null
     private var started = false
@@ -598,6 +602,7 @@ class CloudSyncManager private constructor(context: Context) {
     // ------------------------------------------------------------------ the sync itself
 
     private suspend fun process(request: Request) {
+        if (firestoreStopped) return
         if (signedUid() == null || store == null || !prefs.enabled) return
         if (request.reason == Reason.FOREGROUND || request.reason == Reason.USER) {
             guarded("refreshing your account", quiet = request.reason != Reason.USER) { refreshAccount() }
@@ -759,20 +764,26 @@ class CloudSyncManager private constructor(context: Context) {
 
     @Synchronized
     private fun attachListener() {
-        if (listener != null || !prefs.enabled) return
+        if (firestoreStopped || listener != null || !prefs.enabled) return
         val uid = signedUid() ?: return
         val store = store ?: return
         val group = _ui.value.currentGroup ?: return
         var first = true
-        listener = store.listen(
-            uid = uid,
-            groupId = group.id,
-            onMeta = {
-                // The first callback just reports the current state, which the foreground sync covers.
-                if (first) first = false else send(Reason.LIVE)
-            },
-            onError = { Log.w(TAG, "cloud listener error", it) },
-        )
+        listener = try {
+            store.listen(
+                uid = uid,
+                groupId = group.id,
+                onMeta = {
+                    // The first callback just reports the current state, which the foreground sync covers.
+                    if (first) first = false else send(Reason.LIVE)
+                },
+                onError = { Log.w(TAG, "cloud listener error", it) },
+            )
+        } catch (e: IllegalStateException) {
+            // Firestore was shut down (the process is about to restart). Live updates resume after the restart.
+            Log.w(TAG, "could not start live updates", e)
+            null
+        }
     }
 
     /**
@@ -780,6 +791,10 @@ class CloudSyncManager private constructor(context: Context) {
      * cache when the process exits. Best effort and bounded: the restart goes ahead regardless.
      */
     private suspend fun stopFirestore() {
+        // Set first: the restart starts the launcher activity before the process exits, and its onStart
+        // would otherwise attach a listener to the terminated instance and crash ("The client has already
+        // been terminated").
+        firestoreStopped = true
         detachListener()
         withTimeoutOrNull(FIRESTORE_STOP_TIMEOUT_MS) {
             runCatching { FirebaseFirestore.getInstance().terminate().await() }

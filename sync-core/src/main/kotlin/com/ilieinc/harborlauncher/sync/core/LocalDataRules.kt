@@ -26,9 +26,15 @@ object LocalDataRules {
 
     private const val FIRESTORE_INTERNAL_ERROR = "Internal error in Cloud Firestore"
 
-    /** True when an uncaught exception is Firestore's own crash. [messages] is the cause chain's messages. */
+    /** What Firestore throws when an instance is used after terminate(), as Harbor does just before a restart. */
+    private const val FIRESTORE_TERMINATED = "The client has already been terminated"
+
+    /**
+     * True when an uncaught exception is Firestore's own crash, or a use of Firestore after it was shut
+     * down for a restart. [messages] is the cause chain's messages.
+     */
     fun isFirestoreInternalError(messages: List<String?>): Boolean =
-        messages.any { it?.startsWith(FIRESTORE_INTERNAL_ERROR) == true }
+        messages.any { it != null && (it.startsWith(FIRESTORE_INTERNAL_ERROR) || it.startsWith(FIRESTORE_TERMINATED)) }
 
     /**
      * Whether to restart quietly after a Firestore crash instead of showing the crash dialog. Only once
