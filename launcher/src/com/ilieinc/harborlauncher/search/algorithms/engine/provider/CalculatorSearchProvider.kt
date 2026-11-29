@@ -6,6 +6,7 @@ import com.ilieinc.harborlauncher.search.algorithms.data.Calculation
 import com.ilieinc.harborlauncher.search.algorithms.data.calculator.Expressions
 import com.ilieinc.harborlauncher.search.algorithms.engine.SearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.SearchResult
+import com.ilieinc.harborlauncher.search.core.UnitConverter
 import java.math.BigDecimal
 import java.math.MathContext
 import kotlinx.coroutines.flow.Flow
@@ -32,7 +33,13 @@ object CalculatorSearchProvider : SearchProvider {
             val searchResult = SearchResult.Calculation(data = calculation)
             emit(listOf(searchResult))
         } else {
-            emit(emptyList())
+            // [Harbor] Unit conversions ("5 km to mi", "70 f"), shown like a calculation.
+            val conversion = UnitConverter.convert(query)
+            if (conversion != null) {
+                emit(listOf(SearchResult.Calculation(Calculation(equation = conversion.input, result = conversion.output, isValid = true))))
+            } else {
+                emit(emptyList())
+            }
         }
     }
 

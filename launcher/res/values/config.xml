@@ -146,7 +146,8 @@
     <bool name="config_default_auto_show_keyboard_in_drawer">false</bool>
     <bool name="config_default_show_icon_labels_on_home_screen">true</bool>
     <bool name="config_default_show_icon_labels_in_drawer">true</bool>
-    <bool name="config_default_enable_fuzzy_search">false</bool>
+    <!-- [Harbor] Typo-tolerant app matching on by default, like Pixel Launcher. -->
+    <bool name="config_default_enable_fuzzy_search">true</bool>
     <bool name="config_default_enable_smartspace">true</bool>
     <bool name="config_default_enable_feed">false</bool>
     <bool name="config_default_enable_icon_selection">false</bool>
@@ -178,7 +179,8 @@
     <item name="config_default_suggestion_max_result_count" type="dimen" format="integer">3</item>
     <item name="config_default_settings_entry_max_result_count" type="dimen" format="integer">5</item>
     <item name="config_default_recent_max_result_count" type="dimen" format="integer">2</item>
-    <item name="config_default_max_web_suggestion_delay" type="dimen" format="integer">1000</item>
+    <!-- [Harbor] was 1000: a cold connection on mobile data often missed it, so no suggestions showed. -->
+    <item name="config_default_max_web_suggestion_delay" type="dimen" format="integer">3000</item>
     <item name="config_default_hotseat_bottom_factor" type="dimen" format="float">1.0</item>
     <item name="config_default_workspace_padding_horizontal" type="dimen" format="float">1.0</item>
     <item name="config_default_workspace_padding_vertical" type="dimen" format="float">1.0</item>

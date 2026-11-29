@@ -9,6 +9,8 @@ object HarborLinks {
     const val RELEASES = "$REPO/releases"
     const val ISSUES = "$REPO/issues"
 
+    const val CREATOR_GITHUB = "https://github.com/gabiilie95"
+
     fun commit(hash: String) = "$REPO/commit/$hash"
 
     const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"

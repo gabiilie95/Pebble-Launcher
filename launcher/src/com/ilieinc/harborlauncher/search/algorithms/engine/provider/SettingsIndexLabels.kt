@@ -1,0 +1,42 @@
+package com.ilieinc.harborlauncher.search.algorithms.engine.provider
+
+import com.android.launcher3.R
+
+/** [Harbor] Display names for [com.ilieinc.harborlauncher.search.core.SettingsIndex] entries, by entry id. */
+internal val settingsIndexLabels: Map<String, Int> = mapOf(
+    "wifi" to R.string.harbor_setting_wifi,
+    "network" to R.string.harbor_setting_network,
+    "mobile_data" to R.string.harbor_setting_mobile_data,
+    "hotspot" to R.string.harbor_setting_hotspot,
+    "airplane" to R.string.harbor_setting_airplane,
+    "bluetooth" to R.string.harbor_setting_bluetooth,
+    "connected_devices" to R.string.harbor_setting_connected_devices,
+    "nfc" to R.string.harbor_setting_nfc,
+    "cast" to R.string.harbor_setting_cast,
+    "vpn" to R.string.harbor_setting_vpn,
+    "display" to R.string.harbor_setting_display,
+    "dark_theme" to R.string.harbor_setting_dark_theme,
+    "night_light" to R.string.harbor_setting_night_light,
+    "wallpaper" to R.string.harbor_setting_wallpaper,
+    "sound" to R.string.harbor_setting_sound,
+    "notifications" to R.string.harbor_setting_notifications,
+    "dnd" to R.string.harbor_setting_dnd,
+    "apps" to R.string.harbor_setting_apps,
+    "default_apps" to R.string.harbor_setting_default_apps,
+    "battery" to R.string.harbor_setting_battery,
+    "battery_saver" to R.string.harbor_setting_battery_saver,
+    "storage" to R.string.harbor_setting_storage,
+    "location" to R.string.harbor_setting_location,
+    "security" to R.string.harbor_setting_security,
+    "privacy" to R.string.harbor_setting_privacy,
+    "accounts" to R.string.harbor_setting_accounts,
+    "accessibility" to R.string.harbor_setting_accessibility,
+    "languages" to R.string.harbor_setting_languages,
+    "keyboard" to R.string.harbor_setting_keyboard,
+    "date_time" to R.string.harbor_setting_date_time,
+    "developer" to R.string.harbor_setting_developer,
+    "about" to R.string.harbor_setting_about,
+    "system_update" to R.string.harbor_setting_system_update,
+    "print" to R.string.harbor_setting_print,
+    "all" to R.string.harbor_setting_all,
+)

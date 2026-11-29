@@ -16,6 +16,7 @@ import com.android.launcher3.model.ModelDbController
 import com.android.launcher3.provider.RestoreDbTask
 import com.google.protobuf.Timestamp
 import com.ilieinc.harborlauncher.HarborProto.BackupInfo
+import com.ilieinc.harborlauncher.sync.core.LocalDataRules
 import com.ilieinc.harborlauncher.util.hasFlag
 import com.ilieinc.harborlauncher.util.scaleDownTo
 import com.ilieinc.harborlauncher.util.scaleDownToDisplaySize
@@ -77,7 +78,11 @@ class HarborBackup(
                 wallpaperManager.setBitmap(BitmapFactory.decodeStream(it))
             }
         }
-        context.getDatabasePath(LAUNCHER_DB_FILE_NAME).parentFile?.deleteRecursively()
+        // [Harbor] Only clear the layout's own databases. Deleting the whole folder also deleted Cloud
+        // Firestore's open cache, which crashed the launcher (SQLITE_READONLY_DBMOVED) after a sync pull.
+        context.getDatabasePath(LAUNCHER_DB_FILE_NAME).parentFile?.listFiles()
+            ?.filter { it.isFile && LocalDataRules.isLayoutDatabase(it.name) }
+            ?.forEach { it.delete() }
         readZip(handlers)
         // Written after the zip has been extracted: the backed up preferences file is one of
         // the restored entries, so writing the grid state first would let it be overwritten.

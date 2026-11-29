@@ -791,7 +791,10 @@ public class DeviceProfile {
         canQsbInline = canQsbInline && hotseatProfile.getQsbHeight() > 0;
 
         return (isScalableGrid && inv.inlineQsb[mTypeIndex] && canQsbInline)
-                || inv.isFixedLandscape;
+                || inv.isFixedLandscape
+                // [Harbor] Pixel-style inline search bar on unfolded foldables (phone grids).
+                || (!isScalableGrid && deviceProperties.isTwoPanels()
+                        && hotseatProfile.getQsbHeight() > 0);
     }
 
     private static DotRenderer createDotRenderer(
@@ -948,7 +951,19 @@ public class DeviceProfile {
      * necessary.
      */
     public void recalculateHotseatWidthAndBorderSpace() {
-        if (!mIsScalableGrid) return;
+        if (!mIsScalableGrid) {
+            // [Harbor] Unfolded foldables use the phone grids, which are not scalable. Like Pixel
+            // Launcher, put the search bar inline with the dock: icons spread over one panel's
+            // columns, the search bar fills the rest of the row.
+            if (isQsbInline && mDeviceProperties.isTwoPanels()) {
+                updateHotseatWidthAndBorderSpace(inv.numColumns);
+                if (hotseatBorderSpace < getHotseatProfile().getMinIconSpacePx()) {
+                    hotseatBorderSpace = getHotseatProfile().getMinIconSpacePx();
+                }
+                hotseatQsbWidth = calculateQsbWidth(hotseatBorderSpace);
+            }
+            return;
+        }
 
         updateHotseatWidthAndBorderSpace(inv.numColumns);
         int numWorkspaceColumns = getPanelCount() * inv.numColumns;

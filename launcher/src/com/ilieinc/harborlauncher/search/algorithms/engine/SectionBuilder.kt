@@ -207,6 +207,11 @@ data object AppsAndShortcutsSectionBuilder : SectionBuilder {
             targets.addAll(shortcuts.map { factory.createShortcutTarget(it.data) })
         } else {
             targets.addAll(apps.map { factory.createAppSearchTarget(it.data, asRow = false) })
+            // [Harbor] App actions that match the query by name (e.g. "new message"), as on Pixel Launcher.
+            if (shortcuts.isNotEmpty()) {
+                if (apps.isNotEmpty()) targets.add(factory.createHeaderTarget(SPACE))
+                targets.addAll(shortcuts.map { factory.createShortcutTarget(it.data) })
+            }
         }
         targets.add(factory.createHeaderTarget(SPACE))
 

@@ -10,6 +10,7 @@ import android.util.Log
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.model.ModelDbController
+import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
 import com.ilieinc.harborlauncher.sync.core.AccountState
@@ -46,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
@@ -461,8 +463,9 @@ class CloudSyncManager private constructor(context: Context) {
      * as an unsynced local edit, so the next sync pushes it as the group's layout instead of pulling
      * the cloud copy back over it. Then the launcher restarts to load the restored files.
      */
-    private fun markRestoredAndRestart() {
+    private suspend fun markRestoredAndRestart() {
         prefs.save(prefs.load().copy(fingerprint = FORCE_DIRTY, settlePending = false, localUpdatedAtMs = System.currentTimeMillis()))
+        stopFirestore()
         restartLauncher(appContext)
     }
 
@@ -748,6 +751,7 @@ class CloudSyncManager private constructor(context: Context) {
         // The restored files are only fully in place after the launcher restarts and re-binds, so the
         // baseline fingerprint is captured later (see onWorkspaceBound) rather than now.
         prefs.save(inputs.copy(baseRevision = downloaded.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now))
+        stopFirestore()
         if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
     }
 
@@ -769,6 +773,18 @@ class CloudSyncManager private constructor(context: Context) {
             },
             onError = { Log.w(TAG, "cloud listener error", it) },
         )
+    }
+
+    /**
+     * Shuts Firestore down cleanly before the process restarts, so it is not in the middle of writing its
+     * cache when the process exits. Best effort and bounded: the restart goes ahead regardless.
+     */
+    private suspend fun stopFirestore() {
+        detachListener()
+        withTimeoutOrNull(FIRESTORE_STOP_TIMEOUT_MS) {
+            runCatching { FirebaseFirestore.getInstance().terminate().await() }
+                .onFailure { Log.w(TAG, "could not stop Firestore before restarting", it) }
+        }
     }
 
     @Synchronized
@@ -841,6 +857,7 @@ class CloudSyncManager private constructor(context: Context) {
         private const val LAST_SEEN_REFRESH_MS = 6 * 60 * 60 * 1000L
         private const val MAX_ATTEMPTS = 2
         private const val AUTO_BACKUP_TIMEOUT_MS = 20_000L
+        private const val FIRESTORE_STOP_TIMEOUT_MS = 3_000L
 
         val INSTANCE = MainThreadInitializedObject(::CloudSyncManager)
     }

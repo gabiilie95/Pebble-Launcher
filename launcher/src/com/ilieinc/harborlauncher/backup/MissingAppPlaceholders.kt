@@ -9,8 +9,10 @@ import android.util.Log
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherSettings.Favorites
 import com.android.launcher3.icons.GraphicsUtils
+import com.android.launcher3.icons.IconCache
 import com.android.launcher3.icons.cache.CacheLookupFlag.Companion.DEFAULT_LOOKUP_FLAG
 import com.android.launcher3.model.data.WorkspaceItemInfo
+import com.android.launcher3.pm.PackageInstallInfo
 import com.android.launcher3.pm.UserCache
 import java.io.File
 
@@ -49,6 +51,27 @@ object MissingAppPlaceholders {
             arrayOf(Favorites.ITEM_TYPE_APPLICATION.toString()),
         )
         Log.d(TAG, "marked $updated app items to stay as placeholders if not installed")
+    }
+
+    /**
+     * Called by the loader for a placeholder it is about to show, when no install session exists for
+     * its app (the usual case for a synced layout). Without this, Launcher3 treats it as "install
+     * finished": the icon is drawn small inside a full progress ring, and with no saved icon it is a
+     * transparent 1x1 bitmap, so all you see is an empty ring.
+     *
+     * - A missing icon falls back to the system's default app icon.
+     * - Progress is set to 0% of a pending install, which is how Launcher3 draws an app that is
+     *   queued for download: the full-size icon, greyed out, with no ring. Tapping it then goes
+     *   straight to the app's Play Store page. A real install session (or the install finishing)
+     *   replaces this state as usual.
+     */
+    @JvmStatic
+    fun showAsPendingDownload(info: WorkspaceItemInfo, iconCache: IconCache) {
+        if (!info.hasPromiseIconUi() || info.isArchived) return
+        if (info.bitmap == null || info.bitmap.isNullOrLowRes) {
+            info.bitmap = iconCache.getDefaultIcon(info.user)
+        }
+        info.setProgressLevel(0, PackageInstallInfo.STATUS_INSTALLING)
     }
 
     /**
