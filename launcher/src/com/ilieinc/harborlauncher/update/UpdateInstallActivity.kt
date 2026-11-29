@@ -12,7 +12,8 @@ import com.android.launcher3.R
 
 /**
  * Invisible step between "tap to install" and the system installer: asks once for permission to install apps
- * from Harbor when it is missing, then opens the installer for the downloaded APK.
+ * from Harbor when it is missing, then opens the installer for the downloaded APK (Harbor's, or Harbor Feed's with
+ * [EXTRA_FEED]).
  */
 class UpdateInstallActivity : Activity() {
     private var askedForPermission = false
@@ -42,7 +43,7 @@ class UpdateInstallActivity : Activity() {
     }
 
     private fun launchInstaller() {
-        val intent = HarborUpdater.installIntent(this)
+        val intent = if (intent.getBooleanExtra(EXTRA_FEED, false)) FeedUpdater.installIntent(this) else HarborUpdater.installIntent(this)
         if (intent == null) {
             Toast.makeText(this, R.string.app_updates_download_missing, Toast.LENGTH_LONG).show()
         } else {
@@ -57,5 +58,8 @@ class UpdateInstallActivity : Activity() {
 
     companion object {
         private const val KEY_ASKED = "asked"
+
+        /** Install the downloaded Harbor Feed APK instead of a Harbor update. */
+        const val EXTRA_FEED = "harbor_feed"
     }
 }

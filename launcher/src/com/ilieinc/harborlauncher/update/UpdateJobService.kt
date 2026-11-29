@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
  * - [JOB_CHECK], periodic: checks GitHub, then either downloads right away (unmetered network and "download
  *   automatically" on) and posts "ready to install", or posts "update available".
  * - [JOB_DOWNLOAD], one-off: downloads after the user tapped "Download".
+ * - [JOB_FEED], one-off: downloads Harbor Feed from this launcher's release when it is missing or from another one.
  */
 class UpdateJobService : JobService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -33,6 +34,7 @@ class UpdateJobService : JobService() {
                 when (params.jobId) {
                     JOB_CHECK, JOB_CHECK_NOW -> runCheck(context, params)
                     JOB_DOWNLOAD -> runDownload(context)
+                    JOB_FEED -> runFeed(context)
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Update job ${params.jobId} failed", e)
@@ -48,7 +50,7 @@ class UpdateJobService : JobService() {
     override fun onStopJob(params: JobParameters): Boolean {
         synchronized(running) { running.remove(params.jobId) }?.cancel()
         // Retry an interrupted download; the periodic check simply runs again later.
-        return params.jobId == JOB_DOWNLOAD
+        return params.jobId == JOB_DOWNLOAD || params.jobId == JOB_FEED
     }
 
     override fun onDestroy() {
@@ -74,6 +76,16 @@ class UpdateJobService : JobService() {
         } else if (prefs.notifiedKey != candidate.key) {
             prefs.notifiedKey = candidate.key
             UpdateNotifications.showAvailable(context, candidate)
+        }
+    }
+
+    /** Downloads Harbor Feed from this launcher's own release and announces it once per release. */
+    private suspend fun runFeed(context: Context) {
+        val prefs = UpdatePrefs(context)
+        val status = FeedUpdater.prepare(context)
+        if (status is FeedUpdater.Status.ReadyToInstall && prefs.feedNotifiedTag != status.version) {
+            prefs.feedNotifiedTag = status.version
+            UpdateNotifications.showFeedReady(context, status.version)
         }
     }
 
@@ -127,6 +139,7 @@ class UpdateJobService : JobService() {
         const val JOB_CHECK = 0x4842_0101
         const val JOB_DOWNLOAD = 0x4842_0102
         const val JOB_CHECK_NOW = 0x4842_0103
+        const val JOB_FEED = 0x4842_0104
 
         /** How often the background check runs; a start-up check runs too when the last one is older than this. */
         private val CHECK_INTERVAL_MS = TimeUnit.HOURS.toMillis(6)
@@ -136,11 +149,17 @@ class UpdateJobService : JobService() {
         /** Called at app start: restores state and (re)schedules or cancels the periodic check. */
         fun schedule(context: Context) {
             HarborUpdater.restore(context)
+            FeedUpdater.refresh(context)
             val js = context.getSystemService(JobScheduler::class.java) ?: return
             if (!UpdatePrefs(context).autoCheck) {
                 js.cancel(JOB_CHECK)
                 js.cancel(JOB_CHECK_NOW)
                 return
+            }
+            // Harbor Feed should come from the same release as the launcher: fetch it after each launcher update.
+            val tag = HarborUpdater.installed.releaseTag
+            if (FeedUpdater.needsUpdate(context) && UpdatePrefs(context).feedNotifiedTag != tag) {
+                enqueueFeed(context)
             }
             // A periodic job's first run can wait a whole interval (and restarts after every update), so a new
             // release would go unnoticed for hours. Check soon after start when the last check is stale.
@@ -169,6 +188,19 @@ class UpdateJobService : JobService() {
                 cancel(JOB_CHECK_NOW)
             }
             schedule(context)
+        }
+
+        /** Downloads the Harbor Feed APK matching this launcher (one-off). */
+        fun enqueueFeed(context: Context) {
+            val js = context.getSystemService(JobScheduler::class.java) ?: return
+            if (js.getPendingJob(JOB_FEED) != null) return
+            js.schedule(
+                JobInfo.Builder(JOB_FEED, component(context))
+                    .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                    .setMinimumLatency(TimeUnit.SECONDS.toMillis(15))
+                    .setBackoffCriteria(TimeUnit.MINUTES.toMillis(1), JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+                    .build(),
+            )
         }
 
         fun enqueueDownload(context: Context) {

@@ -20,6 +20,7 @@ import com.ilieinc.harborlauncher.update.core.UpdateCandidate
 object UpdateNotifications {
     private const val CHANNEL_ID = "harbor_app_updates"
     const val ID_UPDATE = 0x4842_0001
+    const val ID_FEED = 0x4842_0002
 
     private fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -97,6 +98,36 @@ object UpdateNotifications {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.app_updates_signature_mismatch)))
                 .setAutoCancel(true),
         )
+    }
+
+    /** Harbor Feed from this launcher's release is downloaded and ready to install. */
+    fun showFeedReady(context: Context, version: String) {
+        if (!canPost(context)) return
+        ensureChannel(context)
+        val install = PendingIntent.getActivity(
+            context,
+            4,
+            Intent(context, UpdateInstallActivity::class.java)
+                .putExtra(UpdateInstallActivity.EXTRA_FEED, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = builder(context)
+            .setContentTitle(context.getString(R.string.app_updates_feed_notif_title, version))
+            .setContentText(context.getString(R.string.app_updates_feed_notif_text))
+            .setContentIntent(install)
+            .setAutoCancel(true)
+            .addAction(0, context.getString(R.string.app_updates_install), install)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(ID_FEED, notification)
+        } catch (e: SecurityException) {
+            // Permission revoked between the check and the post.
+        }
+    }
+
+    fun cancelFeed(context: Context) {
+        NotificationManagerCompat.from(context).cancel(ID_FEED)
     }
 
     fun cancel(context: Context) {

@@ -19,8 +19,11 @@ android {
 
     defaultConfig {
         applicationId "com.ilieinc.harborlauncher.feed"
-        versionCode 2
-        versionName "1.1"
+        // Release builds carry their release tag as versionName, so Harbor can tell whether Harbor Feed comes from the
+        // same release as itself (see FeedUpdater); the CI run number keeps versionCode increasing.
+        def runNumber = System.getenv("GITHUB_RUN_NUMBER")
+        versionCode runNumber?.isInteger() ? 100 + runNumber.toInteger() : 2
+        versionName System.getenv("HARBOR_RELEASE_TAG") ?: "local"
     }
 
     buildFeatures {

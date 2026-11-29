@@ -44,7 +44,13 @@ class UpdatePrefs(context: Context) {
         get() = sp.getString(KEY_DOWNLOADED_VERSION, null)
         set(value) = sp.edit { putString(KEY_DOWNLOADED_VERSION, value) }
 
+    /** The launcher release whose Harbor Feed was last announced, so it is offered once per release. */
+    var feedNotifiedTag: String?
+        get() = sp.getString(KEY_FEED_NOTIFIED, null)
+        set(value) = sp.edit { putString(KEY_FEED_NOTIFIED, value) }
+
     companion object {
+        private const val KEY_FEED_NOTIFIED = "feed_notified_tag"
         private const val FILE = "harbor_updates"
         private const val KEY_AUTO_CHECK = "auto_check"
         private const val KEY_PRERELEASES = "include_prereleases"

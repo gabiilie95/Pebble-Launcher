@@ -100,7 +100,7 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val su
 
 object UpdatePicker {
     const val DEV_TAG = "dev-latest"
-    private const val FEED_APK_PREFIX = "HarborFeed"
+    private const val FEED_APK_PREFIX = FeedPicker.ASSET_PREFIX
 
     private val DEV_RUN = Regex("""^Harbor-dev-(\d+)-""")
 
