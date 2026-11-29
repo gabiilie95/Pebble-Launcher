@@ -14,6 +14,13 @@
         android:supportsRtl="true"
         tools:ignore="HardcodedDebugMode,MissingApplicationIcon">
 
+        <!-- Status and diagnostics, opened from Harbor's feed settings. -->
+        <activity
+            android:name=".StatusActivity"
+            android:exported="true"
+            android:label="@string/harbor_feed_app_name"
+            android:theme="@android:style/Theme.DeviceDefault.Settings" />
+
         <!--
             Harbor finds this service the same way it finds any feed provider: an exported service for
             com.android.launcher3.WINDOW_OVERLAY with an app:// data URI naming the launcher. Every call that comes

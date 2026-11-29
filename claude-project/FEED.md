@@ -33,6 +33,13 @@ Harbor Feed has no icon in the app drawer; it shows up under Settings → Apps.
 
 ## Troubleshooting
 
+Harbor settings → Home screen → Feed → **Feed status** says where the connection stands. Tap it to open Harbor
+Feed's status screen: it shows the Google app version, has a "Test Google app connection" button (binds to the
+Google app the same way the relay does) and lists Harbor Feed's recent activity (newest first).
+
+- "Google app refused" in the log: the Google app does not accept Harbor Feed as a feed client.
+- No "asked for the feed" line after swiping: Harbor never reached Harbor Feed.
+
 - "Show feed" is greyed out with "Install Harbor Feed": Harbor Feed is missing or signed with another key.
 - Swiping right does nothing: update the Google app, then force-stop Harbor and open it again.
   `adb logcat -s HarborFeed` shows whether the Google app accepted the connection.

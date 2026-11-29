@@ -112,6 +112,8 @@ class OverlayCallbackImpl(private val mLauncher: HarborLauncher) :
     }
 
     override fun onServiceStateChanged(overlayAttached: Boolean) {
+        // [Harbor] Remembered for the feed status row in settings.
+        com.ilieinc.harborlauncher.HarborFeed.overlayAttached = overlayAttached
         if (overlayAttached != mWasOverlayAttached) {
             mWasOverlayAttached = overlayAttached
             mLauncher.setLauncherOverlay(if (overlayAttached) this else null)

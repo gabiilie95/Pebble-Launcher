@@ -17,12 +17,23 @@ internal class FeedProxy(
     private val target: IBinder,
 ) : Binder() {
 
+    @Volatile private var loggedFirstCall = false
+
     override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
         val uid = getCallingUid()
         if (!isTrustedCaller(context, uid)) {
             throw SecurityException("uid $uid is not signed with Harbor's key")
         }
-        return target.transact(code, data, reply, flags)
+        if (!loggedFirstCall) {
+            loggedFirstCall = true
+            FeedLog.add(context, "Relaying Harbor's calls to the Google app")
+        }
+        return try {
+            target.transact(code, data, reply, flags)
+        } catch (e: Exception) {
+            FeedLog.add(context, "Google app call $code failed", e)
+            throw e
+        }
     }
 
     companion object {

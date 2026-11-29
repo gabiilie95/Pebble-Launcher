@@ -124,6 +124,10 @@ fun HomeScreenPreferences(
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
             }
+            // [Harbor] Where the feed connection stands, with a link to Harbor Feed's diagnostics.
+            ExpandAndShrink(visible = enableFeedAdapter.state.value) {
+                com.ilieinc.harborlauncher.ui.preferences.components.FeedStatusPreference()
+            }
         }
         PreferenceGroup(heading = stringResource(R.string.style)) {
             HomeScreenTextColorPreference()
