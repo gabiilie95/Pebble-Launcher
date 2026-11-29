@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.layoutimport.DraftEntry
 import com.ilieinc.harborlauncher.layoutimport.DraftPage
+import com.ilieinc.harborlauncher.layoutimport.GeminiMode
+import com.ilieinc.harborlauncher.layoutimport.GeminiOutcome
 import com.ilieinc.harborlauncher.layoutimport.ImportDraft
 import com.ilieinc.harborlauncher.layoutimport.IndexedWidget
 import com.ilieinc.harborlauncher.layoutimport.InstalledAppIndex
@@ -75,8 +77,10 @@ import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Reason
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Step
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportWriter
 import com.ilieinc.harborlauncher.layoutimport.PageRole
+import com.ilieinc.harborlauncher.layoutimport.byGemini
 import com.ilieinc.harborlauncher.layoutimport.core.Cell
 import com.ilieinc.harborlauncher.layoutimport.core.NameMatcher
+import com.ilieinc.harborlauncher.sync.FirebaseConfig
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
 import com.ilieinc.harborlauncher.ui.preferences.components.AppItem
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroup
@@ -113,7 +117,7 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         when (val phase = state.phase) {
-            Phase.Idle -> IntroSection(onPick = pick)
+            Phase.Idle -> IntroSection(state.gemini, onGemini = session::setGemini, onPick = pick)
 
             is Phase.Working -> WorkingSection(phase.step)
 
@@ -164,7 +168,7 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                     title = stringResource(R.string.layout_import_pick_app, entry.label),
                     initialQuery = entry.label,
                     onPick = {
-                        session.setEntry(target.pageId, target.cell, entry.copy(appKey = it, confidence = 1f))
+                        session.setEntry(target.pageId, target.cell, entry.copy(appKey = it, confidence = 1f, byGemini = false))
                         editing = null
                     },
                     onRemove = {
@@ -184,7 +188,7 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
                         widget = entry,
                         onPick = { key ->
                             val picked = widgets[key]
-                            session.setEntry(target.pageId, target.cell, entry.copy(widgetKey = key, confidence = 1f, label = picked?.label ?: entry.label))
+                            session.setEntry(target.pageId, target.cell, entry.copy(widgetKey = key, confidence = 1f, label = picked?.label ?: entry.label, byGemini = false))
                             editing = null
                         },
                         onRemove = {
@@ -215,14 +219,45 @@ fun LayoutImportPreferences(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun IntroSection(onPick: () -> Unit) {
-    PreferenceGroup(description = stringResource(R.string.layout_import_privacy)) {
+private fun IntroSection(gemini: GeminiMode, onGemini: (GeminiMode) -> Unit, onPick: () -> Unit) {
+    val privacy = if (gemini == GeminiMode.ON_DEVICE_OR_CLOUD) R.string.layout_import_privacy_cloud else R.string.layout_import_privacy
+    PreferenceGroup(description = stringResource(privacy)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.layout_import_intro), style = MaterialTheme.typography.bodyMedium)
+            GeminiChips(gemini, onGemini)
             Button(onClick = onPick, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.layout_import_pick))
             }
         }
+    }
+}
+
+/** Whether Gemini checks the unsure items after the matcher, and whether it may use the cloud. */
+@Composable
+private fun GeminiChips(gemini: GeminiMode, onGemini: (GeminiMode) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.layout_import_gemini), style = MaterialTheme.typography.labelLarge)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = gemini == GeminiMode.OFF, onClick = { onGemini(GeminiMode.OFF) }, label = { Text(stringResource(R.string.layout_import_gemini_off)) })
+            FilterChip(selected = gemini == GeminiMode.ON_DEVICE, onClick = { onGemini(GeminiMode.ON_DEVICE) }, label = { Text(stringResource(R.string.layout_import_gemini_device)) })
+            FilterChip(
+                selected = gemini == GeminiMode.ON_DEVICE_OR_CLOUD,
+                onClick = { onGemini(GeminiMode.ON_DEVICE_OR_CLOUD) },
+                enabled = FirebaseConfig.isConfigured,
+                label = { Text(stringResource(R.string.layout_import_gemini_cloud)) },
+            )
+        }
+        Text(
+            stringResource(
+                when (gemini) {
+                    GeminiMode.OFF -> R.string.layout_import_gemini_off_description
+                    GeminiMode.ON_DEVICE -> R.string.layout_import_gemini_device_description
+                    GeminiMode.ON_DEVICE_OR_CLOUD -> R.string.layout_import_gemini_cloud_description
+                },
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -233,6 +268,7 @@ private fun WorkingSection(step: Step) {
         Step.READING_MEDIA -> R.string.layout_import_step_media
         Step.RECOGNIZING -> R.string.layout_import_step_ocr
         Step.MATCHING -> R.string.layout_import_step_matching
+        Step.ASKING_GEMINI -> R.string.layout_import_step_gemini
         Step.APPLYING -> R.string.layout_import_step_applying
     }
     Row(
@@ -310,6 +346,7 @@ private fun ReviewSection(
                     label = { Text(stringResource(R.string.layout_import_mode_add)) },
                 )
             }
+            GeminiChips(state.gemini, session::setGemini)
         }
     }
 
@@ -328,6 +365,25 @@ private fun ReviewSection(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        state.geminiOutcome?.let { outcome ->
+            val text = when (outcome) {
+                is GeminiOutcome.Checked -> pluralStringResource(
+                    if (outcome.cloud) R.plurals.layout_import_gemini_checked_cloud else R.plurals.layout_import_gemini_checked,
+                    outcome.changed,
+                    outcome.changed,
+                    outcome.asked,
+                )
+
+                GeminiOutcome.NothingToCheck -> stringResource(R.string.layout_import_gemini_nothing)
+
+                GeminiOutcome.Downloading -> stringResource(R.string.layout_import_gemini_downloading)
+
+                GeminiOutcome.Unavailable -> stringResource(R.string.layout_import_gemini_unavailable)
+
+                GeminiOutcome.Failed -> stringResource(R.string.layout_import_gemini_failed)
+            }
+            Text(text, style = MaterialTheme.typography.bodySmall, color = if (outcome is GeminiOutcome.Checked && outcome.changed > 0) GeminiColor else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (unmatched > 0) {
             Text(
                 pluralStringResource(R.plurals.layout_import_unmatched, unmatched, unmatched),
@@ -456,8 +512,9 @@ private fun PageCard(
     }
 }
 
-/** Colours for a box: recognised, or waiting for the user. */
+/** Colours for a box: recognised, or picked by Gemini (worth a look); red waits for the user. */
 private val MatchedColor = Color(0xFF3DDC84)
+private val GeminiColor = Color(0xFF4C8DF6)
 
 /**
  * The page's screenshot with a box over everything read off it: green when recognised, red when
@@ -523,7 +580,11 @@ private fun OverlayBox(
         is DraftEntry.Folder -> true
         is DraftEntry.Widget -> entry.widgetKey != null
     }
-    val color = if (matched) MatchedColor else MaterialTheme.colorScheme.error
+    val color = when {
+        !matched -> MaterialTheme.colorScheme.error
+        entry.byGemini -> GeminiColor
+        else -> MatchedColor
+    }
     val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier

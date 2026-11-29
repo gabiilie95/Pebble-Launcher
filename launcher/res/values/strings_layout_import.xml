@@ -5,6 +5,27 @@
     <string name="layout_import_description">Copy another launcher\'s home screen</string>
     <string name="layout_import_intro">Take screenshots of each home screen page of your old launcher, or record your screen while you swipe through the pages and open your folders. Harbor reads the app names and icons, shows you what it found, and sets up the same layout here.</string>
     <string name="layout_import_privacy">Everything is read on this device. Your screenshots and recordings are never uploaded.</string>
+    <string name="layout_import_privacy_cloud">Everything is read on this device. When this phone has no Gemini Nano, the screenshots are sent to Gemini in the cloud (Google) to check unsure items.</string>
+    <string name="layout_import_gemini">Check unsure items with Gemini</string>
+    <string name="layout_import_gemini_off">Off</string>
+    <string name="layout_import_gemini_device">On this phone</string>
+    <string name="layout_import_gemini_cloud">Also in the cloud</string>
+    <string name="layout_import_gemini_off_description">Only Harbor\'s own matching is used.</string>
+    <string name="layout_import_gemini_device_description">Gemini Nano looks at each screenshot and picks the app or widget for items Harbor is unsure about. Needs a phone with Gemini Nano; nothing leaves the phone.</string>
+    <string name="layout_import_gemini_cloud_description">Uses Gemini Nano when this phone has it. Otherwise the screenshots are sent to Gemini in the cloud, which works on any phone.</string>
+    <string name="layout_import_step_gemini">Checking unsure items with Gemini…</string>
+    <plurals name="layout_import_gemini_checked">
+        <item quantity="one">Gemini on this phone picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+        <item quantity="other">Gemini on this phone picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+    </plurals>
+    <plurals name="layout_import_gemini_checked_cloud">
+        <item quantity="one">Gemini picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+        <item quantity="other">Gemini picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+    </plurals>
+    <string name="layout_import_gemini_nothing">Gemini was not needed: nothing was unsure.</string>
+    <string name="layout_import_gemini_downloading">Gemini Nano is downloading to this phone. It will help with your next import.</string>
+    <string name="layout_import_gemini_unavailable">This phone has no Gemini Nano, so Gemini did not check this import. Choose \"Also in the cloud\" to use Gemini in the cloud.</string>
+    <string name="layout_import_gemini_failed">Gemini could not check this import. Everything else is as Harbor matched it.</string>
     <string name="layout_import_pick">Choose screenshots or recordings</string>
     <string name="layout_import_pick_other">Choose different screenshots</string>
 
@@ -45,7 +66,7 @@
     <string name="layout_import_summary">%1$d items on %2$d pages, fitted to this device\'s grid.</string>
     <string name="layout_import_apply">Apply to home screen</string>
 
-    <string name="layout_import_legend">Green boxes were recognised. Tap a red box to choose what it is, or any box to change it.</string>
+    <string name="layout_import_legend">Green boxes were recognised, blue ones were picked by Gemini. Tap a red box to choose what it is, or any box to change it.</string>
     <string name="layout_import_not_on_screenshot">Also added to this page</string>
     <plurals name="layout_import_found">
         <item quantity="one">Found %1$d item</item>

@@ -32,7 +32,7 @@ class LayoutImportSession(context: Context) {
         data class Failed(val reason: Reason) : Phase
     }
 
-    enum class Step { LOADING_APPS, READING_MEDIA, RECOGNIZING, MATCHING, APPLYING }
+    enum class Step { LOADING_APPS, READING_MEDIA, RECOGNIZING, MATCHING, ASKING_GEMINI, APPLYING }
     enum class Reason { NOTHING_READ, NO_LABELS, APPLY_FAILED }
 
     data class State(
@@ -40,9 +40,19 @@ class LayoutImportSession(context: Context) {
         val columnsHint: Int? = null,
         val mode: LayoutImportWriter.Mode = LayoutImportWriter.Mode.REPLACE,
         val canUndo: Boolean = false,
+        val gemini: GeminiMode = GeminiMode.ON_DEVICE,
+        /** What the Gemini check did for the draft under review, if it ran. */
+        val geminiOutcome: GeminiOutcome? = null,
     )
 
-    private val _state = MutableStateFlow(State(canUndo = LayoutImportWriter.hasUndo(appContext)))
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow(
+        State(
+            canUndo = LayoutImportWriter.hasUndo(appContext),
+            gemini = runCatching { GeminiMode.valueOf(prefs.getString(PREF_GEMINI, null) ?: "") }.getOrDefault(GeminiMode.ON_DEVICE),
+        ),
+    )
+    private val gemini = ImportGemini(appContext)
     val state: StateFlow<State> = _state
 
     private var index: InstalledAppIndex? = null
@@ -84,11 +94,35 @@ class LayoutImportSession(context: Context) {
 
     fun setMode(mode: LayoutImportWriter.Mode) = _state.update { it.copy(mode = mode) }
 
+    /** Turning Gemini on (or allowing the cloud) while reviewing checks the current draft right away. */
+    fun setGemini(mode: GeminiMode) {
+        prefs.edit().putString(PREF_GEMINI, mode.name).apply()
+        _state.update { it.copy(gemini = mode, geminiOutcome = if (mode == GeminiMode.OFF) null else it.geminiOutcome) }
+        val draft = (_state.value.phase as? Phase.Review)?.draft ?: return
+        if (mode != GeminiMode.OFF) scope.launch { setPhase(Phase.Review(askGemini(draft))) }
+    }
+
+    private suspend fun askGemini(draft: ImportDraft): ImportDraft {
+        val mode = _state.value.gemini
+        val apps = index ?: return draft
+        if (mode == GeminiMode.OFF) return draft
+        setPhase(Phase.Working(Step.ASKING_GEMINI))
+        val (checked, outcome) = try {
+            gemini.check(draft, mode, apps, widgetIndex)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Gemini check failed", t)
+            draft to GeminiOutcome.Failed
+        }
+        _state.update { it.copy(geminiOutcome = outcome) }
+        return checked
+    }
+
     private suspend fun rebuild() {
         val analyzer = analyzer ?: return
         setPhase(Phase.Working(Step.MATCHING))
         val draft = withContext(Dispatchers.Default) { analyzer.buildDraft(recognized, _state.value.columnsHint) }
             .let { matchWidgets(it) }
+            .let { askGemini(it) }
         val hasItems = draft.pages.any { it.items.isNotEmpty() } || draft.dock.isNotEmpty()
         setPhase(if (hasItems) Phase.Review(draft) else Phase.Failed(Reason.NO_LABELS))
     }
@@ -197,7 +231,7 @@ class LayoutImportSession(context: Context) {
 
     fun reset() {
         recognized = emptyList()
-        setPhase(Phase.Idle)
+        _state.update { it.copy(phase = Phase.Idle, geminiOutcome = null) }
     }
 
     fun close() {
@@ -212,5 +246,8 @@ class LayoutImportSession(context: Context) {
 
         /** Widgets offered first when the user picks one. */
         const val SUGGESTIONS = 12
+
+        const val PREFS = "harbor_layout_import"
+        const val PREF_GEMINI = "gemini"
     }
 }
