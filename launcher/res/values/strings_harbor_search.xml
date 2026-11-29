@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Names of the system settings pages that drawer search can open (see SettingsIndex). -->
+<resources>
+    <string name="harbor_setting_wifi">Wi‑Fi</string>
+    <string name="harbor_setting_network">Network &amp; internet</string>
+    <string name="harbor_setting_mobile_data">Mobile data usage</string>
+    <string name="harbor_setting_hotspot">Hotspot &amp; tethering</string>
+    <string name="harbor_setting_airplane">Airplane mode</string>
+    <string name="harbor_setting_bluetooth">Bluetooth</string>
+    <string name="harbor_setting_connected_devices">Connected devices</string>
+    <string name="harbor_setting_nfc">NFC</string>
+    <string name="harbor_setting_cast">Cast</string>
+    <string name="harbor_setting_vpn">VPN</string>
+    <string name="harbor_setting_display">Display</string>
+    <string name="harbor_setting_dark_theme">Dark theme</string>
+    <string name="harbor_setting_night_light">Night Light</string>
+    <string name="harbor_setting_wallpaper">Wallpaper &amp; style</string>
+    <string name="harbor_setting_sound">Sound &amp; vibration</string>
+    <string name="harbor_setting_notifications">Notifications</string>
+    <string name="harbor_setting_dnd">Do Not Disturb</string>
+    <string name="harbor_setting_apps">Apps</string>
+    <string name="harbor_setting_default_apps">Default apps</string>
+    <string name="harbor_setting_battery">Battery</string>
+    <string name="harbor_setting_battery_saver">Battery Saver</string>
+    <string name="harbor_setting_storage">Storage</string>
+    <string name="harbor_setting_location">Location</string>
+    <string name="harbor_setting_security">Security</string>
+    <string name="harbor_setting_privacy">Privacy</string>
+    <string name="harbor_setting_accounts">Passwords &amp; accounts</string>
+    <string name="harbor_setting_accessibility">Accessibility</string>
+    <string name="harbor_setting_languages">Languages</string>
+    <string name="harbor_setting_keyboard">Keyboard</string>
+    <string name="harbor_setting_date_time">Date &amp; time</string>
+    <string name="harbor_setting_developer">Developer options</string>
+    <string name="harbor_setting_about">About phone</string>
+    <string name="harbor_setting_system_update">System update</string>
+    <string name="harbor_setting_print">Printing</string>
+    <string name="harbor_setting_all">Settings</string>
+</resources>

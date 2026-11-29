@@ -30,9 +30,12 @@ import com.ilieinc.harborlauncher.search.algorithms.engine.provider.FileSearchPr
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.HistorySearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.SettingsSearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.ShortcutSearchProvider
+import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.AppMatcher
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.AppSearchProvider
+import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.MatchType
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.CustomWebSearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.WebSuggestionProvider
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -66,7 +69,7 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
         modelRetryJob?.cancel()
         modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
             val appResults = appSearchProvider.search(context, query, apps)
-            val shortcutResults = shortcutSearchProvider.search(context, appResults)
+            val shortcutResults = shortcutSearchProvider.search(context, appResults, query) // [Harbor] query: cross-app actions
 
             currentJob?.cancel()
             currentJob = coroutineScope.launch {
@@ -92,7 +95,8 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
 
                     val searchTargets = translateToSearchTargets(allResults)
                     // [Harbor] No app or calculator match: Enter runs the web search.
-                    if (appResults.isEmpty() && calcResult.isNullOrEmpty()) {
+                    // A typo-tolerant (fuzzy) app match alone does not count, so "weather" still searches the web.
+                    if (!hasStrongAppMatch(appResults, query) && calcResult.isNullOrEmpty()) {
                         setWebSearchQuickLaunch(searchTargets)
                     }
                     setFirstItemQuickLaunch(searchTargets)
@@ -140,6 +144,12 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                 }
             }
         }
+    }
+
+    // [Harbor]
+    private fun hasStrongAppMatch(appResults: List<SearchResult.App>, query: String): Boolean {
+        val q = query.trim().lowercase(Locale.getDefault())
+        return appResults.any { AppMatcher.match(it.data.title.toString(), q).type != MatchType.FUZZY }
     }
 
     override fun cancel(interruptActiveRequests: Boolean) {

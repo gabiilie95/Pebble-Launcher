@@ -180,7 +180,7 @@ class SearchTargetFactory(
         }
 
         val bitmap = createSmallSearchResultBitmap(context, R.drawable.ic_setting)
-        val actionBuilder = SearchActionCompat.Builder(id, SettingsTarget.formatSettingTitle(info.name))
+        val actionBuilder = SearchActionCompat.Builder(id, info.label ?: SettingsTarget.formatSettingTitle(info.name)) // [Harbor] label
             .setIcon(Icon.createWithAdaptiveBitmap(bitmap))
             .setIntent(intent)
             .build()

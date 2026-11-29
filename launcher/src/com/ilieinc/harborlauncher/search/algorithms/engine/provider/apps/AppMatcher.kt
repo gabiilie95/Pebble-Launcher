@@ -37,6 +37,7 @@ internal enum class MatchType(val priority: Int) {
  */
 internal object AppMatcher {
     private const val FUZZY_SCORE_CUTOFF = 65
+    private const val MIN_FUZZY_QUERY_LENGTH = 3 // [Harbor]
 
     fun match(appName: String, query: String): MatchResult {
         val app = appName.lowercase(Locale.getDefault())
@@ -79,6 +80,8 @@ internal object AppMatcher {
         }
 
         // Rule 6: Fuzzy Search
+        // [Harbor] Not for one- or two-letter queries, where almost every name scores above the cutoff.
+        if (query.length < MIN_FUZZY_QUERY_LENGTH) return MatchResult(0f, MatchType.NO_MATCH)
         val fuzzyWhole = FuzzySearch.ratio(app, query)
         // Avoid re-calculating max if no tokens exist
         val fuzzyToken = if (tokens.isEmpty()) 0 else tokens.maxOfOrNull { FuzzySearch.ratio(it, query) } ?: 0
