@@ -28,6 +28,7 @@ import com.ilieinc.harborlauncher.ui.preferences.components.controls.SwitchPrefe
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.WarningPreference
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroup
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceLayout
+import com.ilieinc.harborlauncher.update.FeedUpdater
 import com.ilieinc.harborlauncher.update.HarborUpdater
 import com.ilieinc.harborlauncher.update.HarborUpdater.Reason
 import com.ilieinc.harborlauncher.update.HarborUpdater.Status
@@ -44,6 +45,7 @@ fun AppUpdatesPreferences(modifier: Modifier = Modifier) {
     val scope = rememberCoroutineScope()
     val prefs = remember { UpdatePrefs(context) }
     val status by HarborUpdater.status.collectAsState()
+    val feedStatus by FeedUpdater.status.collectAsState()
 
     var autoCheck by remember { mutableStateOf(prefs.autoCheck) }
     var autoDownload by remember { mutableStateOf(prefs.autoDownload) }
@@ -55,6 +57,10 @@ fun AppUpdatesPreferences(modifier: Modifier = Modifier) {
         onPauseOrDispose { }
     }
     val canNotify = remember(resumeCount) { UpdateNotifications.canPost(context) }
+    val feedVersion = remember(resumeCount) {
+        FeedUpdater.refresh(context)
+        FeedUpdater.installedVersion(context)
+    }
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         resumeCount++
     }
@@ -113,6 +119,40 @@ fun AppUpdatesPreferences(modifier: Modifier = Modifier) {
                 is Status.SignatureMismatch -> WarningPreference(text = stringResource(R.string.app_updates_signature_mismatch))
 
                 else -> Unit
+            }
+        }
+
+        if (!installed.isDevBuild && installed.releaseTag.isNotBlank()) {
+            PreferenceGroup {
+                val needsFeed = FeedUpdater.needsUpdate(context)
+                ClickablePreference(
+                    label = stringResource(R.string.app_updates_feed_label),
+                    subtitle = when {
+                        !needsFeed -> stringResource(R.string.app_updates_feed_up_to_date, installed.releaseTag)
+                        feedStatus is FeedUpdater.Status.Working -> stringResource(R.string.app_updates_feed_working)
+                        feedStatus is FeedUpdater.Status.ReadyToInstall -> stringResource(R.string.app_updates_feed_ready)
+                        feedStatus is FeedUpdater.Status.Failed -> stringResource(R.string.app_updates_feed_failed)
+                        feedVersion == null -> stringResource(R.string.app_updates_feed_missing)
+                        else -> stringResource(R.string.app_updates_feed_outdated, feedVersion)
+                    },
+                    onClick = {
+                        when {
+                            !needsFeed -> com.ilieinc.harborlauncher.HarborFeed.openStatus(context)
+
+                            feedStatus is FeedUpdater.Status.ReadyToInstall -> context.startActivity(
+                                Intent(context, UpdateInstallActivity::class.java).putExtra(UpdateInstallActivity.EXTRA_FEED, true),
+                            )
+
+                            feedStatus !is FeedUpdater.Status.Working -> scope.launch {
+                                if (FeedUpdater.prepare(context) is FeedUpdater.Status.ReadyToInstall) {
+                                    context.startActivity(
+                                        Intent(context, UpdateInstallActivity::class.java).putExtra(UpdateInstallActivity.EXTRA_FEED, true),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                )
             }
         }
 
