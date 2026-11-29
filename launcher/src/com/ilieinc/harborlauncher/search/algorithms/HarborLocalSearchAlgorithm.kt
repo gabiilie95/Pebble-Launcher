@@ -175,15 +175,14 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
     }
 
     // [Harbor]
-    private fun providerFlow(provider: SearchProvider, query: String): Flow<List<SearchResult>> =
-        if (provider === WebSuggestionProvider) {
-            flow {
-                delay(WEB_DEBOUNCE_MS)
-                emitAll(provider.search(context, query))
-            }
-        } else {
-            provider.search(context, query)
+    private fun providerFlow(provider: SearchProvider, query: String): Flow<List<SearchResult>> = if (provider === WebSuggestionProvider) {
+        flow {
+            delay(WEB_DEBOUNCE_MS)
+            emitAll(provider.search(context, query))
         }
+    } else {
+        provider.search(context, query)
+    }
 
     override fun doZeroStateSearch(callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
         modelRetryJob?.cancel()
