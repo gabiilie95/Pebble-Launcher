@@ -36,7 +36,7 @@ import com.android.quickstep.RecentsModel
 import com.google.android.msdl.data.model.FeedbackLevel
 import com.google.android.msdl.domain.MSDLPlayer
 import com.ilieinc.harborlauncher.HarborLauncher
-import com.ilieinc.harborlauncher.font.FontCache
+import com.ilieinc.harborlauncher.font.SystemDefaultFont
 import com.ilieinc.harborlauncher.util.getApkVersionComparison
 import com.ilieinc.harborlauncher.util.isGestureNavContractCompatible
 import com.ilieinc.harborlauncher.util.isOnePlusStock
@@ -139,12 +139,13 @@ class PreferenceManager @Inject constructor(
 
     val recentActionOrder = StringPref("pref_recentActionOrder", "0,1,2,3,4", recreate)
 
-    private val fontCache = FontCache.INSTANCE.get(context)
-    val fontWorkspace = FontPref("pref_workspaceFont", fontCache.uiText, recreate)
-    val fontHeading = FontPref("pref_fontHeading", fontCache.uiRegular, recreate)
-    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", fontCache.uiMedium, recreate)
-    val fontBody = FontPref("pref_fontBody", fontCache.uiText, recreate)
-    val fontBodyMedium = FontPref("pref_fontBodyMedium", fontCache.uiTextMedium, recreate)
+    // [Harbor] Every font slot follows the system font by default, like Pixel Launcher.
+    private val systemDefaultFont = SystemDefaultFont(context)
+    val fontWorkspace = FontPref("pref_workspaceFont", systemDefaultFont, recreate)
+    val fontHeading = FontPref("pref_fontHeading", systemDefaultFont, recreate)
+    val fontHeadingMedium = FontPref("pref_fontHeadingMedium", systemDefaultFont, recreate)
+    val fontBody = FontPref("pref_fontBody", systemDefaultFont, recreate)
+    val fontBodyMedium = FontPref("pref_fontBodyMedium", systemDefaultFont, recreate)
 
     // TODO REMOVE
     val deviceSearch = BoolPref("device_search", false, recreate)

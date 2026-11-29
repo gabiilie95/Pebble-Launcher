@@ -47,6 +47,7 @@ import com.android.launcher3.R
 import com.android.launcher3.util.MSDLPlayerWrapper
 import com.google.android.msdl.data.model.MSDLToken
 import com.ilieinc.harborlauncher.font.FontCache
+import com.ilieinc.harborlauncher.font.SystemDefaultFont
 import com.ilieinc.harborlauncher.font.googlefonts.GoogleFontsListing
 import com.ilieinc.harborlauncher.preferences.BasePreferenceManager
 import com.ilieinc.harborlauncher.preferences.PreferenceAdapter
@@ -75,6 +76,8 @@ fun FontSelection(
     val customFonts by remember { FontCache.INSTANCE.get(context).customFonts }.collectAsStateWithLifecycle(initialValue = emptyList())
     val items by produceState(initialValue = emptyList<FontCache.Family>()) {
         val list = mutableListOf<FontCache.Family>()
+        // [Harbor] "System default" (the default) leaves every view on the platform's font.
+        list.add(FontCache.Family(SystemDefaultFont(context)))
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif")))
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif-medium")))
         list.add(FontCache.Family(FontCache.SystemFont("sans-serif-condensed")))

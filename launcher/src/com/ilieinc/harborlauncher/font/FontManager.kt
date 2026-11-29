@@ -29,8 +29,6 @@ class FontManager @Inject constructor(
 
     private val specMap = createFontMap()
 
-    private val variableFonts = mutableMapOf<String, FontCache.Font>()
-
     private fun createFontMap(): Map<Int, FontSpec> {
         val sansSerif = Typeface.SANS_SERIF
         val sansSerifMedium = Typeface.create("sans-serif-medium", Typeface.NORMAL)
@@ -52,7 +50,6 @@ class FontManager @Inject constructor(
             var fontType = -1
             var fontWeight = -1
             var ap = -1
-            var fontFamily: String? = null
             context.obtainStyledAttributes(
                 attrs,
                 R.styleable.CustomFont,
@@ -60,9 +57,6 @@ class FontManager @Inject constructor(
                 fontType = a.getResourceId(R.styleable.CustomFont_customFontType, -1)
                 fontWeight = a.getInt(R.styleable.CustomFont_customFontWeight, -1)
                 ap = a.getResourceId(R.styleable.CustomFont_android_textAppearance, -1)
-            }
-            context.obtainStyledAttributes(attrs, FONT_FAMILY_ATTR).use { a ->
-                fontFamily = a.getString(0)
             }
 
             if (ap != -1) {
@@ -74,22 +68,11 @@ class FontManager @Inject constructor(
                         fontWeight = a.getInt(R.styleable.CustomFont_customFontWeight, -1)
                     }
                 }
-                if (fontFamily == null) {
-                    context.obtainStyledAttributes(ap, FONT_FAMILY_ATTR).use { a ->
-                        fontFamily = a.getString(0)
-                    }
-                }
             }
 
-            val gsfAxes = GoogleSansFlexVariableFont.axesFor(fontFamily)
-            if (gsfAxes != null) {
-                val font = variableFonts.getOrPut(fontFamily!!) {
-                    fontCache.googleSansFlexVariable(gsfAxes)
-                }
-                applyFont(textView, font)
-                return
-            }
-
+            // [Harbor] AOSP `variable-*` and `google-sans*` families are left to the platform, which
+            // resolves them to Google Sans on Pixels and to the device's UI font elsewhere. The bundled
+            // Google Sans Flex is only used when the user picks it.
             if (fontType != -1) {
                 setCustomFont(textView, fontType, fontWeight)
             }
@@ -100,7 +83,10 @@ class FontManager @Inject constructor(
     @JvmOverloads
     fun setCustomFont(textView: TextView, @IdRes type: Int, style: Int = -1) {
         val spec = specMap[type] ?: return
-        applyFont(textView, spec.font.createWithWeight(style), spec.fallback)
+        val font = spec.font
+        // [Harbor] System default: keep whatever font the view already has from the platform.
+        if (isSystemDefault(font)) return
+        applyFont(textView, font.createWithWeight(style), spec.fallback)
     }
 
     private fun applyFont(textView: TextView, font: FontCache.Font, fallback: Typeface? = null) {
@@ -112,6 +98,14 @@ class FontManager @Inject constructor(
             }
         }
     }
+
+    /**
+     * [Harbor] True for the "System default" choice, and for the bundled Google Sans Flex values that
+     * older builds saved as their defaults (so upgraded installs also follow the system font).
+     */
+    private fun isSystemDefault(font: FontCache.Font): Boolean = font is SystemDefaultFont ||
+        font == fontCache.uiText || font == fontCache.uiRegular ||
+        font == fontCache.uiMedium || font == fontCache.uiTextMedium
 
     override fun close() {
         TODO("Not yet implemented")
@@ -126,7 +120,5 @@ class FontManager @Inject constructor(
     companion object {
         @JvmField
         val INSTANCE = DaggerSingletonObject(LauncherAppComponent::getFontManager)
-
-        private val FONT_FAMILY_ATTR = intArrayOf(android.R.attr.fontFamily)
     }
 }
