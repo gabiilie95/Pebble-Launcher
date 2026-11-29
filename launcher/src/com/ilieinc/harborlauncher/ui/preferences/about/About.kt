@@ -203,23 +203,14 @@ fun About(
         preferenceGroupItems(
             items = uiState.coreTeam,
             isFirstChild = false,
-            heading = { stringResource(id = R.string.harbor_lawnchair_team) }, // [Harbor] credit upstream
+            heading = { stringResource(id = R.string.harbor_created_by) }, // [Harbor] Harbor's creator
             key = { _, it -> it.name },
         ) { _, it ->
             ContributorRow(
                 member = it,
             )
         }
-        preferenceGroupItems(
-            items = uiState.supportAndPr,
-            isFirstChild = false,
-            heading = { stringResource(id = R.string.support_and_pr) },
-            key = { _, it -> it.name },
-        ) { _, it ->
-            ContributorRow(
-                member = it,
-            )
-        }
+        // [Harbor] Lawnchair's individual contributor lists are replaced by a single team credit below.
         preferenceGroupItems(
             items = uiState.bottomLinks,
             isFirstChild = false,

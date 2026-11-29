@@ -4,8 +4,9 @@
     <string name="harbor_releases">Releases</string>
     <string name="harbor_report_issue">Issues</string>
     <string name="harbor_upstream_heading">Based on Lawnchair</string>
-    <string name="harbor_lawnchair_team">Lawnchair team</string>
-    <string name="harbor_lawnchair_github">Lawnchair on GitHub</string>
+    <string name="harbor_created_by">Created by</string>
+    <string name="harbor_role_creator">Creator and developer</string>
+    <string name="harbor_lawnchair_team">The Lawnchair team</string>
     <string name="harbor_lawnchair_website">Lawnchair website</string>
     <string name="harbor_lawnchair_license">Licence: Apache 2.0 (Lawnchair and AOSP Launcher3)</string>
     <string name="harbor_font_system_default">System default</string>
