@@ -221,7 +221,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
 
     // ------------------------------------------------------------------ cleanup
 
-    /** Removes a group's synced layout (metadata and chunks). The group document itself is removed via [persist]. */
+    /** Removes a group's synced layout and wallpaper (metadata and chunks). The group document itself is removed via [persist]. */
     suspend fun deleteGroupData(uid: String, groupId: String) {
         val chunkDocs = chunks(uid, groupId).get().await().documents
         for (part in chunkDocs.chunked(400)) {
@@ -230,9 +230,11 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
             batch.commit().await()
         }
         stateDoc(uid, groupId).delete().await()
+        // The group's shared wallpaper lives next to its layout.
+        WallpaperStore(db).deleteGroupData(uid, groupId)
     }
 
-    /** Deletes everything this account has in the cloud: all groups' layouts, groups, and device records. */
+    /** Deletes everything this account has in the cloud: all groups' layouts and wallpapers, groups, and device records. */
     suspend fun deleteEverything(uid: String) {
         val account = loadAccount(uid)
         for (group in account.groups) deleteGroupData(uid, group.id)

@@ -178,6 +178,12 @@ Harbor lands in `build/outputs/apk/` and Harbor Feed in `harbor-feed/build/outpu
 | `firebase/firestore.rules` | Firestore security rules |
 | `src/`, `quickstep/` | The Launcher3 core |
 
+## 💛 Support Harbor
+
+Harbor is free and always will be: no ads, no paywalls, nothing locked. If you'd like to say thanks, you can
+[**buy me a coffee on Ko-fi**](https://ko-fi.com/gabiilie95). Tips are optional and unlock nothing. On the Google Play
+version you can also tip from **Settings → About → Support Harbor**.
+
 ## 🙏 Credits and licence
 
 Harbor is created and developed by **Gabriel Ilie** ([@gabiilie95](https://github.com/gabiilie95)). It is an

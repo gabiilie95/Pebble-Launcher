@@ -91,7 +91,10 @@ class HarborBackup(
         DeviceGridState(info.gridState).writeToPrefs(context, true)
 
         val dbController = ModelDbController(context)
+        // [Harbor] Work profile items would be deleted by the restore on a device that did not write the layout.
+        val workItems = KeepWorkProfileItems.beforeRestore(dbController.db)
         RestoreDbTask.performRestore(context, dbController)
+        KeepWorkProfileItems.afterRestore(context, dbController.db, workItems)
         // [Harbor] Apps missing on this device stay as placeholder icons that open the Play Store.
         MissingAppPlaceholders.keepMissingApps(dbController.db)
         // [Harbor] Widgets already set up on this device keep their id and settings instead of asking for setup.

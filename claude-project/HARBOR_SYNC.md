@@ -28,7 +28,8 @@ package name, so register exactly that.
    (paste them in the console's Rules tab, or `cd firebase && firebase deploy --only firestore:rules`).
    Republish them whenever they change. (The 2026-11-29 rules add the device `formFactor` field. With older rules the
    app notices the rejection and writes device records without it, so sync keeps working, but device types are not
-   shared until the rules are republished.)
+   shared until the rules are republished. The 2026-11-30 rules add the group wallpaper; with older rules wallpaper
+   sync shows "needs the updated Firestore rules" and the layout keeps syncing.)
    Skipping this step makes sync fail even though sign-in works: the Firestore SDK reports it as "offline".
    Harbor checks the project when that happens and says "Cloud Firestore is not set up" instead.
 4. Copy `firebase.properties.example` to `firebase.properties` (git-ignored) and fill it in. The three values are in
@@ -80,7 +81,17 @@ Settings → **Cloud sync** → sign in.
 ## How it behaves
 
 * **What syncs**: the home screen layout (apps, folders, widgets, dock) and launcher settings, using Lawnchair's own
-  backup format (layout database, preferences, icon overrides). The wallpaper is not synced.
+  backup format (layout database, preferences, icon overrides).
+* **Wallpaper** (Cloud sync › Wallpaper, on by default): each group shares one home and lock screen wallpaper.
+  * Harbor notices a new wallpaper through Android's wallpaper ids. To upload one set anywhere (Wallpaper & style,
+    Photos, ...) it needs permission to read the wallpaper; without it, **Choose a wallpaper to share** sets a photo
+    from the photo picker and shares it. The Play Store build has no such permission, so it always uses the picker.
+  * The image is uploaded uncropped (JPEG, at most 3200 px on the long side and 4 MB) and each device fits it to its
+    own screen, so a phone and an unfolded foldable both fill their screens.
+  * The lock screen follows the home screen unless it has its own wallpaper, which then syncs separately.
+  * Live wallpapers are apps and a launcher cannot set them: other devices show **Set live wallpaper: …**, which
+    opens the system preview (or the Play Store if the app is missing).
+  * The most recent change wins. A device joining a group takes the group's wallpaper.
 * **Restoring on a different device** goes through Launcher3's restore path: the layout is re-fitted to that device's
   grid, and widgets may need to be re-added. Apps that are not installed stay in their place as greyed-out
   placeholders with their real icon (like a new Pixel restoring apps): tapping one offers to open its Play Store page
@@ -99,7 +110,7 @@ Settings → **Cloud sync** → sign in.
 * **Gesture navigation and Recents**: no third-party launcher gets the Pixel's system-level swipe-up/Recents
   integration. Lawnchair works around parts of this; see its documentation for what is possible on your Android version.
 * Data is protected by your account and Firestore rules, but it is **not end-to-end encrypted**: it contains the
-  packages on your home screen and your launcher preferences.
+  packages on your home screen, your launcher preferences and, with wallpaper sync on, your wallpaper images.
 * A device that is offline keeps working and catches up the next time it is online.
 
 ## What was added
