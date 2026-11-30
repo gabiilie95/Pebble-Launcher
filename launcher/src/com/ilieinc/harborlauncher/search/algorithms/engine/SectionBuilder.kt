@@ -215,7 +215,8 @@ data object AppsAndShortcutsSectionBuilder : SectionBuilder {
                 targets.addAll(shortcuts.map { factory.createShortcutTarget(it.data) })
             }
         }
-        targets.add(factory.createHeaderTarget(SPACE))
+        // [Harbor] No spacer without apps or shortcuts: it showed as a gap under the search bar.
+        if (targets.isNotEmpty()) targets.add(factory.createHeaderTarget(SPACE))
 
         return targets
     }
