@@ -20,26 +20,36 @@
             android:layout_alignParentStart="true"
             android:layout_alignParentEnd="true" />
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/smartspace_subtitle_group"
+        <!-- [Harbor] Weather, next alarm and DND share one row under the date, like Pixel's At a Glance,
+             instead of stacking the alarm on a third line that the page dots overlapped. -->
+        <LinearLayout
+            android:id="@+id/smartspace_date_subtitle_row"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_below="@+id/date"
-            android:layout_marginTop="@dimen/enhanced_smartspace_subtitle_margin_top">
+            android:layout_marginTop="@dimen/enhanced_smartspace_subtitle_margin_top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-            <include layout="@layout/smartspace_subtitle_pane" />
-        </androidx.constraintlayout.widget.ConstraintLayout>
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/smartspace_subtitle_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content">
 
-        <LinearLayout
-            android:id="@+id/smartspace_extras_group"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_below="@+id/smartspace_subtitle_group"
-            android:layout_marginTop="8dp"
-            android:orientation="horizontal"
-            android:visibility="invisible">
+                <include layout="@layout/smartspace_subtitle_pane" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
 
-            <include layout="@layout/smartspace_extras" />
+            <LinearLayout
+                android:id="@+id/smartspace_extras_group"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/enhanced_smartspace_extras_margin_start"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <include layout="@layout/smartspace_extras" />
+            </LinearLayout>
         </LinearLayout>
     </RelativeLayout>
 </com.ilieinc.harborlauncher.smartspace.BcSmartspaceCard>

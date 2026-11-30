@@ -12,7 +12,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.getSystemService
-import androidx.core.view.isInvisible
 import androidx.core.view.isVisible
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.util.broadcastReceiverFlow
@@ -88,8 +87,8 @@ internal class SmartspaceExtras(
         val showDnd = isDndOn()
         dndIcon?.isVisible = showDnd
 
-        // Invisible, not gone, so the card keeps its height and does not jump when an alarm appears.
-        group.isInvisible = !showAlarm && !showDnd
+        // The row sits next to the weather on the date line, so hiding it never changes the card's height.
+        group.isVisible = showAlarm || showDnd
     }
 
     private fun nextAlarmWithinWindow(): Long? {
