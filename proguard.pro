@@ -6,6 +6,11 @@
 -allowaccessmodification
 -keepattributes InnerClasses, *Annotation*, Signature, SourceFile, LineNumberTable
 
+# [Harbor] Keep class and method names so Crashlytics and Play vitals show readable stack traces without
+# uploading mapping files (the Crashlytics Gradle plugin needs google-services, which Harbor does not use).
+# R8 still shrinks and optimizes; Harbor is open source, so renaming hid nothing.
+-dontobfuscate
+
 # Remove some Kotlin overhead
 -processkotlinnullchecks remove
 

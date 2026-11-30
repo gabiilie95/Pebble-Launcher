@@ -47,6 +47,7 @@ import com.android.launcher3.Utilities
 import com.android.quickstep.RecentsActivity
 import com.android.systemui.shared.system.QuickStepContract
 import com.ilieinc.harborlauncher.backup.HarborBackup
+import com.ilieinc.harborlauncher.crash.CrashReporting
 import com.ilieinc.harborlauncher.flowerpot.Flowerpot
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
@@ -71,6 +72,8 @@ class HarborApp : LauncherApplication() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        // [Harbor] Before the Firestore guard, so a crash the guard recovers from quietly is not reported.
+        CrashReporting.init(this)
         FirestoreCrashGuard.install(this)
         CloudSyncManager.INSTANCE.get(this).start(this)
         // [Harbor] Shared wallpaper for the sync group.

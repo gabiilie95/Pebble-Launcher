@@ -51,12 +51,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.HarborLinks
+import com.ilieinc.harborlauncher.crash.CrashReporting
 import com.ilieinc.harborlauncher.donate.SupportHarborEffects
 import com.ilieinc.harborlauncher.donate.SupportHarborViewModel
 import com.ilieinc.harborlauncher.donate.supportHarborItems
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
 import com.ilieinc.harborlauncher.ui.preferences.components.NavigationActionPreference
+import com.ilieinc.harborlauncher.ui.preferences.components.controls.SwitchPreference
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceDivider
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroupHeading
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroupItem
@@ -230,6 +232,28 @@ fun About(
                 label = stringResource(id = it.labelResId),
                 url = it.url,
             )
+        }
+        // [Harbor] Crash reporting switch (CrashReporting.kt), shown only when the build has Firebase.
+        if (CrashReporting.isAvailable) {
+            item {
+                PreferenceGroupHeading(
+                    stringResource(R.string.crash_reporting_heading),
+                )
+            }
+            item {
+                PreferenceGroupItem {
+                    var crashReports by remember { mutableStateOf(CrashReporting.isEnabled(context)) }
+                    SwitchPreference(
+                        checked = crashReports,
+                        onCheckedChange = {
+                            crashReports = it
+                            CrashReporting.setEnabled(context, it)
+                        },
+                        label = stringResource(R.string.crash_reporting_label),
+                        description = stringResource(R.string.crash_reporting_description),
+                    )
+                }
+            }
         }
         item {
             PreferenceGroupHeading(
