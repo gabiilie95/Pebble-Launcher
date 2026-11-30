@@ -158,7 +158,9 @@ constructor(
                         // If the widget has a configure activity, it is still needs to set it
                         // up, otherwise the widget is ready to go.
                         item.restoreStatus =
-                            if ((appWidgetInfo.configure == null) || isDirectConfig)
+                            // [Harbor] Like Pixel Launcher, a widget whose set-up is optional works without it.
+                            if ((appWidgetInfo.configure == null) || isDirectConfig ||
+                                appWidgetInfo.isConfigurationOptional)
                                 LauncherAppWidgetInfo.RESTORE_COMPLETED
                             else LauncherAppWidgetInfo.FLAG_UI_NOT_READY
                     }
@@ -166,7 +168,8 @@ constructor(
                 }
             } else if (
                 (item.hasRestoreFlag(LauncherAppWidgetInfo.FLAG_UI_NOT_READY) &&
-                    (appWidgetInfo.configure == null))
+                    // [Harbor] Optional set-up counts as none.
+                    (appWidgetInfo.configure == null || appWidgetInfo.isConfigurationOptional))
             ) {
                 // The widget was marked as UI not ready, but there is no configure activity to
                 // update the UI.
