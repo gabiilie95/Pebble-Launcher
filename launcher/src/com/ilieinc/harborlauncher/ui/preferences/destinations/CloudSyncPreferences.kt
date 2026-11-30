@@ -121,6 +121,8 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
         )
     }
 
+    if (group != null) WallpaperSyncSection(syncEnabled = state.enabled)
+
     if (account != null && account.groups.isNotEmpty()) {
         PreferenceGroup(
             heading = stringResource(R.string.cloud_sync_groups_heading),

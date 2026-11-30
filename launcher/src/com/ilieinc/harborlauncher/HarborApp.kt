@@ -51,6 +51,7 @@ import com.ilieinc.harborlauncher.flowerpot.Flowerpot
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
 import com.ilieinc.harborlauncher.sync.FirestoreCrashGuard
+import com.ilieinc.harborlauncher.sync.WallpaperSyncManager
 import com.ilieinc.harborlauncher.ui.ModalBottomSheetContent
 import com.ilieinc.harborlauncher.ui.preferences.destinations.openAppInfo
 import com.ilieinc.harborlauncher.update.UpdateJobService
@@ -72,6 +73,8 @@ class HarborApp : LauncherApplication() {
         instance = this
         FirestoreCrashGuard.install(this)
         CloudSyncManager.INSTANCE.get(this).start(this)
+        // [Harbor] Shared wallpaper for the sync group.
+        WallpaperSyncManager.INSTANCE.get(this).start(this)
         // [Harbor] App update checks (the job service is declared in the harbor flavor's manifest only).
         if (BuildConfig.FLAVOR_channel == "harbor") UpdateJobService.schedule(this)
         QuickStepContract.sRecentsDisabled = !recentsEnabled
