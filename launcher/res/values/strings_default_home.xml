@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor: choosing Harbor as the default home app. Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="default_home_card_title">Harbor isn’t your home app yet</string>
+    <string name="default_home_card_body">Set Harbor as your default home app so the Home button, gestures, recents and widgets all open Harbor.</string>
+    <string name="default_home_set_button">Set as default</string>
+    <string name="default_home_open_settings">Choose in Settings</string>
+
+    <string name="default_home_pref_label">Default home app</string>
+    <string name="default_home_pref_is_harbor">Harbor is your default home app</string>
+    <string name="default_home_pref_other">%1$s is your default home app. Tap to switch to Harbor.</string>
+    <string name="default_home_pref_none">No default home app is set. Tap to choose Harbor.</string>
+
+    <string name="harbor_setup_default_title">Make Harbor your home screen</string>
+    <string name="harbor_setup_default_body">Set Harbor as your default home app, so pressing Home always brings you here. You can change it later in Settings › General.</string>
+</resources>

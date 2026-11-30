@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -62,13 +63,13 @@ import com.ilieinc.harborlauncher.ui.preferences.navigation.HarborSetupRoute
 import com.ilieinc.harborlauncher.ui.preferences.navigation.LayoutImport
 import com.ilieinc.harborlauncher.util.BackHandler
 
-private enum class Step { WELCOME, SIGN_IN, GROUP, LAYOUT, IMPORT, DONE }
+private enum class Step { WELCOME, DEFAULT_HOME, SIGN_IN, GROUP, LAYOUT, IMPORT, DONE }
 
 /**
- * The first-run setup, one step per screen: welcome → sign in with Google → choose or create a
+ * The first-run setup, one step per screen: welcome → make Harbor the default home app → sign in with Google → choose or create a
  * sync group → restore the group's layout (or keep this one) → import from the old launcher → done.
- * Every step can be skipped; steps that do not apply (no Firebase in this build, already signed in,
- * already in a group) are passed over.
+ * Every step can be skipped; steps that do not apply (already the home app, no Firebase in this
+ * build, already signed in, already in a group) are passed over.
  */
 @Composable
 fun HarborSetupScreen(modifier: Modifier = Modifier) {
@@ -80,6 +81,8 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
     var stepName by rememberSaveable { mutableStateOf(Step.WELCOME.name) }
     var history by rememberSaveable { mutableStateOf(listOf<String>()) }
     val step = Step.valueOf(stepName)
+    val isDefaultHome by rememberIsDefaultHome()
+    val setDefaultHome = rememberSetDefaultHome()
 
     fun go(next: Step) {
         if (next == step) return
@@ -110,6 +113,9 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
     }
 
     // Advance on their own once the thing a step waits for has happened.
+    LaunchedEffect(step, isDefaultHome) {
+        if (step == Step.DEFAULT_HOME && isDefaultHome) go(firstSyncStep())
+    }
     LaunchedEffect(step, state.signedIn) {
         if (step == Step.SIGN_IN && state.signedIn) go(Step.GROUP)
     }
@@ -124,8 +130,18 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
                     image = { Image(painterResource(R.drawable.ic_launcher_home_comp), null, Modifier.size(96.dp)) },
                     title = stringResource(R.string.harbor_setup_welcome_title),
                     body = stringResource(R.string.harbor_setup_welcome_body),
-                    primary = stringResource(R.string.harbor_setup_get_started) to { go(firstSyncStep()) },
+                    primary = stringResource(R.string.harbor_setup_get_started) to {
+                        go(if (isDefaultHome) firstSyncStep() else Step.DEFAULT_HOME)
+                    },
                     secondary = stringResource(R.string.harbor_setup_skip) to { close() },
+                )
+
+                Step.DEFAULT_HOME -> SetupPage(
+                    icon = Icons.Rounded.Home,
+                    title = stringResource(R.string.harbor_setup_default_title),
+                    body = stringResource(R.string.harbor_setup_default_body),
+                    primary = stringResource(R.string.default_home_set_button) to setDefaultHome,
+                    secondary = stringResource(R.string.harbor_setup_not_now) to { go(firstSyncStep()) },
                 )
 
                 Step.SIGN_IN -> SetupPage(
