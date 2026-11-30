@@ -14,6 +14,7 @@ import com.android.launcher3.anim.AnimatorListeners.forSuccessCallback
 import com.android.launcher3.anim.PendingAnimation
 import com.android.launcher3.statemanager.StateManager
 import com.android.launcher3.states.StateAnimationConfig
+import com.ilieinc.harborlauncher.allapps.SearchKeyboard
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.patrykmichalik.opto.core.onEach
 
@@ -159,6 +160,6 @@ class SearchBarStateHandler(private val launcher: HarborLauncher) : StateManager
 
     private fun showKeyboard() {
         val editText = launcher.appsView.searchUiManager.editText ?: return
-        editText.showKeyboard()
+        SearchKeyboard.show(editText) // [Harbor] retries when the first request is ignored
     }
 }

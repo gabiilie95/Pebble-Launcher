@@ -207,7 +207,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
                             searchAlgorithm?.doZeroStateSearch(this@AllAppsSearchInput)
                         }
                         input.requestFocus()
-                        input.showKeyboard()
+                        SearchKeyboard.show(input) // [Harbor] retries when the first request is ignored
                     },
                     onStartIconClick = if (shouldShowIcons) {
                         {

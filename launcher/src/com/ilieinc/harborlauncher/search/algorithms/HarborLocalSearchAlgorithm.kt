@@ -3,6 +3,7 @@ package com.ilieinc.harborlauncher.search.algorithms
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import com.android.app.search.LayoutType
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.allapps.BaseAllAppsAdapter
@@ -10,6 +11,7 @@ import com.android.launcher3.search.SearchCallback
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
+import com.ilieinc.harborlauncher.search.adapter.SPACE
 import com.ilieinc.harborlauncher.search.adapter.SearchLinksTarget
 import com.ilieinc.harborlauncher.search.adapter.SearchTargetCompat
 import com.ilieinc.harborlauncher.search.adapter.SearchTargetFactory
@@ -38,6 +40,7 @@ import com.ilieinc.harborlauncher.search.algorithms.engine.provider.apps.MatchTy
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.CustomWebSearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.provider.web.WebSuggestionProvider
 import com.ilieinc.harborlauncher.search.core.SearchContinuity
+import com.ilieinc.harborlauncher.search.core.WebSuggestionList
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,10 +111,14 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                     }
                 }
                 val calcResult = CalculatorSearchProvider.search(context, query).firstOrNull().orEmpty()
+                val webRows = webSuggestionRows()
                 val actionResults = generateActionResults(query)
 
                 suspend fun publish() {
-                    val nonAppResults = searchProviders.flatMap { latest[it.id].orEmpty() }
+                    val nonAppResults = searchProviders.flatMap { provider ->
+                        val results = latest[provider.id].orEmpty()
+                        if (provider === WebSuggestionProvider) withTypedQuery(results, query, webRows) else results
+                    }
                     val allResults = appResults + shortcutResults + calcResult + nonAppResults + actionResults
 
                     val searchTargets = translateToSearchTargets(allResults)
@@ -172,6 +179,27 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                 producer.join()
             }
         }
+    }
+
+    // [Harbor] Provider id and row count of "From the web", or null when web suggestions are off.
+    private fun webSuggestionRows(): Pair<String, Int>? {
+        if (!PreferenceManager.getInstance(context).searchResultStartPageSuggestion.get()) return null
+        val prefs2 = PreferenceManager2.getInstance(context)
+        val max = prefs2.maxWebSuggestionResultCount.firstCached()
+        if (max <= 0) return null
+        return prefs2.webSuggestionProvider.firstCached().configure(context).id to max
+    }
+
+    // [Harbor] "From the web" always starts with the typed query, so it shows for every query (see WebSuggestionList).
+    private fun withTypedQuery(
+        results: List<SearchResult>,
+        query: String,
+        webRows: Pair<String, Int>?,
+    ): List<SearchResult> {
+        if (webRows == null) return results
+        val (providerId, max) = webRows
+        val suggestions = results.filterIsInstance<SearchResult.WebSuggestion>().map { it.suggestion }
+        return WebSuggestionList.build(query, suggestions, max).map { SearchResult.WebSuggestion(it, providerId) }
     }
 
     // [Harbor]
@@ -290,8 +318,12 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
         // The new function is just a flatMap. It's declarative and beautiful.
         return sectionBuilders.flatMap { builder ->
             builder.build(context, factory, results)
-        }
+        }.dropWhile { it.isSpacer } // [Harbor] never start the list with an empty gap
     }
+
+    // [Harbor]
+    private val SearchTargetCompat.isSpacer
+        get() = layoutType == LayoutType.TEXT_HEADER && searchAction?.title?.toString() == SPACE
 
     // [Harbor]
     private companion object {
