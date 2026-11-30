@@ -237,5 +237,15 @@ fun About(
                 )
             }
         }
+        // [Harbor] Harbor's privacy policy (also linked from the Play listing).
+        item {
+            PreferenceGroupItem {
+                HorizontalHarborLink(
+                    iconResId = R.drawable.ic_about,
+                    label = stringResource(id = R.string.harbor_privacy_policy),
+                    url = HarborLinks.PRIVACY_POLICY,
+                )
+            }
+        }
     }
 }

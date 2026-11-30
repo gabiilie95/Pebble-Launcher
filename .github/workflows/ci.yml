@@ -19,7 +19,7 @@ jobs:
   build-debug-apk:
     strategy:
       matrix:
-        build-variant: [ assembleLawnWithQuickstepHarborDebug, assembleLawnWithQuickstepHarborRelease ]
+        build-variant: [ assembleLawnWithQuickstepHarborDebug, assembleLawnWithQuickstepHarborRelease, bundleLawnWithQuickstepPlayRelease ]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -36,7 +36,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.build-variant }}
-          path: build/outputs/apk/**/*.apk
+          path: |
+            build/outputs/apk/**/*.apk
+            build/outputs/bundle/**/*.aab
 
   check-style:
     runs-on: ubuntu-latest

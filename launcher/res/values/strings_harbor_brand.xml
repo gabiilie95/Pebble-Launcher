@@ -10,4 +10,5 @@
     <string name="harbor_lawnchair_website">Lawnchair website</string>
     <string name="harbor_lawnchair_license">Licence: Apache 2.0 (Lawnchair and AOSP Launcher3)</string>
     <string name="harbor_font_system_default">System default</string>
+    <string name="harbor_privacy_policy">Privacy policy</string>
 </resources>
