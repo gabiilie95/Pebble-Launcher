@@ -1,0 +1,163 @@
+# Harbor 1.0 on Google Play: release checklist
+
+Prepared on 2026-11-30. What the code already does, what Gabriel does in the Play Console (in order), and the
+answers to paste into Play's forms.
+
+## 1. What the repository does for Play
+
+| Item | Where |
+|---|---|
+| `play` channel flavor: same app ID `com.ilieinc.harborlauncher`, same signing key as GitHub builds | `build.gradle` |
+| Play build drops all-files access, media/storage permissions, `REQUEST_INSTALL_PACKAGES` and `FOREGROUND_SERVICE_DATA_SYNC` | `play/play.gradle` (edits the merged manifest) |
+| No self-updater on Play (no App updates page, no update job, no Harbor Feed download); feed status row hidden | `HarborApp.kt`, `PreferencesDashboard.kt`, `HomeScreenPreferences.kt` |
+| File search and reading the current wallpaper are off on Play (`isPlayStoreFlavor()`); layout import uses the photo picker | upstream Lawnchair code |
+| Version 1.0.0; versionCode from the tag (see `build.gradle`, "Versioning") | `build.gradle` |
+| The app bundle `Harbor-<tag>-play.aab` is attached to every `v*` release; CI builds it on every PR | `.github/workflows/harbor.yml`, `ci.yml` |
+| Delete my account (cloud data and the Firebase account) in Settings → Cloud sync | `CloudSyncManager.deleteAccount` |
+| Privacy policy, linked from Settings → About | `PRIVACY.md`, `HarborLinks.PRIVACY_POLICY` |
+| Listing texts, 512 px icon, feature graphic, screenshot framer | `play/listing/` |
+
+Play's target API requirement is met (targetSdk 37). Crash reporting is Firebase Crashlytics only (no Analytics,
+no AD_ID), with an opt-out in Settings → About; details in `CRASH_REPORTING.md`. Play's Android vitals also show
+crashes.
+
+## 2. Gabriel's steps in the Play Console
+
+1. **Developer account.** A personal account created after November 2023 must run a **closed test with at least
+   12 testers for 14 days in a row** before it can apply for production. Plan for that: it is the longest step.
+   An organization account (needs a D-U-N-S number) skips it.
+2. **Create the app:** name "Harbor Launcher", default language English (US), App, Free.
+3. **Play App Signing with the existing Harbor key** (chosen 2026-11-30):
+   - Setup → App signing → "Use a different key" → "Export and upload a key from Java keystore".
+   - Download Play's PEPK tool and encryption key there, then run it on the keystore behind the `HARBOR_KEYSTORE`
+     secret. It writes an encrypted zip; upload it. The key must be RSA 2048 bits or more.
+   - Upload key: the same key is fine to start. To separate them later, create a new upload key and ask for an
+     upload key reset in the same page. If the upload key is ever lost, Google can reset it; the app key is safe
+     with Google.
+   - Firebase needs nothing new: the app signing key's SHA-1 is already registered.
+4. **Cut the release candidate:** Actions → Harbor APK → Run workflow on `dev` with `release_tag` `v1.0.0-rc1`.
+   The release gets `Harbor-v1.0.0-rc1-play.aab`.
+5. **Internal testing:** upload that `.aab`, add yourself as a tester, install from Play, check sign-in, sync and the
+   home screen. Note: a Play install replaces a GitHub install only when the keys match (they do).
+6. **App content** (Policy → App content), answers in §3 to §6.
+7. **Store listing** (Grow → Store presence → Main store listing), texts and images in `play/listing/` (§7).
+8. **Closed test** with 12+ testers for 14 days (personal accounts), then **apply for production**.
+9. **Production:** after the dev→main release PR is merged, tag `v1.0.0`, upload `Harbor-v1.0.0-play.aab`, roll out.
+   After the release, set `harborVersion` in `build.gradle` to the next version.
+
+Before step 6 the privacy policy must be online. `HarborLinks.PRIVACY_POLICY` points at `PRIVACY.md` on `main`, so it
+goes live when the release PR (dev→main) is merged. Until then, use the `dev` URL in the console:
+`https://github.com/gabiilie95/Pebble-Launcher/blob/dev/PRIVACY.md`.
+
+## 3. App content answers
+
+- **Privacy policy:** `https://github.com/gabiilie95/Pebble-Launcher/blob/main/PRIVACY.md`
+- **App access:** "All functionality is available without special access." Sign-in is optional and only needed for
+  cloud sync; reviewers can create an account in the app with any email. (If Play asks for credentials, give a
+  test email/password account.)
+- **Ads:** No.
+- **Content rating:** category "All other app types"; no violence, sexuality, language, drugs, gambling or user
+  content sharing between users; "users can interact or exchange content": No; "shares location with other users":
+  No; web browsing: the app opens web searches in the browser only. Expected rating: Everyone / PEGI 3.
+- **Target audience:** 13 and over (18+ is simplest). Not designed for children.
+- **News app:** No. **COVID-19, government, financial, health:** No.
+- **Data safety:** §4.
+- **Account deletion URL:** `https://github.com/gabiilie95/Pebble-Launcher/blob/main/PRIVACY.md#deleting-your-account-and-data`
+- **Advertising ID:** the app does not use it. If Play flags the `AD_ID` permission from a library, add it to the list in
+  `play/play.gradle` and answer No.
+
+## 4. Data safety form
+
+General questions:
+- Does the app collect or share any of the required user data types? **Yes**
+- Is all user data encrypted in transit? **Yes**
+- Do you provide a way for users to request that their data be deleted? **Yes** (in app and by email)
+
+Data types (all **collected, not shared**; processing by Google Firebase (including Crashlytics) and Open-Meteo is on Harbor's behalf, which
+Play does not count as sharing; search queries go to the user's chosen provider at their request):
+
+| Category → type | Collected | Optional? | Purpose | Ephemeral |
+|---|---|---|---|---|
+| Personal info → Email address | Yes | Optional (only for sync) | App functionality, Account management | No |
+| Personal info → Name | Yes (Google sign-in display name) | Optional | Account management | No |
+| Personal info → User IDs | Yes (Firebase account ID) | Optional | App functionality, Account management | No |
+| Location → Approximate location | Yes (weather) | Optional | App functionality | No |
+| Photos and videos → Photos | Yes (synced wallpapers; screenshots for the cloud Gemini check) | Optional | App functionality | No (wallpapers); Yes (screenshots) |
+| App activity → Other user-generated content | Yes (home screen layout, folders, icon edits, backups) | Optional | App functionality | No |
+| App activity → In-app search history | Yes (web suggestions query sent to the search provider) | Optional | App functionality | Yes |
+| App info and performance → Crash logs | Yes (Crashlytics) | Optional (switch in About) | Analytics | No |
+| App info and performance → Diagnostics | Yes (device model, Android version, free RAM/disk) | Optional | Analytics | No |
+| Device or other IDs | Yes (random Harbor device ID, device name and model; Crashlytics and Firebase installation IDs) | Optional | App functionality, Analytics | No |
+| Financial info → Purchase history | Yes (optional tips, processed by Google Play Billing) | Optional | App functionality | No |
+| Apps on device → Installed apps | Yes (apps placed on the synced home screen) | Optional | App functionality | No |
+
+Not collected: contacts, calendar, usage stats, notifications and accessibility data (read and used on the device
+only), financial info, health, messages, audio, files, web history, advertising ID.
+
+## 5. Permission declarations
+
+**QUERY_ALL_PACKAGES** (Policy → App content → Sensitive permissions). Core purpose: **Device search / launcher**.
+Paste:
+
+> Harbor is a home screen replacement (launcher). Its core function is to show every app installed on the device on
+> the home screen and in the app drawer, let the user launch them, and search them. This requires seeing all
+> installed packages, including ones without a launcher activity used for widgets and shortcuts. The app list is
+> used on the device; when the user turns on cloud sync, only the apps they placed on their home screen are stored
+> in their private account.
+
+**Accessibility API** (declaration form, with a short video). Paste:
+
+> Harbor's accessibility service is optional and off by default. When the user assigns a gesture (for example
+> double-tap to lock the screen, swipe down for notifications, or open recent apps) and Harbor has no other way to
+> perform it, Harbor explains why it needs the service and opens Accessibility settings. The service only calls
+> performGlobalAction for the gesture the user made. It does not read window content, monitor events, or collect or
+> share any data (accessibility_service_config declares no event types and no content retrieval).
+
+Video: record the Pixel: Settings → Gestures → Double tap → Lock screen → Harbor's explanation sheet → Accessibility
+settings → turn on Harbor → double-tap the home screen → the screen locks.
+
+**Foreground service:** none declared in the Play build; nothing to declare.
+
+**Device admin** (double-tap to sleep fallback, `force-lock` only): no declaration form; it is described in the app.
+
+## 6. Policy risks to know about
+
+- **Discover feed:** hidden on Play (decided 2026-11-30). Harbor Feed stays a GitHub-only companion.
+- **Trademarks:** the listing avoids "Pixel" and "Google" in the title, short description and graphics; the long
+  description does not claim affiliation. Keep it that way.
+- **Licences:** Harbor includes GPL-3 files from Lawnchair. Publishing on Play is fine because the full source is
+  public on GitHub; keep the repository public and the licence notices (Settings → About → Acknowledgements).
+- **Recents and gesture animations** come from Quickstep, which works only when Android treats the app as the
+  recents provider. On a normal install they stay with the system launcher; the listing says so.
+- **Signature permissions** inherited from Launcher3 (STATUS_BAR, WRITE_SECURE_SETTINGS and others) are never
+  granted to a Play app. Play normally ignores them; if review complains, add them to the list in `play/play.gradle`.
+- **16 KB page size:** Play requires native libraries aligned for 16 KB pages for apps targeting Android 15+. Check
+  with `zipalign -c -P 16 -v 4` on an APK built from the bundle (or Play Console's App bundle explorer).
+
+## 7. Store listing
+
+Files are in `play/listing/` (also in the project files folder `play-store/`):
+
+| Field | Value or file | Limit |
+|---|---|---|
+| App name | `en-US/title.txt`: Harbor Launcher | 30 |
+| Short description | `en-US/short_description.txt` | 80 |
+| Full description | `en-US/full_description.txt` | 4000 |
+| App icon | `icon-512.png` (512×512, 32-bit PNG) | |
+| Feature graphic | `feature-graphic-1024x500.png` | |
+| Phone screenshots | 2 to 8, made with `frame_screenshots.js` from clean screenshots | 9:16 |
+| Tablet screenshots | optional; needed to be featured for tablets and foldables | |
+| Category | Personalization | |
+| Tags | Launcher, Home screen, Personalization | |
+| Contact email | Gabriel's support address (shown publicly) | |
+| Website | `https://github.com/gabiilie95/Pebble-Launcher` | |
+
+Screenshot plan (captions are in `frame_screenshots.js`), with a neutral wallpaper and no personal data:
+1. Home screen with At a Glance and a few widgets
+2. Cloud sync page with two devices in a group
+3. Layout import review screen
+4. At a Glance with weather and an event
+5. Search with app and web results
+6. Cloud backups list
+7. Home screen settings (icons, grid)
+8. Two devices with the same wallpaper (after wallpaper sync ships)

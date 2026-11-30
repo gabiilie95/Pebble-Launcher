@@ -2,7 +2,7 @@
 //
 // Upstream Lawnchair says "Lawnchair" in ~1,500 strings across ~100 locales. Rather than editing (or copying) them,
 // this task reads the upstream string resources at build time and writes overrides that say "Harbor" into a
-// generated res dir, which build.gradle adds to the lawnWithQuickstepHarbor source set (that source set has a
+// generated res dir, which build.gradle adds to the lawnWithQuickstepHarbor and lawnWithQuickstepPlay source sets (that source set has a
 // higher priority than the lawn/withQuickstep/main ones, so the overrides win in every locale).
 //
 // Because it runs on every build, strings added or changed by a future upstream update are rebranded too, and

@@ -9,6 +9,12 @@ object HarborLinks {
     const val RELEASES = "$REPO/releases"
     const val ISSUES = "$REPO/issues"
 
+    /** The privacy policy, also given to Google Play. Keep in step with PRIVACY.md at the repository root. */
+    const val PRIVACY_POLICY = "$REPO/blob/main/PRIVACY.md"
+
+    /** How to delete a Harbor account without the app (Play's account deletion requirement). */
+    const val DELETE_ACCOUNT = "$REPO/blob/main/PRIVACY.md#deleting-your-account-and-data"
+
     const val CREATOR_GITHUB = "https://github.com/gabiilie95"
 
     fun commit(hash: String) = "$REPO/commit/$hash"

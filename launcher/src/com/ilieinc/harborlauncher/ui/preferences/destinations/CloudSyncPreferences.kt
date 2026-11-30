@@ -192,6 +192,12 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
             confirmationText = stringResource(R.string.cloud_sync_delete_data_confirm),
             onClick = manager::deleteCloudData,
         )
+        // [Harbor] Account deletion, which Google Play requires for apps with accounts.
+        ClickablePreference(
+            label = stringResource(R.string.cloud_sync_delete_account),
+            confirmationText = stringResource(R.string.cloud_sync_delete_account_confirm),
+            onClick = manager::deleteAccount,
+        )
     }
 
     // ---- dialogs

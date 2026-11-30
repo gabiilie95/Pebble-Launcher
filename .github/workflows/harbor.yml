@@ -3,7 +3,8 @@
 #   `dev-latest` pre-release with it.
 # - Every pushed tag `v*`: builds the release APK and attaches it to a GitHub Release for that tag
 #   (v0.1.0 is a release; a suffixed tag such as v0.1.0-rc1 is a pre-release), together with the Harbor Feed
-#   companion APK (harbor-feed/), which release builds need to show the Google feed.
+#   companion APK (harbor-feed/), which release builds need to show the Google feed, and the Google Play app
+#   bundle (Harbor-<tag>-play.aab, the play flavor) to upload in the Play Console.
 # - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
 #   branch's head (Actions > Harbor APK > Run workflow).
 #
@@ -98,13 +99,16 @@ jobs:
           if [ "$IS_TAG" = "true" ]; then
             # The in-app updater compares this tag with newer releases.
             export HARBOR_RELEASE_TAG="$TAG"
-            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease
+            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease bundleLawnWithQuickstepPlayRelease
             src=build/outputs/apk/lawnWithQuickstepHarbor/release
             name="Harbor-${TAG}.apk"
             # Signed with the same key as the launcher, which Harbor checks before using it.
             mkdir -p out
             cp harbor-feed/build/outputs/apk/release/*.apk "out/HarborFeed-${TAG}.apk"
             echo "FEED_APK=out/HarborFeed-${TAG}.apk" >> "$GITHUB_ENV"
+            # The Play build, signed with the same key (upload it to Play App Signing; see claude-project/PLAY_RELEASE.md).
+            cp build/outputs/bundle/lawnWithQuickstepPlayRelease/*.aab "out/Harbor-${TAG}-play.aab"
+            echo "PLAY_AAB=out/Harbor-${TAG}-play.aab" >> "$GITHUB_ENV"
           else
             ./gradlew assembleLawnWithQuickstepHarborDebug
             src=build/outputs/apk/lawnWithQuickstepHarbor/debug
@@ -134,8 +138,8 @@ jobs:
           # Tags with a suffix (v0.1.0-rc1, v0.2.0-beta) become pre-releases.
           pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/$APK_NAME" "$FEED_APK" --clobber
+            gh release upload "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" --clobber
           else
             # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
-            gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
+            gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
           fi

@@ -60,6 +60,8 @@
     <string name="cloud_sync_danger_heading">Danger zone</string>
     <string name="cloud_sync_delete_data">Delete my cloud data</string>
     <string name="cloud_sync_delete_data_confirm">Deletes all groups, devices and saved layouts from the cloud. The layouts on your devices stay as they are.</string>
+    <string name="cloud_sync_delete_account">Delete my account</string>
+    <string name="cloud_sync_delete_account_confirm">Deletes your Harbor account, with all its groups, devices, layouts and backups in the cloud, and signs you out on this device. Your other devices lose access to it too. The layouts on your devices stay as they are. This can\'t be undone.</string>
 
     <string name="cloud_sync_choice_title">Use the layout from “%1$s”?</string>
     <string name="cloud_sync_choice_body">This group already has a layout, last updated from %1$s. Use it on this device, or keep this device’s layout and replace the group’s? If you use the group’s layout, your current one is saved so you can restore it.</string>

@@ -90,6 +90,7 @@ import com.ilieinc.harborlauncher.ui.preferences.navigation.Quickstep
 import com.ilieinc.harborlauncher.ui.preferences.navigation.Search
 import com.ilieinc.harborlauncher.ui.preferences.navigation.Smartspace
 import com.ilieinc.harborlauncher.ui.util.addIf
+import com.ilieinc.harborlauncher.ui.util.isPlayStoreFlavor
 import com.ilieinc.harborlauncher.util.isDefaultLauncher
 import com.ilieinc.harborlauncher.util.restartLauncher
 
@@ -231,14 +232,16 @@ fun PreferencesDashboard(
             )
 
             // [Harbor] Backup and restore now lives on the Cloud sync page.
-            // [Harbor] App updates.
-            PreferenceCategory(
-                label = stringResource(R.string.app_updates_label),
-                description = stringResource(R.string.app_updates_description),
-                iconResource = R.drawable.ic_harbor_update,
-                onNavigate = { onNavigate(AppUpdates) },
-                isSelected = currentRoute is AppUpdates,
-            )
+            // [Harbor] App updates (GitHub builds only; Play builds update through Play).
+            if (!isPlayStoreFlavor()) {
+                PreferenceCategory(
+                    label = stringResource(R.string.app_updates_label),
+                    description = stringResource(R.string.app_updates_description),
+                    iconResource = R.drawable.ic_harbor_update,
+                    onNavigate = { onNavigate(AppUpdates) },
+                    isSelected = currentRoute is AppUpdates,
+                )
+            }
 
             PreferenceCategory(
                 label = stringResource(R.string.about_label),

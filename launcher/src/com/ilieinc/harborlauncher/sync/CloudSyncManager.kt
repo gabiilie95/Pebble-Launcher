@@ -484,6 +484,31 @@ class CloudSyncManager private constructor(context: Context) {
         _ui.update { it.copy(message = "Your cloud data was deleted.", pendingChoice = null, pendingRemote = null) }
     }
 
+    /**
+     * Deletes everything Harbor keeps in the cloud for this account, then the account itself, and signs out.
+     * The layout on this device stays. Google Play requires apps with accounts to offer this in the app.
+     */
+    fun deleteAccount() = operation("deleting your account") {
+        val uid = signedUid() ?: return@operation
+        store?.deleteEverything(uid)
+        backupStore?.deleteAll(uid)
+        detachListener()
+        auth.deleteAccount()
+        prefs.clearAccountData()
+        store = null
+        backupStore = null
+        _ui.update {
+            it.copy(
+                account = null,
+                pendingChoice = null,
+                pendingRemote = null,
+                lastSyncedAtMs = 0,
+                backups = null,
+                message = "Your account and cloud data were deleted.",
+            )
+        }
+    }
+
     // ------------------------------------------------------------------ cloud backups (restore points)
 
     /** Reloads the backup list, for example when the settings screen opens. */

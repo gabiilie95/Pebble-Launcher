@@ -79,6 +79,14 @@ class AuthManager(private val context: Context) {
         if (FirebaseConfig.isConfigured) FirebaseAuth.getInstance().signOut()
     }
 
+    /**
+     * Deletes the signed-in Firebase account itself. Firebase asks for a recent sign-in first; that failure
+     * (ERROR_REQUIRES_RECENT_LOGIN) is explained by [describe].
+     */
+    suspend fun deleteAccount() {
+        FirebaseAuth.getInstance().currentUser?.delete()?.await()
+    }
+
     private suspend inline fun <T> attempt(block: () -> T): Result<T> = try {
         Result.success(block())
     } catch (e: CancellationException) {
@@ -98,11 +106,20 @@ class AuthManager(private val context: Context) {
 
             is FirebaseAuthException -> when (error.errorCode) {
                 "ERROR_INVALID_EMAIL" -> "That email address does not look right."
+
                 "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL", "ERROR_USER_NOT_FOUND" -> "Wrong email or password."
+
                 "ERROR_EMAIL_ALREADY_IN_USE" -> "An account with that email already exists. Sign in instead."
+
                 "ERROR_WEAK_PASSWORD" -> "Choose a stronger password (at least 6 characters)."
+
                 "ERROR_USER_DISABLED" -> "This account has been disabled."
+
                 "ERROR_TOO_MANY_REQUESTS" -> "Too many attempts. Wait a moment and try again."
+
+                "ERROR_REQUIRES_RECENT_LOGIN" ->
+                    "For your security, sign out, sign in again, then delete your account. Your cloud data was already deleted."
+
                 else -> error.message ?: "Sign-in failed."
             }
 
