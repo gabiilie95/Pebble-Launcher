@@ -87,6 +87,8 @@ fun GeneralPreferences(modifier: Modifier = Modifier) {
         modifier = modifier,
     ) {
         PreferenceGroup {
+            // [Harbor] Always-visible default home app row.
+            com.ilieinc.harborlauncher.onboarding.DefaultHomePreference()
             SwitchPreference(
                 adapter = prefs.allowRotation.getAdapter(),
                 label = stringResource(id = R.string.home_screen_rotation_label),

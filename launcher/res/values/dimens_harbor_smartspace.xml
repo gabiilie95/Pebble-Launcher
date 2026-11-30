@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- [Harbor] Gap between the weather and the next alarm / DND icons on the At a Glance date row. -->
+    <dimen name="enhanced_smartspace_extras_margin_start">10dp</dimen>
+</resources>

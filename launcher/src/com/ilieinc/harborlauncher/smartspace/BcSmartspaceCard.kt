@@ -33,6 +33,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
     private var nextAlarmImageView: ImageView? = null
     private var nextAlarmTextView: TextView? = null
     private var subtitleTextView: TextView? = null
+    private var subtitleGroup: View? = null // [Harbor]
     private lateinit var target: SmartspaceTarget
     private var titleTextView: TextView? = null
     private var topPadding = 0
@@ -45,6 +46,7 @@ class BcSmartspaceCard @JvmOverloads constructor(
         subtitleTextView = findViewById(R.id.subtitle_text)
         baseActionIconSubtitleView = findViewById(R.id.base_action_icon_subtitle)
         extrasGroup = findViewById(R.id.smartspace_extras_group)
+        subtitleGroup = findViewById(R.id.smartspace_subtitle_group) // [Harbor]
         topPadding = paddingTop
         extrasGroup?.let {
             dndImageView = it.findViewById(R.id.dnd_icon)
@@ -100,6 +102,8 @@ class BcSmartspaceCard @JvmOverloads constructor(
             }
         }
 
+        updateDateRow() // [Harbor]
+
         dateView?.let {
             val calendarAction = SmartspaceAction(
                 id = headerAction?.id ?: baseAction?.id ?: UUID.randomUUID().toString(),
@@ -120,6 +124,29 @@ class BcSmartspaceCard @JvmOverloads constructor(
 
             else -> {
                 BcSmartSpaceUtil.setOnClickListener(this, headerAction, null, "BcSmartspaceCard")
+            }
+        }
+    }
+
+    /**
+     * [Harbor] On the date card, the weather and the alarm / DND icons share one row. Without weather, drop the
+     * empty subtitle and its gap so the alarm lines up with the date instead of starting indented.
+     */
+    private fun updateDateRow() {
+        if (dateView == null) return
+        val group = subtitleGroup ?: return
+        val hasSubtitle = !subtitleTextView?.text.isNullOrEmpty() ||
+            (baseActionIconSubtitleView?.isVisible == true && !baseActionIconSubtitleView?.text.isNullOrEmpty())
+        group.isVisible = hasSubtitle
+        (extrasGroup?.layoutParams as? MarginLayoutParams)?.let { params ->
+            val margin = if (hasSubtitle) {
+                resources.getDimensionPixelSize(R.dimen.enhanced_smartspace_extras_margin_start)
+            } else {
+                0
+            }
+            if (params.marginStart != margin) {
+                params.marginStart = margin
+                extrasGroup?.layoutParams = params
             }
         }
     }

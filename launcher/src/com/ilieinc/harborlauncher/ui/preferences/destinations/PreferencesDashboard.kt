@@ -124,8 +124,10 @@ fun PreferencesDashboard(
             Spacer(modifier = Modifier.height(8.dp))
         }
 
-        if (!context.isDefaultLauncher()) {
-            PreferencesSetDefaultLauncherWarning()
+        // [Harbor] A prominent "Set as default" card, rechecked whenever Settings resumes.
+        val isDefaultHome by com.ilieinc.harborlauncher.onboarding.rememberIsDefaultHome()
+        if (!isDefaultHome) {
+            com.ilieinc.harborlauncher.onboarding.DefaultHomeCard()
             Spacer(modifier = Modifier.height(8.dp))
         }
 
