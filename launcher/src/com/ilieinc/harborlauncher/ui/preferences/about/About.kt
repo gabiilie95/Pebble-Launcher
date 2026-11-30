@@ -51,6 +51,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.HarborLinks
+import com.ilieinc.harborlauncher.donate.SupportHarborEffects
+import com.ilieinc.harborlauncher.donate.SupportHarborViewModel
+import com.ilieinc.harborlauncher.donate.supportHarborItems
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.ui.preferences.LocalIsExpandedScreen
 import com.ilieinc.harborlauncher.ui.preferences.components.NavigationActionPreference
@@ -67,8 +70,11 @@ import kotlinx.coroutines.launch
 fun About(
     modifier: Modifier = Modifier,
     viewModel: AboutViewModel = viewModel(),
+    supportViewModel: SupportHarborViewModel = viewModel(), // [Harbor] optional donations
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val tipState by supportViewModel.state.collectAsStateWithLifecycle() // [Harbor]
+    SupportHarborEffects(supportViewModel.events) // [Harbor]
     val context = LocalContext.current
 
     val sheetState = rememberModalBottomSheetState(true)
@@ -200,6 +206,8 @@ fun About(
                 }
             }
         }
+        // [Harbor] Optional donations: Play Billing tips on the Play build, a donation link elsewhere.
+        supportHarborItems(tipState, supportViewModel::tip)
         preferenceGroupItems(
             items = uiState.coreTeam,
             isFirstChild = false,

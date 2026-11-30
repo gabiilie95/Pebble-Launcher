@@ -13,6 +13,12 @@ object HarborLinks {
 
     fun commit(hash: String) = "$REPO/commit/$hash"
 
+    /**
+     * External donation page, shown in About on non-Play builds only (the Play build uses Play Billing tips, since
+     * Play policy does not allow links to outside payments). Null hides the link.
+     */
+    val DONATE: String? = "https://ko-fi.com/gabiilie95"
+
     const val LAWNCHAIR_REPO = "https://github.com/LawnchairLauncher/lawnchair"
     const val LAWNCHAIR_WEBSITE = "https://lawnchair.app"
     const val LAWNCHAIR_LICENSE = "https://www.apache.org/licenses/LICENSE-2.0"
