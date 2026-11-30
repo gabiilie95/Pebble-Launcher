@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Wallpaper sync (Harbor). Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="wallpaper_sync_heading">Wallpaper</string>
+    <string name="wallpaper_sync_description">Use the same home and lock screen wallpaper on every device in this group. Each device fits it to its own screen.</string>
+    <string name="wallpaper_sync_switch">Sync wallpaper</string>
+    <string name="wallpaper_sync_off">This device keeps its own wallpaper</string>
+    <string name="wallpaper_sync_automatic">Any wallpaper you set is shared with your group</string>
+    <string name="wallpaper_sync_manual">Choose a wallpaper below to share it with your group</string>
+    <string name="wallpaper_sync_last">Set on %1$s · synced %2$s</string>
+    <string name="wallpaper_sync_allow_access">Sync wallpapers you set anywhere</string>
+    <string name="wallpaper_sync_allow_access_description">Allow Harbor to read your wallpaper, so one set in Wallpaper &amp; style is shared too</string>
+    <string name="wallpaper_sync_changed_unreadable">Your wallpaper changed, but Harbor can’t read it. Allow access, or choose the image below.</string>
+    <string name="wallpaper_sync_pick">Choose a wallpaper to share</string>
+    <string name="wallpaper_sync_pick_description">Sets a photo on this device’s home and lock screen and on the rest of your group</string>
+    <string name="wallpaper_sync_now">Sync wallpaper now</string>
+    <string name="wallpaper_sync_live_title">Set live wallpaper: %1$s</string>
+    <string name="wallpaper_sync_live_description">Another device in your group uses this live wallpaper. Live wallpapers are apps, so apply it here with one tap.</string>
+</resources>
