@@ -22,6 +22,16 @@
   public static final ** CREATOR;
 }
 
+# [Harbor] Keep enum values()/valueOf(). Compose saves some enums (for example material3 SheetValue in
+# rememberModalBottomSheetState) into the saved-instance Bundle as Serializable, and restoring them calls
+# Enum.valueOf, which needs values() by reflection. Without this, reopening Settings after the process was
+# killed crashed with NoSuchMethodException: SheetValue.values. AGP's default ProGuard file has the same
+# rule, but this build does not use it.
+-keepclassmembers enum * {
+  public static **[] values();
+  public static ** valueOf(java.lang.String);
+}
+
 # Lawnchair specific rules.
 -keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborProto$* { *; }
 -keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborApp { *; }
