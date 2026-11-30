@@ -78,6 +78,8 @@ class HarborBackup(
                 wallpaperManager.setBitmap(BitmapFactory.decodeStream(it))
             }
         }
+        // [Harbor] This device's widgets, read before the layout files are replaced (see KeepBoundWidgets).
+        val localWidgets = if (contents.hasFlag(INCLUDE_LAYOUT_AND_SETTINGS)) KeepBoundWidgets.snapshot(context) else emptyList()
         // [Harbor] Only clear the layout's own databases. Deleting the whole folder also deleted Cloud
         // Firestore's open cache, which crashed the launcher (SQLITE_READONLY_DBMOVED) after a sync pull.
         context.getDatabasePath(LAUNCHER_DB_FILE_NAME).parentFile?.listFiles()
@@ -92,8 +94,8 @@ class HarborBackup(
         RestoreDbTask.performRestore(context, dbController)
         // [Harbor] Apps missing on this device stay as placeholder icons that open the Play Store.
         MissingAppPlaceholders.keepMissingApps(dbController.db)
-        // [Harbor] Widgets still bound on this device keep their id and settings instead of asking for setup.
-        KeepBoundWidgets.keepStillBoundWidgets(context, dbController.db)
+        // [Harbor] Widgets already set up on this device keep their id and settings instead of asking for setup.
+        KeepBoundWidgets.reuse(dbController.db, localWidgets)
     }
 
     private suspend fun readZip(handlers: Map<String, suspend (InputStream) -> Unit>) {
