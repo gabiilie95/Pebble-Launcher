@@ -6,6 +6,8 @@
 
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Play Billing tips are Play-build only; GitHub builds link to a donation page instead. -->
+    <uses-permission android:name="com.android.vending.BILLING" tools:node="remove"/>
 
     <application>
         <service

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Optional donations on the About screen. Nothing in Harbor is locked behind them. -->
+<resources>
+    <string name="harbor_support_heading">Support Harbor</string>
+    <string name="harbor_support_description">Harbor is free, with nothing locked. Tips are optional and unlock nothing, but they help keep it going. Thank you!</string>
+    <string name="harbor_donate">Donate</string>
+    <string name="harbor_tip_small">Small tip</string>
+    <string name="harbor_tip_medium">Medium tip</string>
+    <string name="harbor_tip_large">Large tip</string>
+    <string name="harbor_tip_generic">Tip</string>
+    <string name="harbor_tip_thanks">Thank you for supporting Harbor!</string>
+    <string name="harbor_tip_pending">Your tip is pending. Thank you!</string>
+    <string name="harbor_tip_failed">The tip didn\'t go through. You haven\'t been charged.</string>
+</resources>
