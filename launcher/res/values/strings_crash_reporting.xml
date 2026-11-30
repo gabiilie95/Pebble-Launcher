@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Strings for crash reporting (Firebase Crashlytics). -->
+<resources>
+    <string name="crash_reporting_heading">Privacy</string>
+    <string name="crash_reporting_label">Send crash reports</string>
+    <string name="crash_reporting_description">When Harbor crashes, send the error details, device model and Android version so it can be fixed. Reports never include your account, apps or home screen.</string>
+</resources>

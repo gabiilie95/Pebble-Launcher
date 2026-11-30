@@ -182,6 +182,9 @@ android {
         buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appId')}\""
         buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseValue('projectId')}\""
         buildConfigField "String", "FIREBASE_WEB_CLIENT_ID", "\"${firebaseValue('webClientId')}\""
+        // [Harbor] Crashlytics refuses to start without a build ID, which its Gradle plugin normally injects. That
+        // plugin needs google-services, which Harbor does not use, so the ID is derived from the commit here.
+        resValue "string", "com.crashlytics.android.build_id", UUID.nameUUIDFromBytes(buildCommit.bytes).toString()
 
         manifestPlaceholders.quickstepMinSdk = quickstepMinSdk
         manifestPlaceholders.quickstepMaxSdk = quickstepMaxSdk
@@ -447,6 +450,8 @@ dependencies {
     implementation platform(libs.firebase.bom)
     implementation libs.firebase.auth
     implementation libs.firebase.firestore
+    // [Harbor] Crash reports only: no Analytics SDK. See CrashReporting.kt.
+    implementation libs.firebase.crashlytics
     implementation libs.androidx.credentials
     implementation libs.androidx.credentials.play.services.auth
     implementation libs.google.googleid
