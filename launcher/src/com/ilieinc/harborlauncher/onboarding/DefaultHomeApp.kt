@@ -170,6 +170,7 @@ fun DefaultHomePreference(modifier: Modifier = Modifier) {
     val setDefault = rememberSetDefaultHome()
     val subtitle = when {
         isDefault -> stringResource(R.string.default_home_pref_is_harbor)
+
         else -> DefaultHomeApp.currentLabel(context)
             ?.let { stringResource(R.string.default_home_pref_other, it) }
             ?: stringResource(R.string.default_home_pref_none)
