@@ -95,6 +95,8 @@ class HarborBackup(
         val workItems = KeepWorkProfileItems.beforeRestore(dbController.db)
         RestoreDbTask.performRestore(context, dbController)
         KeepWorkProfileItems.afterRestore(context, dbController.db, workItems)
+        // [Harbor] System apps of another brand (Pixel Camera on a Samsung, ...) become this phone's app for the role.
+        MatchSystemApps.afterRestore(context, dbController.db, workItems.mapTo(HashSet()) { it.itemId })
         // [Harbor] Apps missing on this device stay as placeholder icons that open the Play Store.
         MissingAppPlaceholders.keepMissingApps(dbController.db)
         // [Harbor] Widgets already set up on this device keep their id and settings instead of asking for setup.

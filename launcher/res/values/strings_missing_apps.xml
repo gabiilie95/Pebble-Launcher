@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Synced apps that are not on this device (Harbor). Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="missing_app_title">%1$s isn\'t on this phone</string>
+    <string name="missing_app_message">Get it from the store, or open another app on this phone from this icon. Your choice stays on this phone and doesn\'t change your other devices.</string>
+    <string name="missing_app_get">Get app</string>
+    <string name="missing_app_use_another">Use another app</string>
+    <string name="missing_app_remove">Remove</string>
+    <string name="missing_app_pick_title">Open instead of %1$s</string>
+    <dimen name="harbor_replace_app_icon_size">40dp</dimen>
+</resources>
