@@ -4,6 +4,7 @@ import android.content.Context
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherFiles
 import com.android.launcher3.LauncherSettings.Favorites
+import com.ilieinc.harborlauncher.backup.MatchSystemApps
 import com.ilieinc.harborlauncher.sync.core.Fingerprint
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +54,13 @@ object LocalFingerprint {
             controller.query(FAVORITES_COLUMNS, null, null, FAVORITES_ORDER).use { cursor ->
                 while (cursor.moveToNext()) {
                     for (i in FAVORITES_COLUMNS.indices) {
-                        out.append(if (cursor.isNull(i)) "\u0000" else cursor.getString(i)).append('\u0001')
+                        // An app swapped on this device only (see MatchSystemApps) is not a layout edit.
+                        val value = if (FAVORITES_COLUMNS[i] == Favorites.INTENT) {
+                            MatchSystemApps.originalIntentUri(cursor.getString(i))
+                        } else {
+                            cursor.getString(i)
+                        }
+                        out.append(if (cursor.isNull(i)) "\u0000" else value).append('\u0001')
                     }
                     out.append('\n')
                 }

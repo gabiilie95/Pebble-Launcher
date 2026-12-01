@@ -72,7 +72,14 @@ object MissingAppPlaceholders {
             info.bitmap = iconCache.getDefaultIcon(info.user)
         }
         info.setProgressLevel(0, PackageInstallInfo.STATUS_INSTALLING)
+        syncedPlaceholders.add(info.id)
     }
+
+    /** Items shown as placeholders for apps from a synced layout, as opposed to real installs. */
+    private val syncedPlaceholders: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Whether [info] is a placeholder for an app from a synced layout that is not on this device. */
+    fun isSyncedPlaceholder(info: WorkspaceItemInfo): Boolean = info.hasPromiseIconUi() && info.itemType == Favorites.ITEM_TYPE_APPLICATION && info.id in syncedPlaceholders
 
     /**
      * Returns a copy of the launcher database [source] in which every app item without a saved icon
@@ -88,6 +95,8 @@ object MissingAppPlaceholders {
             // The live database is checkpointed before export, so the main file is complete.
             SQLiteDatabase.openDatabase(copy.path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
                 db.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
+                // Other devices get the layout as it was made, with this device's system apps tagged.
+                MatchSystemApps.prepareExport(context, db)
                 fillIcons(context, db)
             }
             copy
