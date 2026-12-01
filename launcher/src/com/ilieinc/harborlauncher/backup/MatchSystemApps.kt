@@ -143,13 +143,12 @@ object MatchSystemApps {
         }
     }
 
-    private fun swappedIntent(currentUri: String, replacement: ComponentName): Intent =
-        Intent(Intent.ACTION_MAIN)
-            .addCategory(Intent.CATEGORY_LAUNCHER)
-            .setComponent(replacement)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-            // Swapping a swapped item keeps the very first app.
-            .putExtra(EXTRA_ORIGINAL_INTENT, originalIntentUri(currentUri))
+    private fun swappedIntent(currentUri: String, replacement: ComponentName): Intent = Intent(Intent.ACTION_MAIN)
+        .addCategory(Intent.CATEGORY_LAUNCHER)
+        .setComponent(replacement)
+        .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        // Swapping a swapped item keeps the very first app.
+        .putExtra(EXTRA_ORIGINAL_INTENT, originalIntentUri(currentUri))
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -172,19 +171,31 @@ object MatchSystemApps {
         val pkg = when (role) {
             Role.PHONE -> context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage
                 ?: defaultPackage(pm, Intent(Intent.ACTION_DIAL))
+
             Role.MESSAGES -> Telephony.Sms.getDefaultSmsPackage(context)
                 ?: defaultPackage(pm, selector(Intent.CATEGORY_APP_MESSAGING))
+
             Role.CAMERA -> defaultPackage(pm, Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))
+
             Role.BROWSER -> defaultPackage(pm, Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).addCategory(Intent.CATEGORY_BROWSABLE))
                 ?: defaultPackage(pm, selector(Intent.CATEGORY_APP_BROWSER))
+
             Role.CLOCK -> defaultPackage(pm, Intent(AlarmClock.ACTION_SHOW_ALARMS))
+
             Role.CONTACTS -> defaultPackage(pm, selector(Intent.CATEGORY_APP_CONTACTS))
+
             Role.GALLERY -> defaultPackage(pm, selector(Intent.CATEGORY_APP_GALLERY))
+
             Role.CALCULATOR -> defaultPackage(pm, selector(Intent.CATEGORY_APP_CALCULATOR))
+
             Role.CALENDAR -> defaultPackage(pm, selector(Intent.CATEGORY_APP_CALENDAR))
+
             Role.EMAIL -> defaultPackage(pm, selector(Intent.CATEGORY_APP_EMAIL))
+
             Role.FILES -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) defaultPackage(pm, selector(Intent.CATEGORY_APP_FILES)) else null
+
             Role.MUSIC -> defaultPackage(pm, selector(Intent.CATEGORY_APP_MUSIC))
+
             Role.MAPS -> defaultPackage(pm, selector(Intent.CATEGORY_APP_MAPS))
         } ?: return null
         val entries = context.getSystemService(LauncherApps::class.java).getActivityList(pkg, Process.myUserHandle())
@@ -244,10 +255,14 @@ object MatchSystemApps {
         db.execSQL("CREATE TABLE IF NOT EXISTS $TABLE ($COL_COMPONENT TEXT PRIMARY KEY, $COL_ROLE TEXT NOT NULL)")
         db.delete(TABLE, null, null)
         tags.forEach { (component, role) ->
-            db.insert(TABLE, null, ContentValues().apply {
-                put(COL_COMPONENT, component)
-                put(COL_ROLE, role.key)
-            })
+            db.insert(
+                TABLE,
+                null,
+                ContentValues().apply {
+                    put(COL_COMPONENT, component)
+                    put(COL_ROLE, role.key)
+                },
+            )
         }
     }
 }

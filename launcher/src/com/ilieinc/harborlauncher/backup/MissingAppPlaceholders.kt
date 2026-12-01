@@ -79,8 +79,7 @@ object MissingAppPlaceholders {
     private val syncedPlaceholders: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** Whether [info] is a placeholder for an app from a synced layout that is not on this device. */
-    fun isSyncedPlaceholder(info: WorkspaceItemInfo): Boolean =
-        info.hasPromiseIconUi() && info.itemType == Favorites.ITEM_TYPE_APPLICATION && info.id in syncedPlaceholders
+    fun isSyncedPlaceholder(info: WorkspaceItemInfo): Boolean = info.hasPromiseIconUi() && info.itemType == Favorites.ITEM_TYPE_APPLICATION && info.id in syncedPlaceholders
 
     /**
      * Returns a copy of the launcher database [source] in which every app item without a saved icon
