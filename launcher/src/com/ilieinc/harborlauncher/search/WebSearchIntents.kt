@@ -29,10 +29,14 @@ object WebSearchIntents {
         return Intent(Intent.ACTION_VIEW, searchUrl.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 
+    /**
+     * With only NEW_TASK, a Google app task left open by an earlier search is just brought to the front and keeps
+     * showing the old results. CLEAR_TASK starts the search afresh in that task, so every search shows its own query.
+     */
     private fun googleAppIntent(query: String): Intent = Intent(Intent.ACTION_WEB_SEARCH)
         .setPackage(GOOGLE_APP_PACKAGE)
         .putExtra(SearchManager.QUERY, query)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
 
     /** Whether the Google app can take a web search. Cached briefly, since results are rebuilt on every keystroke. */
     private fun isGoogleAppAvailable(context: Context): Boolean {
