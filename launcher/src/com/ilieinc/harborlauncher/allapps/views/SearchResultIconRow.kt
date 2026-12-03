@@ -12,6 +12,7 @@ import com.android.launcher3.R
 import com.android.launcher3.views.BubbleTextHolder
 import com.ilieinc.harborlauncher.allapps.views.SearchResultView.Companion.FLAG_HIDE_SUBTITLE
 import com.ilieinc.harborlauncher.font.FontManager
+import com.ilieinc.harborlauncher.search.SearchRecents
 import com.ilieinc.harborlauncher.search.adapter.CALCULATOR
 import com.ilieinc.harborlauncher.search.adapter.HISTORY
 import com.ilieinc.harborlauncher.search.adapter.SETTINGS
@@ -120,6 +121,8 @@ class SearchResultIconRow(context: Context, attrs: AttributeSet?) :
         if (isSuggestion || isSetting) {
             layoutParams.height = resources.getDimensionPixelSize(R.dimen.search_result_small_row_height)
             setOnClickListener {
+                // [Harbor] Save the full suggestion in recent searches, not the partly typed text.
+                if (isSuggestion) target.searchAction?.title?.toString()?.let { SearchRecents.onSuggestionPicked(context, it) }
                 target.searchAction?.intent?.let { intent -> handleSearchTargetClick(context, intent) }
             }
         }

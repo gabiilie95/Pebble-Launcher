@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
-import android.provider.SearchRecentSuggestions
 import android.text.Selection
 import android.text.SpannableStringBuilder
 import android.text.Spanned.SPAN_POINT_MARK
@@ -64,7 +63,7 @@ import com.ilieinc.harborlauncher.qsb.buildQsbStyle
 import com.ilieinc.harborlauncher.qsb.providers.Google
 import com.ilieinc.harborlauncher.qsb.providers.PixelSearch
 import com.ilieinc.harborlauncher.qsb.rememberAllAppsQsbState
-import com.ilieinc.harborlauncher.search.HarborRecentSuggestionProvider
+import com.ilieinc.harborlauncher.search.SearchRecents
 import com.ilieinc.harborlauncher.search.algorithms.HarborSearchAlgorithm
 import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens
 import com.ilieinc.harborlauncher.ui.theme.HarborTheme
@@ -112,7 +111,6 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     }
     private var bgVisible = true
     private var bgAlpha = 1f
-    private val suggestionsRecent = SearchRecentSuggestions(launcher, HarborRecentSuggestionProvider.AUTHORITY, HarborRecentSuggestionProvider.MODE)
     private val prefs = PreferenceManager.getInstance(launcher)
     private val prefs2 = PreferenceManager2.getInstance(launcher)
 
@@ -274,6 +272,7 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
 
         input.onFocusChangeListener = { _, hasFocus ->
             if (hasFocus) {
+                SearchRecents.onSessionStart() // [Harbor]
                 if (prefs2.searchAlgorithm.firstCached() != HarborSearchAlgorithm.APP_SEARCH) {
                     input.setHint(R.string.all_apps_device_search_hint)
                 } else {
@@ -291,10 +290,8 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
             } else {
                 setBackgroundVisibility(true, 1f)
                 animateHintVisibility(false)
-                if (prefs.searchResulRecentSuggestion.get()) {
-                    val query = editText.text.toString()
-                    suggestionsRecent.saveRecentQuery(query, null)
-                }
+                // [Harbor] Skips the typed text when a suggestion was tapped; that suggestion is saved instead.
+                SearchRecents.onSessionEnd(launcher, editText.text.toString())
 
                 if (input.text.isNullOrEmpty()) {
                     animatePadding(currentPaddingLeft, currentPaddingRight)
