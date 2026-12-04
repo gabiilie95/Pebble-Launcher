@@ -1,6 +1,6 @@
 # Harbor privacy policy
 
-_Last updated: 30 November 2026_
+_Last updated: 4 December 2026_
 
 Harbor is a home screen (launcher) app for Android, made by Gabriel Ilie and based on the open-source Lawnchair
 launcher. This policy explains what Harbor does with your data. In short: Harbor works without an account, keeps
@@ -27,14 +27,17 @@ developer or stored anywhere else:
 | Data | When | Sent to | Why |
 |---|---|---|---|
 | Your email address, name and account ID | You sign in for cloud sync | Google Firebase Authentication | To create and sign in to your Harbor account |
-| Home screen layout, launcher settings, icon and folder customizations, and the list of apps placed on it | Cloud sync is on | Google Cloud Firestore, in your account | To sync your layout between your devices and keep backups you can restore |
+| Home screen layout, launcher settings, icon and folder customizations, the list of apps placed on it, and the names of your sync groups | Cloud sync is on | Google Cloud Firestore, in your account | To sync your layout between your devices and keep backups you can restore |
 | Device name, model and type (phone, foldable or tablet) | Cloud sync is on | Google Cloud Firestore, in your account | To show your devices and their sync groups |
 | Home and lock screen wallpaper images | Wallpaper sync is on | Google Cloud Firestore, in your account | To use the same wallpaper on your other devices |
 | Screenshots you picked, with the names of apps they might show | You turned on the cloud Gemini check in "Import a layout" and the phone has no on-device Gemini | Google's Gemini API through Firebase AI Logic | To identify apps and widgets the on-device matcher was unsure of |
-| Approximate location | You turned on the weather in At a Glance and allowed location | Open-Meteo (open-meteo.com) | To get the local weather forecast |
+| Approximate location (rounded to about 1 km) | You turned on the weather in At a Glance and allowed location | Open-Meteo (open-meteo.com) | To get the local weather forecast |
 | What you type in search | Web suggestions are on | The search provider you chose (Google by default) | To show search suggestions |
 | Crash reports: the error's stack trace, device model, Android version, free memory and storage, whether the device is rooted, Harbor's version and build, and random installation IDs (never your account, email, sync group, apps or layout) | Harbor crashes or freezes, while "Send crash reports" is on (Settings → About; on by default) | Google Firebase Crashlytics | To find and fix crashes |
-| Nothing personal; a request for the newest version | GitHub builds only | GitHub | To check for app updates. The Google Play version does not do this. |
+| Nothing personal; a request for the newest version, and the download when you choose to update | GitHub builds only | GitHub | To check for and install app updates (Harbor and its Harbor Feed companion). The Google Play version does not do this. |
+
+The Discover feed to the left of the home screen is shown by the Google app, under Google's own privacy policy.
+Harbor does not receive or store anything from it.
 
 Optional tips on the Google Play version are processed by Google Play. Harbor never sees your payment details and
 stores no purchase data.
