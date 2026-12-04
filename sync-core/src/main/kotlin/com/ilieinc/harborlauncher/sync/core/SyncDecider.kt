@@ -35,13 +35,20 @@ sealed interface SyncAction {
      */
     data class Pull(val conflict: Boolean) : SyncAction
 
+    /**
+     * Both sides changed since this device's last sync: merge item by item (see [LayoutMerge]),
+     * apply the result here and upload it. Neither side's edits are thrown away.
+     */
+    data object Merge : SyncAction
+
     /** First sync on a device that has local data and the cloud has data too: let the user pick a side. */
     data object AskUser : SyncAction
 }
 
 /**
- * Pure decision logic for the whole-payload, last-writer-wins sync. It runs both when a cloud
- * update arrives and again inside the upload transaction, so a race with another device is caught.
+ * Pure decision logic for sync. When both sides changed, the layouts are merged item by item
+ * instead of the newer edit replacing the other side's whole layout: device clocks and "edit"
+ * times (which background writes also bump) decided which device lost its icons.
  */
 object SyncDecider {
     fun decide(local: SyncLocal, remote: RemoteMeta?, localIsPristine: Boolean): SyncAction {
@@ -65,11 +72,7 @@ object SyncDecider {
                 base != local.baseRevision -> SyncAction.AdoptBase(base)
                 else -> SyncAction.Noop
             }
-            remote.revision > base -> when {
-                !local.dirty -> SyncAction.Pull(conflict = false)
-                remote.updatedAtMs >= local.localUpdatedAtMs -> SyncAction.Pull(conflict = true)
-                else -> SyncAction.Push
-            }
+            remote.revision > base -> if (local.dirty) SyncAction.Merge else SyncAction.Pull(conflict = false)
             // The cloud copy is older than what we last saw: it was reset or restored.
             else -> if (local.dirty) SyncAction.Push else SyncAction.Pull(conflict = false)
         }

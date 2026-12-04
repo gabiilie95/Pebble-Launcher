@@ -70,6 +70,10 @@ class DbEntry : ItemInfo(), Comparable<DbEntry> {
             put(CELLY, cellY)
             put(SPANX, spanX)
             put(SPANY, spanY)
+            // [Harbor] Set only for hotseat items moved to the home screen by a grid migration.
+            if (container == LauncherSettings.Favorites.CONTAINER_DESKTOP) {
+                put(LauncherSettings.Favorites.CONTAINER, container)
+            }
         }
 
     override fun writeToValues(writer: ContentWriter) {
