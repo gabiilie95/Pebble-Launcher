@@ -21,6 +21,7 @@ import android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
 import android.util.SizeF
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.util.Executors
@@ -46,17 +47,30 @@ open class WidgetSizeHandler @Inject constructor(@ApplicationContext private val
         spanY: Int,
     ) {
         Executors.UI_HELPER_EXECUTOR.execute {
-            val widgetManager = AppWidgetManager.getInstance(context)
-            val sizeOptions = WidgetSizes.getWidgetSizeOptions(context, info.provider, spanX, spanY)
-            if (
-                sizeOptions.getWidgetSizeList() !=
-                    widgetManager.getAppWidgetOptions(widgetId).getWidgetSizeList()
-            )
-                widgetManager.updateAppWidgetOptions(widgetId, sizeOptions)
+            // [Harbor] A widget id that is no longer bound here (removed, or left over from a
+            // restore or sync) can make the system service throw, e.g. an NPE in
+            // AppWidgetServiceImpl.updateAppWidgetOptions on Android 17 foldables after a fold or
+            // unfold. A failed size hint must never crash the launcher, so skip unbound ids and
+            // drop any binder-side failure.
+            try {
+                val widgetManager = AppWidgetManager.getInstance(context)
+                if (widgetManager.getAppWidgetInfo(widgetId) == null) return@execute
+                val sizeOptions =
+                    WidgetSizes.getWidgetSizeOptions(context, info.provider, spanX, spanY)
+                if (
+                    sizeOptions.getWidgetSizeList() !=
+                        widgetManager.getAppWidgetOptions(widgetId)?.getWidgetSizeList()
+                )
+                    widgetManager.updateAppWidgetOptions(widgetId, sizeOptions)
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "Could not update size options for widget $widgetId", e)
+            }
         }
     }
 
     companion object {
+
+        private const val TAG = "WidgetSizeHandler" // [Harbor]
 
         fun Bundle.getWidgetSizeList() = getParcelableArrayList<SizeF>(OPTION_APPWIDGET_SIZES)
     }
