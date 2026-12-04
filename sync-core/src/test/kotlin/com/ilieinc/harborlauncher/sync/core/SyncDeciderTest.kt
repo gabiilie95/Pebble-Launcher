@@ -55,10 +55,10 @@ class SyncDeciderTest {
     }
 
     @Test
-    fun `conflict resolves to whichever side was edited last`() {
+    fun `both sides changed merges, whichever edit was later`() {
         val dirty = local(base = 3, dirty = true, updated = 1_000)
-        assertEquals(SyncAction.Pull(conflict = true), decide(dirty, remote(4, at = 2_000)))
-        assertEquals(SyncAction.Push, decide(dirty, remote(4, at = 900)))
+        assertEquals(SyncAction.Merge, decide(dirty, remote(4, at = 2_000)))
+        assertEquals(SyncAction.Merge, decide(dirty, remote(4, at = 900)))
     }
 
     @Test

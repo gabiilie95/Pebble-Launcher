@@ -153,8 +153,9 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
 
     /**
      * Uploads [data] as the group's next revision inside a transaction. Unless [force] is set, the
-     * sync decision is re-made against the cloud copy read in the transaction, so a push that raced
-     * with another device's push is rejected instead of silently overwriting it.
+     * upload only goes ahead if the cloud copy is still [expectedRevision] (0: none), the revision
+     * [data] was merged with. A push that raced with another device's push is rejected instead of
+     * silently overwriting it; the caller merges again with the newer copy.
      */
     suspend fun upload(
         uid: String,
@@ -166,6 +167,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         schema: Int,
         nowMs: Long,
         force: Boolean,
+        expectedRevision: Long,
     ): UploadResult {
         val stateRef = stateDoc(uid, groupId)
         val chunkRef = chunks(uid, groupId)
@@ -175,9 +177,8 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
             Transaction.Function<UploadResult> { tx ->
                 val snapshot = tx.get(stateRef)
                 val remote = if (snapshot.exists()) snapshot.data?.let { PayloadMeta.fromMap(it) } else null
-                if (!force) {
-                    val action = SyncDecider.decide(local, remote?.toRemoteMeta(), localIsPristine = false)
-                    if (action != SyncAction.Push) return@Function UploadResult.Rejected(action)
+                if (!force && (remote?.revision ?: 0L) != expectedRevision) {
+                    return@Function UploadResult.Rejected(SyncDecider.decide(local, remote?.toRemoteMeta(), localIsPristine = false))
                 }
                 val revision = (remote?.revision ?: 0L) + 1
                 val meta = PayloadMeta(

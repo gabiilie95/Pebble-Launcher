@@ -22,6 +22,7 @@ import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.sync.core.GroupError
 import com.ilieinc.harborlauncher.sync.core.GroupResult
 import com.ilieinc.harborlauncher.sync.core.GroupRules
+import com.ilieinc.harborlauncher.sync.core.LayoutSnapshot
 import com.ilieinc.harborlauncher.sync.core.PayloadMeta
 import com.ilieinc.harborlauncher.sync.core.SyncAction
 import com.ilieinc.harborlauncher.sync.core.SyncDecider
@@ -108,8 +109,11 @@ data class SyncUiState(
  *  * A newer layout from another device is applied right away if it arrives just after the launcher
  *    comes to the foreground, otherwise when the user leaves the launcher (applying means restarting
  *    the launcher process, which must never happen under the user's finger).
- *  * If both sides changed, the most recent edit wins and the overwritten local layout is kept as a
- *    backup the user can restore from the settings screen.
+ *  * If both sides changed, the layouts are merged icon by icon (see [SyncMerge]): nothing either
+ *    device added is lost. The local layout from before the merge is kept as a backup the user can
+ *    restore from the settings screen.
+ *  * Every upload is merged with the group's copy too, so items this device cannot show (another
+ *    phone's pinned shortcuts, widgets of apps it lacks) stay in the group's layout.
  */
 class CloudSyncManager private constructor(context: Context) {
     private val appContext = context.applicationContext
@@ -235,6 +239,7 @@ class CloudSyncManager private constructor(context: Context) {
                 val local = prefs.load()
                 if (local.settlePending) {
                     prefs.save(local.copy(fingerprint = LocalFingerprint.compute(appContext), settlePending = false))
+                    saveLiveBase(local.baseRevision)
                 }
             }
         }
@@ -299,6 +304,7 @@ class CloudSyncManager private constructor(context: Context) {
             detachListener()
             auth.signOut()
             prefs.clearAccountData()
+            SyncCache.clear(appContext)
             store = null
             backupStore = null
             _ui.update {
@@ -468,6 +474,7 @@ class CloudSyncManager private constructor(context: Context) {
      * the cloud copy back over it. Then the launcher restarts to load the restored files.
      */
     private suspend fun markRestoredAndRestart() {
+        prefs.forcePush = true
         prefs.save(prefs.load().copy(fingerprint = FORCE_DIRTY, settlePending = false, localUpdatedAtMs = System.currentTimeMillis()))
         stopFirestore()
         restartLauncher(appContext)
@@ -495,6 +502,7 @@ class CloudSyncManager private constructor(context: Context) {
         detachListener()
         auth.deleteAccount()
         prefs.clearAccountData()
+        SyncCache.clear(appContext)
         store = null
         backupStore = null
         _ui.update {
@@ -671,6 +679,8 @@ class CloudSyncManager private constructor(context: Context) {
             SyncAction.Noop -> {
                 // Up to date with the group: that counts as a sync for the status line.
                 prefs.save(local.copy(lastSyncedAtMs = now))
+                // First sync after an update to the merging version: this layout is the merge base.
+                if (!dirty && SyncCache.readBase(appContext)?.takeIfFor(group.id, local.baseRevision) == null) saveLiveBase(local.baseRevision)
                 _ui.update { state ->
                     state.copy(
                         pendingChoice = null,
@@ -685,12 +695,24 @@ class CloudSyncManager private constructor(context: Context) {
 
             SyncAction.AskUser -> _ui.update { it.copy(pendingChoice = PendingChoice(remote!!, group.name)) }
 
-            SyncAction.Push -> push(uid, store, group, inputs, fingerprint, request, now)
+            SyncAction.Push -> push(uid, store, group, inputs, fingerprint, request, now, remote, applyHere = false)
+
+            SyncAction.Merge -> {
+                if (!mayApplyNow(request, conflict = false)) {
+                    _ui.update { it.copy(pendingRemote = remote) }
+                    return
+                }
+                push(uid, store, group, inputs, fingerprint, request, now, remote, applyHere = true)
+            }
 
             is SyncAction.Pull -> pull(uid, store, group, inputs, remote!!, action, request, now)
         }
     }
 
+    /**
+     * Uploads this device's layout merged with the group's copy [remote]. With [applyHere] (both sides
+     * changed) the merged layout is also applied on this device, which restarts the launcher.
+     */
     private suspend fun push(
         uid: String,
         store: CloudStore,
@@ -699,8 +721,44 @@ class CloudSyncManager private constructor(context: Context) {
         fingerprint: String,
         request: Request,
         now: Long,
+        remote: PayloadMeta?,
+        applyHere: Boolean,
     ) {
-        val bytes = CloudBackup.export(appContext)
+        if (remote != null) {
+            when (remote.compatibility(CloudBackup.SCHEMA, BuildConfig.VERSION_CODE.toLong())) {
+                PayloadMeta.Compat.Ok -> Unit
+
+                PayloadMeta.Compat.TooNew -> return report("A device in this group runs a newer version. Update this device to keep syncing.")
+
+                // A damaged cloud copy is replaced by this device's layout.
+                PayloadMeta.Compat.Invalid -> Unit
+            }
+        }
+        val force = request.resolution == Resolution.KEEP_THIS_DEVICE || prefs.forcePush ||
+            remote?.compatibility(CloudBackup.SCHEMA, BuildConfig.VERSION_CODE.toLong()) == PayloadMeta.Compat.Invalid
+        val localBytes = CloudBackup.export(appContext)
+        var changesLocal = false
+        val bytes = if (force || remote == null) {
+            localBytes
+        } else {
+            val remoteBytes = SyncCache.readCloud(appContext, group.id, remote.revision)
+                ?: store.download(uid, group.id)?.takeIf { it.meta.revision == remote.revision }?.bytes
+            if (remoteBytes == null) {
+                // The cloud copy changed while we read it: decide again from scratch.
+                if (request.attempt < MAX_ATTEMPTS) requests.trySend(request.copy(attempt = request.attempt + 1)) else report("Could not download the layout. Try again.")
+                return
+            }
+            val base = SyncCache.readBase(appContext)?.takeIfFor(group.id, inputs.baseRevision)
+            val outcome = SyncMerge.merge(appContext, localBytes, remoteBytes, base)
+            changesLocal = applyHere && outcome.changesLocal
+            outcome.bytes
+        }
+        if (changesLocal) {
+            // Safety net: the layout as it was here before the merge.
+            CloudBackup.saveConflictBackup(appContext, localBytes)
+            prefs.conflictBackupAtMs = now
+            if (prefs.autoBackupBeforePull) uploadBackupBestEffort(uid, localBytes, BackupKind.BEFORE_PULL, now)
+        }
         val result = store.upload(
             uid = uid,
             groupId = group.id,
@@ -710,10 +768,24 @@ class CloudSyncManager private constructor(context: Context) {
             appVersion = BuildConfig.VERSION_CODE.toLong(),
             schema = CloudBackup.SCHEMA,
             nowMs = now,
-            force = request.resolution == Resolution.KEEP_THIS_DEVICE,
+            force = force,
+            expectedRevision = remote?.revision ?: 0L,
         )
         when (result) {
             is UploadResult.Done -> {
+                prefs.forcePush = false
+                SyncCache.saveCloud(appContext, group.id, result.meta.revision, bytes)
+                if (changesLocal) {
+                    if (!CloudBackup.apply(appContext, bytes)) return report("Could not apply the merged layout. Tap Sync now to try again.")
+                    prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now, dirty = false))
+                    stopFirestore()
+                    if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
+                    return
+                }
+                // The base is exactly what this device uploaded of its own (not the other side's extras).
+                SyncMerge.itemsOf(appContext, localBytes)?.let { items ->
+                    SyncCache.saveBase(appContext, LayoutSnapshot(group.id, result.meta.revision, SyncMerge.settingsHash(localBytes), items))
+                }
                 prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = fingerprint, lastSyncedAtMs = now, dirty = false))
                 _ui.update {
                     it.copy(
@@ -756,17 +828,13 @@ class CloudSyncManager private constructor(context: Context) {
             PayloadMeta.Compat.Invalid -> return report("The cloud copy of this layout is damaged.")
         }
 
-        val sinceForeground = SystemClock.elapsedRealtime() - foregroundSinceMs
-        val applyNow = request.resolution != null ||
-            request.reason == Reason.USER ||
-            request.reason == Reason.BACKGROUND ||
-            (request.reason == Reason.FOREGROUND && !action.conflict && sinceForeground < FOREGROUND_APPLY_WINDOW_MS)
-        if (!applyNow) {
+        if (!mayApplyNow(request, action.conflict)) {
             _ui.update { it.copy(pendingRemote = meta) }
             return
         }
 
         val downloaded = store.download(uid, group.id) ?: return report("Could not download the layout. Try again.")
+        SyncCache.saveCloud(appContext, group.id, downloaded.meta.revision, downloaded.bytes)
         if (action.conflict) {
             val localBytes = CloudBackup.export(appContext)
             CloudBackup.saveConflictBackup(appContext, localBytes)
@@ -783,6 +851,27 @@ class CloudSyncManager private constructor(context: Context) {
         prefs.save(inputs.copy(baseRevision = downloaded.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now))
         stopFirestore()
         if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
+    }
+
+    /**
+     * Whether a layout from the cloud may replace this one now. Applying restarts the launcher, which
+     * must never happen under the person's finger: only right after the launcher came to the
+     * foreground, when they leave it, or when they asked.
+     */
+    private fun mayApplyNow(request: Request, conflict: Boolean): Boolean {
+        val sinceForeground = SystemClock.elapsedRealtime() - foregroundSinceMs
+        return request.resolution != null ||
+            request.reason == Reason.USER ||
+            request.reason == Reason.BACKGROUND ||
+            (request.reason == Reason.FOREGROUND && !conflict && sinceForeground < FOREGROUND_APPLY_WINDOW_MS)
+    }
+
+    /** Records this device's live layout as the merge base for [revision]. */
+    private suspend fun saveLiveBase(revision: Long) {
+        val groupId = prefs.groupId ?: return
+        if (revision <= 0) return
+        val items = SyncMerge.liveItems(appContext) ?: return
+        SyncCache.saveBase(appContext, LayoutSnapshot(groupId, revision, SyncMerge.liveSettingsHash(appContext), items))
     }
 
     // ------------------------------------------------------------------ live updates

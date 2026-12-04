@@ -64,8 +64,17 @@ class SyncPrefs(context: Context) {
             remove(KEY_LAST_SYNCED_AT)
             remove(KEY_FINGERPRINT)
             remove(KEY_SETTLE_PENDING)
+            remove(KEY_FORCE_PUSH)
         }
     }
+
+    /**
+     * The next upload replaces the group's layout with this device's as it is, without merging: set
+     * after the person restored a backup on purpose.
+     */
+    var forcePush: Boolean
+        get() = sp.getBoolean(KEY_FORCE_PUSH, false)
+        set(value) = sp.edit(commit = true) { putBoolean(KEY_FORCE_PUSH, value) }
 
     var conflictBackupAtMs: Long
         get() = sp.getLong(KEY_CONFLICT_BACKUP_AT, 0)
@@ -88,5 +97,6 @@ class SyncPrefs(context: Context) {
         const val KEY_SETTLE_PENDING = "settlePending"
         const val KEY_CONFLICT_BACKUP_AT = "conflictBackupAtMs"
         const val KEY_AUTO_BACKUP = "autoBackupBeforePull"
+        const val KEY_FORCE_PUSH = "forcePush"
     }
 }
