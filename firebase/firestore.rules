@@ -29,7 +29,20 @@ service cloud.firestore {
 
         match /state/{docId} {
           allow read, delete: if isOwner(uid);
-          allow create, update: if isOwner(uid)
+          // An older Harbor (whole-layout overwrite, no merge) may not replace a layout written by a
+          // newer one, and every upload must build on the revision it read.
+          allow update: if isOwner(uid)
+            && (!('appVersion' in resource.data) || request.resource.data.appVersion >= resource.data.appVersion)
+            && (!('revision' in resource.data) || request.resource.data.revision == resource.data.revision + 1)
+            && request.resource.data.keys().hasOnly([
+              'revision', 'updatedAtMs', 'deviceId', 'deviceName',
+              'schema', 'appVersion', 'size', 'sha256', 'chunks'
+            ])
+            && request.resource.data.revision is int
+            && request.resource.data.chunks is int
+            && request.resource.data.chunks >= 1
+            && request.resource.data.chunks <= 8;
+          allow create: if isOwner(uid)
             && request.resource.data.keys().hasOnly([
               'revision', 'updatedAtMs', 'deviceId', 'deviceName',
               'schema', 'appVersion', 'size', 'sha256', 'chunks'
