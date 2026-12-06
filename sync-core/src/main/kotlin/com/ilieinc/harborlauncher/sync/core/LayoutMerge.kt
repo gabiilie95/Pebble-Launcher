@@ -145,34 +145,41 @@ object LayoutMerge {
     /**
      * Cross-device identity of every item: what it is, plus a number for duplicates (the same app
      * twice), counted in reading order.
+     *
+     * A folder is identified by its contents (the first of its items), not by its title or its place:
+     * places differ between grids, and several folders can share a title (or have none), which used
+     * to make the phone and the Fold match up different folders and shuffle icons between them.
      */
     fun keys(items: List<LayoutItem>): Map<Long, String> {
         val result = HashMap<Long, String>()
-        fun order(item: LayoutItem, containerKey: String) =
-            listOf(containerKey, item.screen.toString().padStart(6, '0'), item.cellY.toString().padStart(6, '0'), item.cellX.toString().padStart(6, '0'), item.rank.toString().padStart(6, '0'), item.id.toString().padStart(20, '0'))
-                .joinToString("|")
-
-        fun topKey(container: Long) = when (container) {
-            DESKTOP -> "0d"
-            HOTSEAT -> "1h"
-            else -> "2$container"
-        }
-        // Folders first, so their contents can be ordered by the folder's identity.
-        items.filter { it.isContainer }
-            .groupBy { "c|${it.itemType}|${it.title.orEmpty()}" }
-            .forEach { (base, group) ->
-                group.sortedBy { order(it, topKey(it.container)) }.forEachIndexed { n, item -> result[item.id] = "$base#$n" }
+        fun pad(n: Int) = (n.toLong() - Int.MIN_VALUE).toString().padStart(11, '0')
+        fun order(item: LayoutItem): String {
+            val where = when (item.container) {
+                DESKTOP -> "0"
+                HOTSEAT -> "1"
+                else -> "2"
             }
-        fun containerKey(container: Long) = when (container) {
-            DESKTOP -> DESKTOP_KEY
-            HOTSEAT -> HOTSEAT_KEY
-            else -> result[container] ?: "?$container"
+            return listOf(where, pad(item.screen), pad(item.cellY), pad(item.cellX), pad(item.rank), item.id.toString().padStart(20, '0')).joinToString("|")
         }
         items.filter { !it.isContainer }
             .groupBy { identity(it) }
             .forEach { (base, group) ->
-                group.sortedBy { order(it, containerKey(it.container)) }.forEachIndexed { n, item -> result[item.id] = "$base#$n" }
+                group.sortedBy { order(it) }.forEachIndexed { n, item -> result[item.id] = "$base#$n" }
             }
+        // App pairs hold apps; folders may hold app pairs too.
+        for (type in listOf(TYPE_APP_PAIR, TYPE_FOLDER)) {
+            val containers = items.filter { it.isContainer && it.itemType == type }
+            val anchored = HashMap<Long, String>()
+            for (container in containers) {
+                val first = items.filter { it.container == container.id }.mapNotNull { result[it.id] }.minOrNull()
+                if (first != null) anchored[container.id] = "c|$type|$first"
+            }
+            anchored.forEach { (id, key) -> result[id] = key }
+            // Empty ones (rare): by title and place.
+            containers.filter { it.id !in anchored }
+                .groupBy { "c|$type|empty|${it.title.orEmpty()}" }
+                .forEach { (base, group) -> group.sortedBy { order(it) }.forEachIndexed { n, item -> result[item.id] = "$base#$n" } }
+        }
         return result
     }
 
@@ -281,8 +288,22 @@ object LayoutMerge {
         val localFolders = local.filter { it.isContainer && it.id !in deleted }.associateBy { l.keyOf[it.id] }
         val remoteFolders = toAdd.filter { it.isContainer }.associateBy { r.keyOf[it.id] }
 
-        fun resolve(folderKey: String): Container? =
-            localFolders[folderKey]?.let { Container.LocalFolder(it.id) } ?: remoteFolders[folderKey]?.let { Container.RemoteFolder(it.id) }
+        // A folder whose first item changed on one side has another identity there: match it by contents.
+        fun childKeys(k: Keyed, folderId: Long): Set<String> = k.items.filter { it.container == folderId }.mapNotNull { k.keyOf[it.id] }.toSet()
+        val localFolderChildren = localFolders.values.associate { it.id to childKeys(l, it.id) }
+
+        fun resolve(folderKey: String): Container? {
+            localFolders[folderKey]?.let { return Container.LocalFolder(it.id) }
+            remoteFolders[folderKey]?.let { return Container.RemoteFolder(it.id) }
+            val remoteFolder = r.byKey[folderKey] ?: return null
+            val wanted = childKeys(r, remoteFolder.id)
+            val best = localFolderChildren.entries
+                .filter { (id, _) -> l.byId[id]?.itemType == remoteFolder.itemType }
+                .map { (id, children) -> id to children.count { it in wanted } }
+                .filter { it.second > 0 }
+                .maxWithOrNull(compareBy({ it.second }, { -it.first }))
+            return best?.let { Container.LocalFolder(it.first) }
+        }
 
         // ------------------------------------------------------------------ placing
 

@@ -163,6 +163,30 @@ class LayoutMergeTest {
     }
 
     @Test
+    fun `untitled folders are matched by their contents, not their place`() {
+        // On the Fold the two untitled folders sit in the other order than on the phone.
+        val base = listOf(folder(1, "", x = 0), app(2, "chess", container = 1), folder(3, "", x = 1), app(4, "docs", container = 3))
+        val remote = listOf(folder(11, "", x = 3), app(12, "chess", container = 11), folder(13, "", x = 0), app(14, "docs", container = 13))
+        val result = LayoutMerge.merge(base, base, remote, grid, sameGrid = false)
+        assertTrue(result.deleted.isEmpty())
+        assertTrue(result.moved.isEmpty())
+        assertTrue(result.added.isEmpty())
+    }
+
+    @Test
+    fun `an icon added to a folder elsewhere lands in the same folder here`() {
+        val base = listOf(folder(1, "Work"), app(2, "docs", container = 1))
+        // "calendar" sorts before "docs", so the folder's identity changes on the other device.
+        val remote = listOf(folder(11, "Work"), app(12, "docs", container = 11), app(13, "calendar", container = 11, rank = 1))
+        val local = base + app(5, "maps", x = 2)
+        val result = LayoutMerge.merge(base, local, remote, grid, sameGrid = true)
+        val calendar = result.items.first { it.source == Source.Remote(13) }.placement
+        val docs = result.items.first { it.source == Source.Local(2) || it.source == Source.Remote(12) }.placement
+        assertEquals(docs.container, calendar.container)
+        assertEquals(setOf("Work", "docs", "calendar", "maps"), result.packages(local, remote))
+    }
+
+    @Test
     fun `snapshots round trip`() {
         val items = listOf(app(1, "chrome").copy(title = "Tab\there\nnewline \\ slash"), widget(2, "w/.P").copy(title = null))
         val snapshot = LayoutSnapshot("group", 7, "abc", items)

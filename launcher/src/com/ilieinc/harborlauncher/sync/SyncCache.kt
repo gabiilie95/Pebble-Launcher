@@ -2,6 +2,7 @@ package com.ilieinc.harborlauncher.sync
 
 import android.content.Context
 import android.util.Log
+import com.ilieinc.harborlauncher.sync.core.Chunker
 import com.ilieinc.harborlauncher.sync.core.LayoutSnapshot
 import java.io.File
 
@@ -24,18 +25,21 @@ object SyncCache {
 
     private fun baseFile(context: Context) = File(dir(context), "base.txt")
 
-    /** The group's payload at [revision], if that is the one kept here. */
-    fun readCloud(context: Context, groupId: String, revision: Long): ByteArray? = runCatching {
+    /**
+     * The group's payload at [revision], if that is the one kept here. [sha256] must match too:
+     * revisions start again at 1 after the cloud data is deleted, so a number alone can name an old copy.
+     */
+    fun readCloud(context: Context, groupId: String, revision: Long, sha256: String): ByteArray? = runCatching {
         val meta = cloudMetaFile(context).takeIf { it.exists() }?.readText()?.lines() ?: return null
-        if (meta.getOrNull(0) != groupId || meta.getOrNull(1)?.toLongOrNull() != revision) return null
-        cloudFile(context).takeIf { it.exists() }?.readBytes()
+        if (meta.getOrNull(0) != groupId || meta.getOrNull(1)?.toLongOrNull() != revision || meta.getOrNull(2) != sha256) return null
+        cloudFile(context).takeIf { it.exists() }?.readBytes()?.takeIf { Chunker.sha256Hex(it) == sha256 }
     }.getOrNull()
 
     fun saveCloud(context: Context, groupId: String, revision: Long, bytes: ByteArray) {
         runCatching {
             cloudMetaFile(context).delete()
             cloudFile(context).writeBytes(bytes)
-            cloudMetaFile(context).writeText("$groupId\n$revision\n")
+            cloudMetaFile(context).writeText("$groupId\n$revision\n${Chunker.sha256Hex(bytes)}\n")
         }.onFailure { Log.w(TAG, "could not keep the cloud copy", it) }
     }
 

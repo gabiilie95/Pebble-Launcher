@@ -147,11 +147,16 @@ object SyncMerge {
             SQLiteDatabase.openDatabase(remoteFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { rdb ->
                 SQLiteDatabase.openDatabase(localFile.path, null, SQLiteDatabase.OPEN_READWRITE).use { ldb ->
                     ldb.rawQuery("PRAGMA journal_mode=DELETE", null).use { it.moveToFirst() }
-                    result = LayoutMerge.merge(base?.items, readItems(ldb), readItems(rdb), grid, sameGrid)
+                    val localItems = readItems(ldb)
+                    result = LayoutMerge.merge(base?.items, localItems, readItems(rdb), grid, sameGrid)
+                    // What a sync removes here, so a vanished icon can be traced in logcat (tag SyncMerge).
+                    localItems.filter { it.id in result.deleted }.forEach { item ->
+                        Log.i(TAG, "removed (gone on the other device): ${item.title ?: LayoutMerge.packageOf(item) ?: item.itemType}")
+                    }
                     write(ldb, rdb, result)
                 }
             }
-            Log.d(TAG, "merged: ${result.added.size} added, ${result.deleted.size} removed, ${result.moved.size} moved")
+            Log.i(TAG, "merged (base ${if (base == null) "unknown" else "r" + base.revision}, same grid $sameGrid): ${result.added.size} added, ${result.deleted.size} removed, ${result.moved.size} moved")
 
             val baseSettings = base?.settingsHash
             val localSettings = settingsHashOf(localEntries)

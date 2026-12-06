@@ -233,8 +233,9 @@ class CloudSyncManager private constructor(context: Context) {
 
     /** Called by the launcher once the workspace has finished binding (after any restore-time migration). */
     fun onWorkspaceBound() {
+        // Right away: anything the person changes after this point is an edit of theirs, and must not
+        // end up in the baseline (it would never be uploaded, and a later merge would remove it).
         scope.launch {
-            delay(SETTLE_DELAY_MS)
             syncMutex.withLock {
                 val local = prefs.load()
                 if (local.settlePending) {
@@ -705,7 +706,7 @@ class CloudSyncManager private constructor(context: Context) {
                 push(uid, store, group, inputs, fingerprint, request, now, remote, applyHere = true)
             }
 
-            is SyncAction.Pull -> pull(uid, store, group, inputs, remote!!, action, request, now)
+            is SyncAction.Pull -> pull(uid, store, group, inputs, fingerprint, remote!!, action, request, now)
         }
     }
 
@@ -741,7 +742,7 @@ class CloudSyncManager private constructor(context: Context) {
         val bytes = if (force || remote == null) {
             localBytes
         } else {
-            val remoteBytes = SyncCache.readCloud(appContext, group.id, remote.revision)
+            val remoteBytes = SyncCache.readCloud(appContext, group.id, remote.revision, remote.sha256)
                 ?: store.download(uid, group.id)?.takeIf { it.meta.revision == remote.revision }?.bytes
             if (remoteBytes == null) {
                 // The cloud copy changed while we read it: decide again from scratch.
@@ -753,6 +754,8 @@ class CloudSyncManager private constructor(context: Context) {
             changesLocal = applyHere && outcome.changesLocal
             outcome.bytes
         }
+        // Same check as for a pull: the merged layout replaces this one, so it must still be what was merged.
+        if (changesLocal && editedSince(fingerprint, request, remote)) return
         if (changesLocal) {
             // Safety net: the layout as it was here before the merge.
             CloudBackup.saveConflictBackup(appContext, localBytes)
@@ -817,6 +820,7 @@ class CloudSyncManager private constructor(context: Context) {
         store: CloudStore,
         group: SyncGroup,
         inputs: com.ilieinc.harborlauncher.sync.core.SyncLocal,
+        fingerprint: String,
         meta: PayloadMeta,
         action: SyncAction.Pull,
         request: Request,
@@ -844,6 +848,9 @@ class CloudSyncManager private constructor(context: Context) {
                 uploadBackupBestEffort(uid, localBytes, BackupKind.BEFORE_PULL, now)
             }
         }
+        // The decision was made on this device's layout as it was before the download. If it changed
+        // since (an icon just dropped on the home screen), replacing it now would lose that edit.
+        if (!action.conflict && editedSince(fingerprint, request, meta)) return
         if (!CloudBackup.apply(appContext, downloaded.bytes)) return report("Could not apply the layout from the cloud.")
 
         // The restored files are only fully in place after the launcher restarts and re-binds, so the
@@ -864,6 +871,21 @@ class CloudSyncManager private constructor(context: Context) {
             request.reason == Reason.USER ||
             request.reason == Reason.BACKGROUND ||
             (request.reason == Reason.FOREGROUND && !conflict && sinceForeground < FOREGROUND_APPLY_WINDOW_MS)
+    }
+
+    /**
+     * True if this device's layout changed after [fingerprint] was taken. The sync is then made again
+     * from scratch (or, after a few tries, put off until the person leaves the launcher).
+     */
+    private suspend fun editedSince(fingerprint: String, request: Request, remote: PayloadMeta?): Boolean {
+        if (LocalFingerprint.compute(appContext) == fingerprint) return false
+        Log.i(TAG, "layout changed during the sync; deciding again")
+        if (request.attempt < MAX_ATTEMPTS) {
+            requests.trySend(request.copy(attempt = request.attempt + 1))
+        } else {
+            _ui.update { it.copy(pendingRemote = remote) }
+        }
+        return true
     }
 
     /** Records this device's live layout as the merge base for [revision]. */
@@ -980,7 +1002,6 @@ class CloudSyncManager private constructor(context: Context) {
         private const val FORCE_DIRTY = "restored-local-layout"
         private const val CHANGE_DEBOUNCE_MS = 8_000L
         private const val BACKGROUND_DELAY_MS = 2_000L
-        private const val SETTLE_DELAY_MS = 2_000L
         private const val FOREGROUND_APPLY_WINDOW_MS = 10_000L
         private const val OPERATION_TIMEOUT_MS = 60_000L
         private const val LAST_SEEN_REFRESH_MS = 6 * 60 * 60 * 1000L
