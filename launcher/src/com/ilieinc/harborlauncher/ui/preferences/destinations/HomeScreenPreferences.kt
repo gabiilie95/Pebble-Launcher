@@ -51,7 +51,6 @@ import com.ilieinc.harborlauncher.ui.preferences.components.layout.ExpandAndShri
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceGroup
 import com.ilieinc.harborlauncher.ui.preferences.components.layout.PreferenceLayout
 import com.ilieinc.harborlauncher.ui.preferences.navigation.HomeScreenGrid
-import com.ilieinc.harborlauncher.ui.util.isPlayStoreFlavor
 import com.ilieinc.harborlauncher.util.collectAsStateBlocking
 import kotlinx.coroutines.launch
 
@@ -125,9 +124,9 @@ fun HomeScreenPreferences(
             ExpandAndShrink(visible = feedAvailable && enableFeedAdapter.state.value) {
                 FeedPreference()
             }
-            // [Harbor] Where the feed connection stands, with a link to Harbor Feed's diagnostics.
-            // Not on the Play build, which does not offer Harbor Feed.
-            ExpandAndShrink(visible = enableFeedAdapter.state.value && !isPlayStoreFlavor()) {
+            // [Harbor] Where the feed connection stands, with a link to Harbor Feed's diagnostics (on Play without
+            // Harbor Feed: that swiping right opens the Google app, and where Harbor Feed is explained).
+            ExpandAndShrink(visible = enableFeedAdapter.state.value) {
                 com.ilieinc.harborlauncher.ui.preferences.components.FeedStatusPreference()
             }
         }

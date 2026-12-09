@@ -9,6 +9,9 @@ object HarborLinks {
     const val RELEASES = "$REPO/releases"
     const val ISSUES = "$REPO/issues"
 
+    /** How the Google feed works and where to get Harbor Feed (README section). */
+    const val FEED_HELP = "$REPO#-discover-feed"
+
     /** The privacy policy, also given to Google Play. Keep in step with PRIVACY.md at the repository root. */
     const val PRIVACY_POLICY = "$REPO/blob/main/PRIVACY.md"
 
