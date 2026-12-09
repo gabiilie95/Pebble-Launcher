@@ -9,7 +9,7 @@ answers to paste into Play's forms.
 |---|---|
 | `play` channel flavor: same app ID `com.ilieinc.harborlauncher`, same signing key as GitHub builds | `build.gradle` |
 | Play build drops all-files access, media/storage permissions, `REQUEST_INSTALL_PACKAGES` and `FOREGROUND_SERVICE_DATA_SYNC` | `play/play.gradle` (edits the merged manifest) |
-| No self-updater on Play (no App updates page, no update job, no Harbor Feed download); feed status row hidden | `HarborApp.kt`, `PreferencesDashboard.kt`, `HomeScreenPreferences.kt` |
+| No self-updater on Play (no App updates page, no update job, no Harbor Feed download). The feed status row says swipe right opens the Google app and links to the README's feed section (no in-app download) | `HarborApp.kt`, `PreferencesDashboard.kt`, `HomeScreenPreferences.kt` |
 | File search and reading the current wallpaper are off on Play (`isPlayStoreFlavor()`); layout import uses the photo picker | upstream Lawnchair code |
 | Version 1.0.0; versionCode from the tag (see `build.gradle`, "Versioning") | `build.gradle` |
 | The app bundle `Harbor-<tag>-play.aab` is attached to every `v*` release; CI builds it on every PR | `.github/workflows/harbor.yml`, `ci.yml` |
@@ -139,7 +139,12 @@ time search opens, and declining only hides People results. Description to paste
 
 ## 6. Policy risks to know about
 
-- **Discover feed:** hidden on Play (decided 2026-11-30). Harbor Feed stays a GitHub-only companion.
+- **Discover feed** (Gabriel, 2026-12-09, replaces "hidden on Play"): the Play build uses Harbor Feed when it is
+  installed (same signing key as GitHub). Without it, swiping right opens Discover in the Google app
+  (`GoogleAppFeed.kt`). Feed status tells Play users Harbor Feed exists on GitHub and links to the README section;
+  there is no download button or installer. This is a policy gray area Gabriel accepted (Lawnchair does the same on
+  Play with Lawnfeed). If Play review objects, drop the GitHub mention from `harbor_feed_status_play_google_app` and
+  the link in `FeedStatusPreference.kt`; the Google app fallback can stay.
 - **Trademarks:** the listing avoids "Pixel" and "Google" in the title, short description and graphics; the long
   description does not claim affiliation. Keep it that way.
 - **Licences:** Harbor includes GPL-3 files from Lawnchair. Publishing on Play is fine because the full source is

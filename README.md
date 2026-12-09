@@ -83,7 +83,7 @@ folders. Offered on first run, and any time in Settings.
 
 ### 📰 Google Discover feed
 Swipe right from the first page for the Google feed, just like on a Pixel. Release builds use the small
-**Harbor Feed** companion app.
+**Harbor Feed** companion app ([details](#-discover-feed)).
 
 </td>
 <td valign="top">
@@ -136,6 +136,18 @@ Harbor checks GitHub Releases in the background, notifies you of a new version a
   them by reading the Google app's At a Glance widget.
 - Harbor is in **early pre-release** (`v0.1.0` release candidates). Expect rough edges and please report them in
   [Issues](https://github.com/gabiilie95/Pebble-Launcher/issues).
+
+## 📰 Discover feed
+
+Swipe right from the first home screen page for the Google Discover feed. It needs the Google app.
+
+- **Debug builds** (`dev-latest`) show the feed directly.
+- **Release builds**, from GitHub or Google Play, show the swipe-in feed through the free **Harbor Feed** companion
+  app. Get `HarborFeed-v….apk` from the [latest release](https://github.com/gabiilie95/Pebble-Launcher/releases).
+  The Play version and the GitHub releases share one signing key, so Harbor Feed works with both.
+- **Without Harbor Feed**, swiping right opens Discover in the Google app instead.
+
+Harbor Feed has no icon. **Settings → Home screen → Feed status** shows whether the feed is connected.
 
 ## 🛠️ Build from source
 
