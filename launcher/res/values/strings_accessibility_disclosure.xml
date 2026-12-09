@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Prominent disclosure shown before Harbor sends the user to Android's Accessibility settings
+     (Google Play User Data policy, AccessibilityService API). See AccessibilityDisclosure.kt. -->
+<resources>
+    <string name="a11y_disclosure_title">Allow Harbor to use Accessibility?</string>
+    <string name="a11y_disclosure_why">To %1$s with your gesture, Harbor needs its Accessibility service. Android has no other way to let a home screen app do this.</string>
+    <string name="a11y_disclosure_what_heading">What Harbor uses it for</string>
+    <string name="a11y_disclosure_what">Only to perform the system actions you assign to Harbor gestures: lock the screen, open recent apps, open notifications or open Quick Settings. Harbor runs the action only when you make that gesture.</string>
+    <string name="a11y_disclosure_data_heading">What Harbor does not do</string>
+    <string name="a11y_disclosure_data">Harbor does not read your screen, see what you type, or watch what you do in other apps. It does not collect, store or share any data through this service.</string>
+    <string name="a11y_disclosure_optional">This is optional. If you decline, the gesture does nothing and the rest of Harbor works as usual. You can turn the service off at any time in Settings &gt; Accessibility &gt; Harbor.</string>
+    <string name="a11y_disclosure_next">If you accept, Android\'s Accessibility settings open. Choose Harbor there and turn on \"Use Harbor\".</string>
+    <string name="a11y_disclosure_decline">Decline</string>
+    <string name="a11y_disclosure_accept">Accept</string>
+
+    <!-- Shown by Android in Settings > Accessibility > Harbor (accessibility_service_config.xml). -->
+    <string name="harbor_accessibility_service_description">Harbor uses this service only to perform the system actions you assign to its gestures, such as locking the screen or opening recent apps, notifications or Quick Settings.\n\nHarbor does not read your screen, see what you type or watch what you do in other apps, and it does not collect, store or share any data through this service. It receives no accessibility events.</string>
+</resources>

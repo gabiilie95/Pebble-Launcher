@@ -105,16 +105,33 @@ Paste:
 > used on the device; when the user turns on cloud sync, only the apps they placed on their home screen are stored
 > in their private account.
 
-**Accessibility API** (declaration form, with a short video). Paste:
+**Accessibility API** (Sensitive app permissions → Accessibility API). `isAccessibilityTool` is deliberately unset:
+Harbor is not an accessibility tool, so it relies on the in-app prominent disclosure
+(`gestures/handlers/AccessibilityDisclosure.kt`, the only code that opens Accessibility settings). Answers: Usage =
+**App functionality**; Sensitive data = **No**. Description to paste:
 
-> Harbor's accessibility service is optional and off by default. When the user assigns a gesture (for example
-> double-tap to lock the screen, swipe down for notifications, or open recent apps) and Harbor has no other way to
-> perform it, Harbor explains why it needs the service and opens Accessibility settings. The service only calls
-> performGlobalAction for the gesture the user made. It does not read window content, monitor events, or collect or
-> share any data (accessibility_service_config declares no event types and no content retrieval).
+> Harbor is a home screen (launcher). Its accessibility service is optional and off by default. It is used only to
+> perform system actions the user assigns to home screen gestures: lock the screen (double tap), open notifications,
+> open Quick Settings or open recent apps, which Android offers to a launcher only through performGlobalAction. Before
+> Harbor opens Accessibility settings it shows a prominent disclosure explaining this and that no screen content is
+> read and no data is collected or shared, and the user must tap Accept; Decline leaves the service off. The service
+> configuration requests no event types and no window content.
 
-Video: record the Pixel: Settings → Gestures → Double tap → Lock screen → Harbor's explanation sheet → Accessibility
-settings → turn on Harbor → double-tap the home screen → the screen locks.
+Video (portrait, about 30 to 45 seconds, fresh install of the Play build with Harbor as the default home app):
+1. Harbor's home screen. Double-tap an empty area (double tap = Sleep by default).
+2. The "Allow Harbor to use Accessibility?" sheet appears. Pause about 5 seconds; scroll it if it is cut off.
+3. Tap **Decline**. Double-tap again to show nothing was enabled and the sheet returns.
+4. Tap **Accept**. Android's Accessibility settings open. Tap Harbor, turn on "Use Harbor", allow Android's prompt.
+5. Go home and double-tap: the screen locks.
+
+**READ_CONTACTS** (Sensitive app permissions → Contacts; required from targetSdk 37). Optional: Android asks the first
+time search opens, and declining only hides People results. Description to paste:
+
+> Harbor is a launcher with a universal search bar. When the user allows contacts access, Harbor matches the text
+> they type against the names in their contacts and shows matching people as they type, so they can call or message
+> them from search, as the system launcher does. This needs read access to contact names, numbers and photos to
+> search them; the Contact Picker cannot provide search-as-you-type results. Contacts are read on the device only,
+> never uploaded, stored by Harbor or shared.
 
 **Foreground service:** none declared in the Play build; nothing to declare.
 

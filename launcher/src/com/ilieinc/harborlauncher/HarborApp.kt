@@ -229,12 +229,8 @@ class HarborApp : LauncherApplication() {
     fun isAccessibilityServiceBound(): Boolean = accessibilityService != null
 
     fun performGlobalAction(action: Int): Boolean {
-        return accessibilityService?.performGlobalAction(action) ?: run {
-            Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                .let(::startActivity)
-            false
-        }
+        // [Harbor] No longer opens Accessibility settings itself: callers show AccessibilityDisclosure first.
+        return accessibilityService?.performGlobalAction(action) ?: false
     }
 
     companion object {
