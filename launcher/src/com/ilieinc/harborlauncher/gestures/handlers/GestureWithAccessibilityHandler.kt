@@ -1,10 +1,7 @@
 package com.ilieinc.harborlauncher.gestures.handlers
 
 import android.content.Intent
-import android.provider.Settings
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.material3.Button
@@ -20,22 +17,15 @@ import com.android.launcher3.R
 import com.ilieinc.harborlauncher.HarborLauncher
 import com.ilieinc.harborlauncher.harborApp
 import com.ilieinc.harborlauncher.ui.ModalBottomSheetContent
-import com.ilieinc.harborlauncher.views.ComposeBottomSheet
 
 object GestureWithAccessibilityHandler {
 
     fun onTrigger(launcher: HarborLauncher, stringAction: Int, action: Int) {
         val app = launcher.harborApp
+        // [Harbor] Play's User Data policy: show the prominent disclosure and get Accept before opening
+        // Accessibility settings (see AccessibilityDisclosure).
         if (!app.isAccessibilityServiceBound()) {
-            val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ComposeBottomSheet.show(launcher) {
-                ServiceWarningDialog(
-                    title = R.string.d2ts_recents_a11y_hint_title,
-                    action = stringAction,
-                    settingsIntent = intent,
-                ) { close(true) }
-            }
+            AccessibilityDisclosure.show(launcher, stringAction)
             return
         }
         app.performGlobalAction(action)
@@ -55,16 +45,9 @@ fun ServiceWarningDialog(
         modifier = modifier.padding(top = 16.dp),
         title = { Text(text = stringResource(id = title)) },
         text = {
-            Column {
-                Text(
-                    text = stringResource(
-                        R.string.generic_a11y_hint,
-                        stringResource(action),
-                    ),
-                )
-                Spacer(Modifier.height(8.dp))
-                Text(text = stringResource(R.string.generic_a11y_disclaimer))
-            }
+            // [Harbor] Only the device admin sleep method uses this sheet now, so it shows that method's own text
+            // instead of the accessibility hint and disclaimer (accessibility has AccessibilityDisclosure).
+            Text(text = stringResource(action))
         },
         buttons = {
             OutlinedButton(
