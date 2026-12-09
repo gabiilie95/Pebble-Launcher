@@ -15,6 +15,7 @@ import com.google.android.libraries.launcherclient.LauncherClientCallbacks
 import com.google.android.libraries.launcherclient.LauncherClientService
 import com.google.android.libraries.launcherclient.StaticInteger
 import com.ilieinc.harborlauncher.FeedBridge
+import com.ilieinc.harborlauncher.GoogleAppFeed
 import com.ilieinc.harborlauncher.HarborLauncher
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
@@ -36,9 +37,15 @@ class OverlayCallbackImpl(private val mLauncher: HarborLauncher) :
     private var mWasOverlayAttached = false
     private var mFlags = 0
 
+    // [Harbor] Swipe right opens the Google app when the feed overlay is not attached (e.g. Play without Harbor Feed).
+    private val mGoogleAppFeed = GoogleAppFeed(mLauncher)
+    private var mFeedEnabled = false
+    private var mInstalledOverlay: LauncherOverlayManager.LauncherOverlayTouchProxy? = null
+
     init {
         val prefs = PreferenceManager2.getInstance(mLauncher)
         val enableFeed = prefs.enableFeed.firstCached()
+        mFeedEnabled = enableFeed
         mClient = LauncherClient(
             mLauncher,
             this,
@@ -51,8 +58,23 @@ class OverlayCallbackImpl(private val mLauncher: HarborLauncher) :
     }
 
     fun setEnableFeed(enable: Boolean) {
+        mFeedEnabled = enable
         mClient.setEnableFeed(enable)
         reconnect()
+        updateLauncherOverlay()
+    }
+
+    // [Harbor] The real overlay when the Google app attached it, else the Google app fallback, else none.
+    private fun updateLauncherOverlay() {
+        val overlay = when {
+            mWasOverlayAttached -> this
+            mFeedEnabled && GoogleAppFeed.isAvailable(mLauncher) -> mGoogleAppFeed
+            else -> null
+        }
+        if (overlay !== mInstalledOverlay && mLauncher.workspace != null) {
+            mInstalledOverlay = overlay
+            mLauncher.setLauncherOverlay(overlay)
+        }
     }
 
     override fun onDeviceProvideChanged() {
@@ -87,6 +109,7 @@ class OverlayCallbackImpl(private val mLauncher: HarborLauncher) :
 
     override fun onActivityResumed() {
         mClient.onResume()
+        updateLauncherOverlay()
     }
 
     override fun onActivityPaused() {
@@ -116,7 +139,7 @@ class OverlayCallbackImpl(private val mLauncher: HarborLauncher) :
         com.ilieinc.harborlauncher.HarborFeed.overlayAttached = overlayAttached
         if (overlayAttached != mWasOverlayAttached) {
             mWasOverlayAttached = overlayAttached
-            mLauncher.setLauncherOverlay(if (overlayAttached) this else null)
+            updateLauncherOverlay()
         }
     }
 
