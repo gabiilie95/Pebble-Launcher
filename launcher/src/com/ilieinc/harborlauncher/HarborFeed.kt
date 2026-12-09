@@ -44,13 +44,19 @@ object HarborFeed {
         val connected = LauncherClientService.sInstance?.mOverlay != null
         return when {
             !isInstalled(context, GOOGLE_APP) -> R.string.harbor_feed_status_no_google
+
             // [Harbor] Play build: swipe right opens the Google app; Harbor Feed (same key) can be added from GitHub.
             !debuggable && !isInstalled(context, PACKAGE_NAME) && isPlayStoreFlavor() ->
                 R.string.harbor_feed_status_play_google_app
+
             !debuggable && !isInstalled(context, PACKAGE_NAME) -> R.string.harbor_feed_status_not_installed
+
             !debuggable && !isSignedLikeUs(context) -> R.string.harbor_feed_status_wrong_key
+
             overlayAttached == true -> R.string.harbor_feed_status_ready
+
             connected -> R.string.harbor_feed_status_connected_not_ready
+
             else -> R.string.harbor_feed_status_not_connected
         }
     }

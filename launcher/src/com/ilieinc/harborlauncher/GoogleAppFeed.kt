@@ -25,11 +25,14 @@ class GoogleAppFeed(private val activity: Activity) : LauncherOverlayTouchProxy 
     override fun onOverlayMotionEvent(ev: MotionEvent, scrollProgress: Float) {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> progress = 0f
+
             MotionEvent.ACTION_MOVE -> progress = maxOf(progress, scrollProgress)
+
             MotionEvent.ACTION_UP -> {
                 if (maxOf(progress, scrollProgress) >= OPEN_THRESHOLD) open()
                 progress = 0f
             }
+
             MotionEvent.ACTION_CANCEL -> progress = 0f
         }
     }
@@ -56,8 +59,7 @@ class GoogleAppFeed(private val activity: Activity) : LauncherOverlayTouchProxy 
         /** Share of the screen width to swipe before the Google app opens. */
         private const val OPEN_THRESHOLD = 0.12f
 
-        private fun launchIntent(context: Context): Intent? =
-            context.packageManager.getLaunchIntentForPackage(GOOGLE_APP)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        private fun launchIntent(context: Context): Intent? = context.packageManager.getLaunchIntentForPackage(GOOGLE_APP)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** True when the Google app is installed, enabled and can be opened. */
         fun isAvailable(context: Context): Boolean = launchIntent(context) != null

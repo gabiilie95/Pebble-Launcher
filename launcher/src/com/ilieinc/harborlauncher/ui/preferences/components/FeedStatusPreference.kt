@@ -11,8 +11,8 @@ import androidx.compose.ui.res.stringResource
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.HarborFeed
 import com.ilieinc.harborlauncher.HarborLinks
-import com.ilieinc.harborlauncher.ui.util.isPlayStoreFlavor
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.ClickablePreference
+import com.ilieinc.harborlauncher.ui.util.isPlayStoreFlavor
 
 /**
  * [Harbor] Shows where the feed connection stands; tapping it opens Harbor Feed's status screen (or, on the Play build
