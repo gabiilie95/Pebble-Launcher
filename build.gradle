@@ -151,7 +151,7 @@ final def firebaseValue = { String key ->
 // versionCode = 1_700_000_000 + major * 1_000_000 + minor * 10_000 + patch * 100 + n, where n is the
 // pre-release number (rc2 -> 2), 99 for a final release and 0 for dev builds. The 1_700_000_000 base keeps
 // codes above Lawnchair's 16_00_02_01_00, which earlier Harbor builds used, so they update in place.
-final def harborVersion = "1.0.0"
+final def harborVersion = "1.0.1"
 final def releaseTag = (System.getenv("HARBOR_RELEASE_TAG") ?: "").trim()
 final def tagMatch = releaseTag =~ /^v?(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]*\.?(\d+)?)?$/
 final def isTaggedBuild = tagMatch.matches()
