@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import androidx.annotation.StringRes
 import com.android.launcher3.R
 import com.google.android.libraries.launcherclient.LauncherClientService
+import com.ilieinc.harborlauncher.ui.util.isPlayStoreFlavor
 
 /**
  * The Harbor Feed companion app (`:harbor-feed`), which lets release builds of Harbor show the Google feed.
@@ -43,13 +44,25 @@ object HarborFeed {
         val connected = LauncherClientService.sInstance?.mOverlay != null
         return when {
             !isInstalled(context, GOOGLE_APP) -> R.string.harbor_feed_status_no_google
+
+            // [Harbor] Play build: swipe right opens the Google app; Harbor Feed (same key) can be added from GitHub.
+            !debuggable && !isInstalled(context, PACKAGE_NAME) && isPlayStoreFlavor() ->
+                R.string.harbor_feed_status_play_google_app
+
             !debuggable && !isInstalled(context, PACKAGE_NAME) -> R.string.harbor_feed_status_not_installed
+
             !debuggable && !isSignedLikeUs(context) -> R.string.harbor_feed_status_wrong_key
+
             overlayAttached == true -> R.string.harbor_feed_status_ready
+
             connected -> R.string.harbor_feed_status_connected_not_ready
+
             else -> R.string.harbor_feed_status_not_connected
         }
     }
+
+    /** True when Harbor Feed is installed (whatever its key). */
+    fun isInstalled(context: Context) = isInstalled(context, PACKAGE_NAME)
 
     /** Opens Harbor Feed's status screen, or returns false when Harbor Feed (or that screen) is not installed. */
     fun openStatus(context: Context): Boolean = try {

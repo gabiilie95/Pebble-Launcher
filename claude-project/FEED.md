@@ -16,6 +16,18 @@ The Google app only attaches its feed to launchers it trusts: system apps, Googl
 
 Lawnchair's own bridge, Lawnfeed, cannot be used: it only serves Lawnchair's package names.
 
+## Without Harbor Feed: the Google app
+
+When the Google app has not attached its overlay (no Harbor Feed on a release build, or the Google app refused), a
+swipe right from the first page past 12% of the screen width opens the Google app, whose home screen is Discover
+(`GoogleAppFeed.kt`, installed by `OverlayCallbackImpl.updateLauncherOverlay`). It follows the "Show feed" switch.
+
+## Google Play build
+
+Play installs are signed with Harbor's own key (Play App Signing with the uploaded key), so they trust Harbor Feed
+from GitHub. The Play build shows the feed status row; without Harbor Feed it says swiping right opens the Google
+app and links to the README's feed section. It never downloads or installs Harbor Feed itself (Play policy).
+
 ## Security
 
 Harbor Feed only serves apps signed with the same key as itself, and Harbor only uses a Harbor Feed signed with the

@@ -3,7 +3,8 @@
 <resources>
     <string name="harbor_feed_status_label">Feed status</string>
     <string name="harbor_feed_status_no_google">The Google app is not installed or is disabled</string>
-    <string name="harbor_feed_status_not_installed">Harbor Feed is not installed. Install HarborFeed APK from the same Harbor release</string>
+    <string name="harbor_feed_status_not_installed">Harbor Feed is not installed, so swiping right opens the Google app. For the swipe-in feed, install the HarborFeed APK from the same Harbor release</string>
+    <string name="harbor_feed_status_play_google_app">Swiping right opens Discover in the Google app. For the swipe-in feed, add the free Harbor Feed companion from Harbor\'s GitHub page. Tap to learn more</string>
     <string name="harbor_feed_status_wrong_key">Harbor Feed is signed with a different key. Reinstall it from the same Harbor release</string>
     <string name="harbor_feed_status_ready">Connected: the Google app has the feed ready</string>
     <string name="harbor_feed_status_connected_not_ready">Connected to the Google app, but it hasn\'t turned the feed on yet. Tap for details</string>
