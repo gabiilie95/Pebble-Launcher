@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Cloud sync (Firebase). Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="cloud_sync_label">Cloud sync</string>
+    <string name="cloud_sync_description">Sync your home screen across devices, backups</string>
+
+    <string name="cloud_sync_not_configured_title">Cloud sync isn’t set up</string>
+    <string name="cloud_sync_not_configured_body">Add your Firebase details to firebase.properties and rebuild. The README explains how.</string>
+
+    <string name="cloud_sync_sign_in_heading">Sign in</string>
+    <string name="cloud_sync_sign_in_description">Sign in to keep your home screen and settings in step across your devices.</string>
+    <string name="cloud_sync_email">Email</string>
+    <string name="cloud_sync_password">Password</string>
+    <string name="cloud_sync_sign_in">Sign in</string>
+    <string name="cloud_sync_create_account">Create account</string>
+    <string name="cloud_sync_forgot_password">Forgot password</string>
+    <string name="cloud_sync_reset_sent">Password reset email sent.</string>
+    <string name="cloud_sync_google">Continue with Google</string>
+
+    <string name="cloud_sync_account_heading">Account</string>
+    <string name="cloud_sync_signed_in_as">Signed in as %1$s</string>
+    <string name="cloud_sync_sign_out">Sign out</string>
+
+    <string name="cloud_sync_sync_this_device">Sync this device</string>
+    <string name="cloud_sync_sync_this_device_description">Keep this device’s home screen and settings in step with its group</string>
+    <string name="cloud_sync_sync_now">Sync now</string>
+    <string name="cloud_sync_syncing">Syncing…</string>
+    <string name="cloud_sync_never_synced">Not synced yet</string>
+    <string name="cloud_sync_last_synced">Last synced %1$s</string>
+    <string name="cloud_sync_dismiss">Tap to dismiss</string>
+    <string name="cloud_sync_update_ready">Update from %1$s is ready</string>
+    <string name="cloud_sync_update_ready_description">Applied when you leave the launcher. Tap to apply it now; the launcher restarts.</string>
+    <string name="cloud_sync_restore_previous">Restore my previous layout</string>
+    <string name="cloud_sync_restore_previous_description">The layout this device had before a sync replaced it</string>
+    <string name="cloud_sync_restore_previous_confirm">This replaces the current layout and makes it the group’s layout.</string>
+
+    <string name="cloud_sync_this_device_heading">This device</string>
+    <string name="cloud_sync_device_name">Device name</string>
+
+    <string name="cloud_sync_groups_heading">Sync groups</string>
+    <string name="cloud_sync_groups_description">Devices in the same group share one home screen layout. A device can be in one group at a time, for example “Work phone” or “Tablet”.</string>
+    <string name="cloud_sync_no_group">This device isn’t in a group, so it isn’t syncing. Choose or create a group below.</string>
+    <string name="cloud_sync_group_this_device">%1$s · this device is in this group</string>
+    <string name="cloud_sync_members_none">No devices</string>
+    <string name="cloud_sync_create_group">Create a group</string>
+    <string name="cloud_sync_create_group_description">This device moves into the new group</string>
+    <string name="cloud_sync_group_name">Group name</string>
+    <string name="cloud_sync_move_here">Move this device here</string>
+    <string name="cloud_sync_leave_group">Stop syncing this device</string>
+    <string name="cloud_sync_rename">Rename</string>
+    <string name="cloud_sync_delete_group">Delete group</string>
+    <string name="cloud_sync_delete_group_confirm">Deletes “%1$s” and its saved layout. Its devices stop syncing until they join another group.</string>
+
+    <string name="cloud_sync_other_devices_heading">Other devices</string>
+    <string name="cloud_sync_device_subtitle">%1$s · last seen %2$s</string>
+    <string name="cloud_sync_no_group_short">No group</string>
+    <string name="cloud_sync_remove_device">Remove device</string>
+    <string name="cloud_sync_remove_device_confirm">Remove “%1$s” from your account? It can sign in again later.</string>
+
+    <string name="cloud_sync_danger_heading">Danger zone</string>
+    <string name="cloud_sync_delete_data">Delete my cloud data</string>
+    <string name="cloud_sync_delete_data_confirm">Deletes all groups, devices and saved layouts from the cloud. The layouts on your devices stay as they are.</string>
+    <string name="cloud_sync_delete_account">Delete my account</string>
+    <string name="cloud_sync_delete_account_confirm">Deletes your Harbor account, with all its groups, devices, layouts and backups in the cloud, and signs you out on this device. Your other devices lose access to it too. The layouts on your devices stay as they are. This can\'t be undone.</string>
+
+    <string name="cloud_sync_choice_title">Use the layout from “%1$s”?</string>
+    <string name="cloud_sync_choice_body">This group already has a layout, last updated from %1$s. Use it on this device, or keep this device’s layout and replace the group’s? If you use the group’s layout, your current one is saved so you can restore it.</string>
+    <string name="cloud_sync_choice_use_cloud">Use group layout</string>
+    <string name="cloud_sync_choice_keep">Keep this device’s layout</string>
+
+    <string name="cloud_backup_heading">Cloud backups</string>
+    <string name="cloud_backup_description">Restore points of this device’s home screen and settings, saved to your account. The newest %1$d are kept.</string>
+    <string name="cloud_backup_now">Back up now</string>
+    <string name="cloud_backup_now_description">Save this device’s current layout and settings</string>
+    <string name="cloud_backup_name_optional">Name (optional)</string>
+    <string name="cloud_backup_create">Back up</string>
+    <string name="cloud_backup_loading">Loading backups…</string>
+    <string name="cloud_backup_none">No backups yet</string>
+    <string name="cloud_backup_kind_manual">Backup</string>
+    <string name="cloud_backup_kind_before_pull">Automatic: before a sync replaced changes</string>
+    <string name="cloud_backup_kind_before_restore">Automatic: before restoring a backup</string>
+    <string name="cloud_backup_unknown_device">Unknown device</string>
+    <string name="cloud_backup_subtitle">%1$s · %2$s</string>
+    <string name="cloud_backup_subtitle_group">%1$s · %2$s · %3$s</string>
+    <string name="cloud_backup_restore">Restore</string>
+    <string name="cloud_backup_restore_title">Restore “%1$s”?</string>
+    <string name="cloud_backup_restore_confirm">This replaces this device’s layout and settings, then becomes its group’s layout. The launcher restarts.</string>
+    <string name="cloud_backup_restore_confirm_auto">This replaces this device’s layout and settings, then becomes its group’s layout. The current layout is backed up first, and the launcher restarts.</string>
+    <string name="cloud_backup_delete">Delete backup</string>
+    <string name="cloud_backup_delete_confirm">Delete “%1$s” from your account? This can’t be undone.</string>
+    <string name="cloud_backup_auto">Back up before replacing changes</string>
+    <string name="cloud_backup_auto_description">Save a cloud backup when a sync or a restore is about to replace this device’s layout</string>
+
+    <string name="local_backup_heading">Backup file</string>
+    <string name="local_backup_description">Save your layout and settings to a file, or bring in a layout from a file or from Nova Launcher. No account needed.</string>
+
+    <!-- Status header -->
+    <string name="cloud_sync_status_up_to_date">Up to date</string>
+    <string name="cloud_sync_status_syncing">Syncing…</string>
+    <string name="cloud_sync_status_ready">Ready to sync</string>
+    <string name="cloud_sync_status_update_ready">Update ready</string>
+    <string name="cloud_sync_status_choice">Choose a layout</string>
+    <string name="cloud_sync_status_error">Sync problem</string>
+    <string name="cloud_sync_status_paused">Sync is off on this device</string>
+    <string name="cloud_sync_status_no_group">Not syncing yet</string>
+    <string name="cloud_sync_status_loading">Loading your account…</string>
+    <string name="cloud_sync_status_signed_out">Not signed in</string>
+    <string name="cloud_sync_status_group_synced">%1$s · synced %2$s</string>
+    <string name="cloud_sync_status_group_not_synced">%1$s · not synced yet</string>
+    <string name="cloud_sync_status_auto">Changes sync automatically.</string>
+    <string name="cloud_sync_status_update_from">From %1$s. It’s applied when you leave the home screen.</string>
+    <string name="cloud_sync_status_choice_body">“%1$s” already has a layout. Choose which one to keep.</string>
+    <string name="cloud_sync_status_paused_body">Turn on auto-sync to keep this device in step with “%1$s”.</string>
+    <string name="cloud_sync_status_no_group_body">Choose a group for this device below.</string>
+    <string name="cloud_sync_status_signed_out_body">Sign in to sync your home screen across your devices.</string>
+    <string name="cloud_sync_apply_now">Apply now</string>
+    <string name="cloud_sync_try_again">Try again</string>
+    <string name="cloud_sync_turn_on">Turn on</string>
+    <string name="cloud_sync_choose">Choose</string>
+    <string name="cloud_sync_dismiss_short">Dismiss</string>
+    <string name="cloud_sync_another_device">another device</string>
+
+    <!-- Sign in -->
+    <string name="cloud_sync_other_sign_in">Other ways to sign in</string>
+    <string name="cloud_sync_email_heading">Email and password</string>
+    <string name="cloud_sync_google_unavailable">Google sign-in isn’t set up in this build. Use email and password instead.</string>
+
+    <!-- This device -->
+    <string name="cloud_sync_auto_sync">Auto-sync</string>
+    <string name="cloud_sync_auto_sync_description">Keep this device’s home screen and settings in step with its group</string>
+    <string name="cloud_sync_auto_sync_no_group">Join a group first</string>
+    <string name="cloud_sync_device_type_model">%1$s · %2$s</string>
+    <string name="cloud_sync_form_factor_phone">Phone</string>
+    <string name="cloud_sync_form_factor_foldable">Foldable</string>
+    <string name="cloud_sync_form_factor_tablet">Tablet</string>
+    <string name="cloud_sync_form_factor_unknown">Device</string>
+
+    <!-- Choosing a group -->
+    <string name="cloud_sync_choose_group_heading">Choose a group for this device</string>
+    <string name="cloud_sync_choose_group_description">Devices in a group share one home screen layout. Groups work best with one kind of device, for example “Phones” and “Foldables”.</string>
+    <string name="cloud_sync_join_group">Join “%1$s”</string>
+    <string name="cloud_sync_recommended">Recommended for this %1$s</string>
+    <string name="cloud_sync_create_new_group">Create a new group</string>
+    <string name="cloud_sync_create_new_group_description">Suggested name: %1$s. This device’s layout becomes the group’s.</string>
+    <string name="cloud_sync_mismatch_title">Join a group of other devices?</string>
+    <string name="cloud_sync_mismatch_body">This is a %1$s, and “%2$s” has %3$s in it. The layout is re-fitted to each screen, but it may need tidying up. A separate group for each kind of device usually works better.</string>
+    <string name="cloud_sync_mismatch_join">Join anyway</string>
+    <string name="cloud_sync_mismatch_create">Create “%1$s”</string>
+    <string name="cloud_sync_form_factor_phones">phones</string>
+    <string name="cloud_sync_form_factor_foldables">foldables</string>
+    <string name="cloud_sync_form_factor_tablets">tablets</string>
+    <string name="cloud_sync_and">%1$s and %2$s</string>
+
+    <!-- Group list and group page -->
+    <string name="cloud_sync_group_summary_current">This device’s group · %1$s</string>
+    <string name="cloud_sync_group_never_synced">not synced yet</string>
+    <string name="cloud_sync_group_synced">synced %1$s</string>
+    <string name="cloud_sync_group_devices_synced">%1$s · %2$s</string>
+    <plurals name="cloud_sync_device_count">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
+    <string name="cloud_sync_group_last_sync">Last sync</string>
+    <string name="cloud_sync_group_last_sync_value">%1$s from %2$s</string>
+    <string name="cloud_sync_group_nothing_synced">Nothing synced yet</string>
+    <string name="cloud_sync_group_this_device_in">This device is in this group</string>
+    <string name="cloud_sync_group_this_device_in_description">Changes on any device in the group show up on the others</string>
+    <string name="cloud_sync_group_move_description">Leaves its current group. You choose which layout to keep.</string>
+    <string name="cloud_sync_group_join_description">You choose which layout to keep</string>
+    <string name="cloud_sync_group_members_heading">Devices</string>
+    <string name="cloud_sync_group_no_members">No devices are in this group.</string>
+    <string name="cloud_sync_group_member_subtitle">%1$s · last seen %2$s</string>
+    <string name="cloud_sync_group_member_this">%1$s (this device)</string>
+    <string name="cloud_sync_group_mixed">This group mixes %1$s. Each screen gets a re-fitted copy of the same layout.</string>
+    <string name="cloud_sync_group_manage_heading">Manage</string>
+    <string name="cloud_sync_rename_group">Rename group</string>
+    <string name="cloud_sync_delete_group_description">Its devices stop syncing until they join another group</string>
+    <string name="cloud_sync_leave_group_description">Keeps this device’s layout as it is</string>
+    <string name="cloud_sync_unassigned_heading">Devices not in a group</string>
+    <string name="cloud_sync_just_now">just now</string>
+
+    <!-- Account -->
+    <string name="cloud_sync_run_setup">Run setup again</string>
+    <string name="cloud_sync_run_setup_description">Sign in, pick a group, restore or import a layout</string>
+
+    <string name="cloud_sync_cancel">Cancel</string>
+    <string name="cloud_sync_save">Save</string>
+    <string name="cloud_sync_remove">Remove</string>
+</resources>

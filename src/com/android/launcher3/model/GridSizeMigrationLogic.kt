@@ -20,7 +20,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.graphics.Point
 import android.util.Log
 import androidx.annotation.VisibleForTesting
-import app.lawnchair.preferences2.PreferenceManager2
+import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.BuildConfigs
 import com.android.launcher3.Flags
@@ -44,7 +44,7 @@ import com.android.launcher3.provider.LauncherDbUtils.shiftWorkspaceByXCells
 import com.android.launcher3.util.CellAndSpan
 import com.android.launcher3.util.GridOccupancy
 import com.android.launcher3.util.IntArray
-import app.lawnchair.preferences2.firstCached
+import com.ilieinc.harborlauncher.preferences2.firstCached
 
 class GridSizeMigrationLogic {
     /**
@@ -121,7 +121,9 @@ class GridSizeMigrationLogic {
                 val idsInUse = mutableListOf<Int>()
 
                 // Migrate hotseat.
-                migrateHotseat(
+                // [Harbor] Hotseat icons that no longer fit (a layout synced from a device with a
+                // bigger dock) go to the home screen instead of being dropped.
+                val hotseatOverflow = migrateHotseat(
                     srcDeviceState.numHotseat,
                     destDeviceState.numHotseat,
                     srcReader,
@@ -130,7 +132,7 @@ class GridSizeMigrationLogic {
                     idsInUse,
                 )
                 // Migrate workspace.
-                migrateWorkspace(srcReader, destReader, target, targetSize, idsInUse)
+                migrateWorkspace(srcReader, destReader, target, targetSize, idsInUse, hotseatOverflow)
 
                 dropTable(t.db, TMP_TABLE)
                 t.commit()
@@ -166,7 +168,7 @@ class GridSizeMigrationLogic {
         destReader: DbReader,
         helper: DatabaseHelper,
         idsInUse: MutableList<Int>,
-    ) {
+    ): List<DbEntry> {
         val srcHotseatItems = srcReader.loadHotseatEntries()
         val dstHotseatItems = destReader.loadHotseatEntries()
 
@@ -205,7 +207,7 @@ class GridSizeMigrationLogic {
 
         val remainingDstHotseatItems = destReader.loadHotseatEntries()
 
-        placeHotseatItems(
+        return placeHotseatItems(
             itemsToBeAdded,
             remainingDstHotseatItems,
             destHotseatSize,
@@ -224,9 +226,9 @@ class GridSizeMigrationLogic {
         srcReader: DbReader,
         destReader: DbReader,
         idsInUse: MutableList<Int>,
-    ) {
+    ): List<DbEntry> {
         if (hotseatToBeAdded.isEmpty()) {
-            return
+            return emptyList()
         }
 
         idsInUse.addAll(dstHotseatItems.map { entry: DbEntry -> entry.id })
@@ -244,6 +246,16 @@ class GridSizeMigrationLogic {
                 idsInUse,
             )
         }
+        // [Harbor] What did not fit in the smaller hotseat, moved to the home screen by migrateWorkspace.
+        val placed = placementSolutionHotseat.toSet()
+        return hotseatToBeAdded.filter { it !in placed }.onEach { entry ->
+            entry.container = LauncherSettings.Favorites.CONTAINER_DESKTOP
+            entry.cellX = -1
+            entry.spanX = 1
+            entry.spanY = 1
+            entry.minSpanX = 1
+            entry.minSpanY = 1
+        }
     }
 
     @VisibleForTesting
@@ -253,6 +265,7 @@ class GridSizeMigrationLogic {
         helper: DatabaseHelper,
         targetSize: Point,
         idsInUse: MutableList<Int>,
+        hotseatOverflow: List<DbEntry> = emptyList(),
     ) {
         val srcWorkspaceItems = srcReader.loadAllWorkspaceEntries()
 
@@ -261,6 +274,15 @@ class GridSizeMigrationLogic {
         val toBeRemoved = IntArray()
 
         val workspaceToBeAdded = getItemsToBeAdded(srcWorkspaceItems, dstWorkspaceItems)
+        // [Harbor] Placed after every other item: on the first free cell of the last page, else a new page.
+        if (hotseatOverflow.isNotEmpty()) {
+            val lastScreen = maxOf(destReader.mLastScreenId, workspaceToBeAdded.maxOfOrNull { it.screenId } ?: 0)
+            hotseatOverflow.forEach { entry ->
+                entry.screenId = lastScreen
+                entry.cellY = OVERFLOW_CELL_Y
+            }
+            workspaceToBeAdded.addAll(hotseatOverflow)
+        }
         toBeRemoved.addAll(getItemsToBeRemoved(srcWorkspaceItems, dstWorkspaceItems))
 
         if (DEBUG) {
@@ -616,5 +638,8 @@ class GridSizeMigrationLogic {
     companion object {
         private const val TAG = "GridSizeMigrationLogic"
         private const val DEBUG = true
+
+        /** [Harbor] Sorts hotseat overflow after the other items of a page, and never fits its original cell. */
+        private const val OVERFLOW_CELL_Y = 9_999
     }
 }

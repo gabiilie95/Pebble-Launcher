@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Strings for Harbor's own app updater. -->
+<resources>
+    <string name="app_updates_label">App updates</string>
+    <string name="app_updates_description">Get new Harbor versions from GitHub</string>
+    <string name="app_updates_channel">App updates</string>
+    <string name="app_updates_channel_description">New Harbor versions and their download progress</string>
+
+    <string name="app_updates_installed">Installed: %1$s</string>
+    <string name="app_updates_installed_dev">dev build %1$s</string>
+    <string name="app_updates_installed_local">local build %1$s</string>
+    <string name="app_updates_track_dev">This is a dev build, so it updates to the latest dev build of the dev branch.</string>
+    <string name="app_updates_track_release">This is a release build, so it updates to newer tagged releases.</string>
+
+    <string name="app_updates_check_now">Check for updates</string>
+    <string name="app_updates_status_idle">Not checked yet</string>
+    <string name="app_updates_status_checking">Checking…</string>
+    <string name="app_updates_status_up_to_date">Up to date. Last checked %1$s</string>
+    <string name="app_updates_status_available">Harbor %1$s is available</string>
+    <string name="app_updates_status_downloading">Downloading Harbor %1$s (%2$d%%)</string>
+    <string name="app_updates_status_ready">Harbor %1$s is downloaded and ready to install</string>
+    <string name="app_updates_failed_not_found">Couldn\'t read the releases on GitHub. Check that the repository is public.</string>
+    <string name="app_updates_failed_network">Couldn\'t reach GitHub. Check your connection.</string>
+    <string name="app_updates_failed_corrupt">The download didn\'t pass its checks and was deleted. Try again.</string>
+    <string name="app_updates_failed_other">Something went wrong. Try again.</string>
+    <string name="app_updates_signature_mismatch">This update is signed with a different key than the installed Harbor, so Android won\'t install it over this one. Uninstall Harbor and install the new APK, or sign every build with the same key (the HARBOR_KEYSTORE secret).</string>
+
+    <string name="app_updates_download">Download</string>
+    <string name="app_updates_install">Install</string>
+    <string name="app_updates_discard">Delete download</string>
+
+    <string name="app_updates_settings_heading">Settings</string>
+    <string name="app_updates_auto_check">Check automatically</string>
+    <string name="app_updates_auto_check_description">Check every few hours and notify you when there is a new version</string>
+    <string name="app_updates_auto_download">Download on Wi-Fi</string>
+    <string name="app_updates_auto_download_description">Download a new version in the background on unmetered networks, then ask you to install it</string>
+    <string name="app_updates_prereleases">Include release candidates</string>
+    <string name="app_updates_prereleases_description">Also offer pre-releases such as v0.2.0-rc1, not only stable releases</string>
+    <string name="app_updates_notifications_off">Notifications are off</string>
+    <string name="app_updates_notifications_off_description">Tap to allow them, so Harbor can tell you about updates</string>
+    <string name="app_updates_open_releases">See all releases on GitHub</string>
+
+    <string name="app_updates_notif_available_title">Harbor %1$s is available</string>
+    <string name="app_updates_notif_available_text">Tap Download to get it</string>
+    <string name="app_updates_notif_downloading">Downloading Harbor %1$s</string>
+    <string name="app_updates_notif_ready_title">Harbor %1$s is ready to install</string>
+    <string name="app_updates_notif_ready_text">Tap to install. Harbor restarts afterwards.</string>
+    <string name="app_updates_notif_mismatch_title">Harbor %1$s can\'t install over this version</string>
+    <string name="app_updates_allow_installs_toast">Allow Harbor to install apps, then go back</string>
+    <string name="app_updates_download_missing">The downloaded update is gone. Check for updates again.</string>
+    <string name="app_updates_install_failed">No app on this device can install the update</string>
+    <!-- Harbor Feed, the companion app release builds need for the Google feed. -->
+    <string name="app_updates_feed_label">Harbor Feed</string>
+    <string name="app_updates_feed_up_to_date">Matches this Harbor release (%1$s)</string>
+    <string name="app_updates_feed_missing">Not installed. Tap to get it from this Harbor release</string>
+    <string name="app_updates_feed_outdated">From another release (%1$s). Tap to update it</string>
+    <string name="app_updates_feed_working">Downloading Harbor Feed…</string>
+    <string name="app_updates_feed_ready">Ready to install. Tap to install</string>
+    <string name="app_updates_feed_failed">Could not download Harbor Feed. Tap to try again</string>
+    <string name="app_updates_feed_notif_title">Harbor Feed for %1$s is ready</string>
+    <string name="app_updates_feed_notif_text">Install it so the Google feed keeps working with this Harbor version.</string>
+</resources>

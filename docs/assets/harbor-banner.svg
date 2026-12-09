@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420">
+  <!-- Harbor README banner. The boat is the app icon (harbor/res/drawable/harbor_icon_foreground.xml). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1597A0"/>
+      <stop offset="1" stop-color="#0B3D5C"/>
+    </linearGradient>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1FB3BC"/>
+      <stop offset="1" stop-color="#0B3D5C"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#04202F" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <rect width="1280" height="420" rx="28" fill="url(#sky)"/>
+  <circle cx="1120" cy="70" r="150" fill="#FFFFFF" opacity="0.06"/>
+  <circle cx="1180" cy="40" r="70" fill="#FFFFFF" opacity="0.07"/>
+  <path d="M0,330 C160,295 320,365 480,330 S800,295 960,330 S1200,360 1280,330 L1280,392 Q1280,420 1252,420 L28,420 Q0,420 0,392 Z" fill="#FFFFFF" opacity="0.08"/>
+  <path d="M0,365 C160,335 320,395 480,365 S800,335 960,365 S1200,390 1280,365 L1280,392 Q1280,420 1252,420 L28,420 Q0,420 0,392 Z" fill="#FFFFFF" opacity="0.10"/>
+  <g transform="translate(110,85)" filter="url(#shadow)">
+    <rect width="230" height="230" rx="70" fill="url(#tile)"/>
+    <g transform="translate(-9,-9) scale(2.3)">
+      <g fill="#FFFFFF">
+        <path d="M53,28C62,40 68,52 72,62L53,62Z"/>
+        <path d="M50,34L50,62L35,62C40,52 45,42 50,34Z"/>
+        <path d="M32,66L76,66C74,71 71,74 66,74L42,74C37,74 34,71 32,66Z"/>
+      </g>
+      <path d="M36,81q4.5,-4 9,0t9,0t9,0t9,0" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </g>
+  <g font-family="'Google Sans','Product Sans',Roboto,'Segoe UI',Helvetica,Arial,sans-serif" fill="#FFFFFF">
+    <text x="400" y="200" font-size="112" font-weight="700" letter-spacing="-2">Harbor</text>
+    <text x="404" y="258" font-size="34" opacity="0.92">A Pixel-style Android launcher</text>
+    <text x="404" y="302" font-size="34" opacity="0.92">that follows you across devices.</text>
+  </g>
+</svg>

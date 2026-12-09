@@ -29,7 +29,7 @@ import java.util.List;
 import java.util.Map.Entry;
 import java.util.stream.Collectors;
 
-import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
+import com.ilieinc.harborlauncher.preferences2.PreferenceCacheExtensionsKt;
 
 /**
  * Contains the logic of a reorder.

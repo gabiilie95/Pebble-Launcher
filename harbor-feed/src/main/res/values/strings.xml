@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="harbor_feed_app_name">Harbor Feed</string>
+    <string name="harbor_feed_test">Test Google app connection</string>
+    <string name="harbor_feed_clear_log">Clear log</string>
+    <string name="harbor_feed_log_title">Recent activity (newest first)</string>
+    <string name="harbor_feed_log_empty">Nothing yet. Open Harbor and swipe right on the first home screen page, then come back.</string>
+    <string name="harbor_feed_google_app">Google app: %1$s</string>
+    <string name="harbor_feed_missing">not installed</string>
+    <string name="harbor_feed_service_found">Google feed service: found</string>
+    <string name="harbor_feed_service_missing">Google feed service: not found (update or enable the Google app)</string>
+    <string name="harbor_feed_debuggable">Debuggable (required by the Google app): %1$s</string>
+</resources>

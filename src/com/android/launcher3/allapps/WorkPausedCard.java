@@ -31,9 +31,9 @@ import com.android.launcher3.Utilities;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.views.ActivityContext;
 
-import app.lawnchair.font.FontManager;
-import app.lawnchair.theme.color.tokens.ColorTokens;
-import app.lawnchair.theme.drawable.DrawableTokens;
+import com.ilieinc.harborlauncher.font.FontManager;
+import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens;
+import com.ilieinc.harborlauncher.theme.drawable.DrawableTokens;
 
 /**
  * Work profile toggle switch shown at the bottom of AllApps work tab

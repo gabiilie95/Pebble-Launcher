@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 108 108">
+  <!-- Harbor app icon (same paths as harbor/res/drawable/harbor_icon_*.xml), for the README. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1597A0"/>
+      <stop offset="1" stop-color="#0B3D5C"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="96" height="96" rx="30" fill="url(#bg)"/>
+  <g fill="#FFFFFF">
+    <path d="M53,28C62,40 68,52 72,62L53,62Z"/>
+    <path d="M50,34L50,62L35,62C40,52 45,42 50,34Z"/>
+    <path d="M32,66L76,66C74,71 71,74 66,74L42,74C37,74 34,71 32,66Z"/>
+  </g>
+  <path d="M36,81q4.5,-4 9,0t9,0t9,0t9,0" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
+</svg>

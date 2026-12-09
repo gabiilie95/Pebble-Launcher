@@ -28,7 +28,7 @@ develocity {
     }
 }
 
-rootProject.name = "lawnchair"
+rootProject.name = "harbor"
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -116,6 +116,8 @@ include ':wmshell'
 include ':dagger'
 include ':concurrent'
 include ':sync-core'
+// [Harbor] Companion app that brings the Google feed to release builds (see harbor-feed/build.gradle).
+include ':harbor-feed'
 //include ':compose'
 include ':modules:widgetpicker'
 

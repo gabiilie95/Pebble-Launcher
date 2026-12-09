@@ -360,6 +360,13 @@ public class ItemClickHandler {
             return;
         }
 
+        // [Harbor] A synced app missing on this phone: get it, or open another app from this icon.
+        if ((v instanceof BubbleTextView)
+                && com.ilieinc.harborlauncher.backup.ReplaceMissingApp.onPlaceholderClicked(
+                        v, shortcut, launcher)) {
+            return;
+        }
+
         // Check for abandoned promise
         if ((v instanceof BubbleTextView) && shortcut.hasPromiseIconUi()
                 && (!Flags.enableSupportForArchiving() || !shortcut.isArchived())) {

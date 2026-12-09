@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] The harbor flavor's manifest: all-files access (as Lawnchair's github channel had) plus Harbor's app updater. -->
+<manifest
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+    <!-- Play Billing tips are Play-build only; GitHub builds link to a donation page instead. -->
+    <uses-permission android:name="com.android.vending.BILLING" tools:node="remove"/>
+
+    <application>
+        <service
+            android:name="com.ilieinc.harborlauncher.update.UpdateJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <receiver
+            android:name="com.ilieinc.harborlauncher.update.UpdateActionReceiver"
+            android:exported="false" />
+
+        <activity
+            android:name="com.ilieinc.harborlauncher.update.UpdateInstallActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:taskAffinity="${applicationId}.update"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>

@@ -1,0 +1,61 @@
+// Harbor Feed: a tiny companion app that lets release builds of Harbor show the Google feed (Discover) on the
+// left of the home screen.
+//
+// The Google app only lets launchers it trusts (system apps, Google-signed apps and debuggable apps) attach its
+// feed overlay. A release build of Harbor is none of those, so it binds to this app instead: Harbor Feed is
+// debuggable on purpose, connects to the Google app under its own name, and forwards the overlay calls of apps
+// signed with the same key as itself (that is, Harbor). It only relays binder calls; the feed itself runs in the
+// Google app, so being debuggable costs Harbor no speed.
+//
+// Build: ./gradlew :harbor-feed:assembleRelease (signed with the same keystore.properties as Harbor, which the
+// signature check depends on).
+
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+android {
+    namespace "com.ilieinc.harborlauncher.feed"
+
+    defaultConfig {
+        applicationId "com.ilieinc.harborlauncher.feed"
+        // Release builds carry their release tag as versionName, so Harbor can tell whether Harbor Feed comes from the
+        // same release as itself (see FeedUpdater); the CI run number keeps versionCode increasing.
+        def runNumber = System.getenv("GITHUB_RUN_NUMBER")
+        versionCode runNumber?.isInteger() ? 100 + runNumber.toInteger() : 2
+        versionName System.getenv("HARBOR_RELEASE_TAG") ?: "local"
+    }
+
+    buildFeatures {
+        aidl true
+    }
+
+    def keystoreFile = rootProject.file("keystore.properties")
+    if (keystoreFile.exists()) {
+        def keystoreProperties = new Properties()
+        keystoreFile.withInputStream { keystoreProperties.load(it) }
+        signingConfigs {
+            release {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Same key as Harbor's release build (debug key when there is no keystore, as for Harbor).
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+            // Required: the Google app only accepts debuggable (or system / Google-signed) overlay clients.
+            debuggable true
+            minifyEnabled false
+        }
+    }
+
+    lint {
+        // Debuggable release builds are intentional here (see above).
+        disable 'HardcodedDebugMode'
+    }
+}

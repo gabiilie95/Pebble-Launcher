@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Harbor: import a home screen layout from screenshots or screen recordings. -->
+<resources>
+    <string name="layout_import_label">Import from screenshots</string>
+    <string name="layout_import_description">Copy another launcher\'s home screen</string>
+    <string name="layout_import_intro">Take screenshots of each home screen page of your old launcher, or record your screen while you swipe through the pages and open your folders. Harbor reads the app names and icons, shows you what it found, and sets up the same layout here.</string>
+    <string name="layout_import_privacy">Everything is read on this device. Your screenshots and recordings are never uploaded.</string>
+    <string name="layout_import_privacy_cloud">Everything is read on this device. When this phone has no Gemini Nano, the screenshots are sent to Gemini in the cloud (Google) to check unsure items.</string>
+    <string name="layout_import_gemini">Check unsure items with Gemini</string>
+    <string name="layout_import_gemini_off">Off</string>
+    <string name="layout_import_gemini_device">On this phone</string>
+    <string name="layout_import_gemini_cloud">Also in the cloud</string>
+    <string name="layout_import_gemini_off_description">Only Harbor\'s own matching is used.</string>
+    <string name="layout_import_gemini_device_description">Gemini Nano looks at each screenshot and picks the app or widget for items Harbor is unsure about. Needs a phone with Gemini Nano; nothing leaves the phone.</string>
+    <string name="layout_import_gemini_cloud_description">Uses Gemini Nano when this phone has it. Otherwise the screenshots are sent to Gemini in the cloud, which works on any phone.</string>
+    <string name="layout_import_step_gemini">Checking unsure items with Gemini…</string>
+    <plurals name="layout_import_gemini_checked">
+        <item quantity="one">Gemini on this phone picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+        <item quantity="other">Gemini on this phone picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+    </plurals>
+    <plurals name="layout_import_gemini_checked_cloud">
+        <item quantity="one">Gemini picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+        <item quantity="other">Gemini picked %1$d of %2$d unsure items (blue boxes). Check them.</item>
+    </plurals>
+    <string name="layout_import_gemini_nothing">Gemini was not needed: nothing was unsure.</string>
+    <string name="layout_import_gemini_downloading">Gemini Nano is downloading to this phone. It will help with your next import.</string>
+    <string name="layout_import_gemini_unavailable">This phone has no Gemini Nano, so Gemini did not check this import. Choose \"Also in the cloud\" to use Gemini in the cloud.</string>
+    <string name="layout_import_gemini_failed">Gemini could not check this import. Everything else is as Harbor matched it.</string>
+    <string name="layout_import_pick">Choose screenshots or recordings</string>
+    <string name="layout_import_pick_other">Choose different screenshots</string>
+
+    <string name="layout_import_step_apps">Loading your apps…</string>
+    <string name="layout_import_step_media">Reading screenshots and recordings…</string>
+    <string name="layout_import_step_ocr">Reading app names…</string>
+    <string name="layout_import_step_matching">Matching apps and icons…</string>
+    <string name="layout_import_step_applying">Setting up your home screen…</string>
+
+    <string name="layout_import_failed_read">Those files could not be read. Pick screenshots (PNG or JPEG) or screen recordings.</string>
+    <string name="layout_import_failed_labels">No app names were found. Use screenshots of the home screen with app labels showing.</string>
+    <string name="layout_import_failed_apply">The layout could not be applied. Your home screen was not changed.</string>
+
+    <string name="layout_import_options">Options</string>
+    <string name="layout_import_columns">Columns in the screenshots</string>
+    <string name="layout_import_columns_auto">Auto</string>
+    <string name="layout_import_mode">What to do with the current home screen</string>
+    <string name="layout_import_mode_replace">Replace it</string>
+    <string name="layout_import_mode_add">Add as new pages</string>
+
+    <plurals name="layout_import_unmatched">
+        <item quantity="one">%d item was not recognised. Tap it to choose the app, or it will be left out.</item>
+        <item quantity="other">%d items were not recognised. Tap them to choose the app, or they will be left out.</item>
+    </plurals>
+    <string name="layout_import_remove_unmatched">Leave out all unrecognised items</string>
+    <plurals name="layout_import_ignored">
+        <item quantity="one">%d piece of text was not an installed app (widget text, for example) and was skipped.</item>
+        <item quantity="other">%d pieces of text were not installed apps (widget text, for example) and were skipped.</item>
+    </plurals>
+    <string name="layout_import_goes_home">Home screen page %1$d</string>
+    <string name="layout_import_goes_folder">Inside folder %1$s</string>
+    <string name="layout_import_goes_nowhere">Not imported</string>
+    <string name="layout_import_source_screenshot">From screenshot %1$d</string>
+    <string name="layout_import_source_video">From the recording at %1$d:%2$02d</string>
+    <string name="layout_import_source_folder">%1$s. The folder is on home screen page %2$d.</string>
+    <string name="layout_import_use_as">Use this screenshot as</string>
+    <string name="layout_import_result">What will be added</string>
+    <string name="layout_import_result_page">Home screen page %1$d: %2$s</string>
+    <string name="layout_import_result_dock">Dock: %1$s</string>
+    <string name="layout_import_result_fitted">Fitted to this phone\'s grid. Items that don\'t fit go on an extra page.</string>
+    <plurals name="layout_import_result_apps">
+        <item quantity="one">%1$d app</item>
+        <item quantity="other">%1$d apps</item>
+    </plurals>
+    <plurals name="layout_import_result_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <string name="layout_import_show_home">Go to home screen</string>
+    <string name="layout_import_done_check">The home screen now has %1$d items and %2$d dock icons (written to %3$s, this grid loads %4$s).</string>
+    <string name="layout_import_role_home">Home screen page</string>
+    <string name="layout_import_role_skip">Skip</string>
+    <string name="layout_import_unnamed_folder">Unnamed folder</string>
+    <string name="layout_import_role_folder">Contents of %1$s</string>
+    <string name="layout_import_dock">Dock</string>
+    <string name="layout_import_dock_description">Dock icons have no names, so they are matched by icon. Tap a slot to change it.</string>
+    <string name="layout_import_apply">Apply to home screen</string>
+
+    <string name="layout_import_legend">Green boxes were recognised, blue ones were picked by Gemini. Tap a red box to choose what it is, any box to change it, or a + square to add an app Harbor missed.</string>
+    <string name="layout_import_add_here">Add an app or folder here</string>
+    <string name="layout_import_add_folder">Add a folder</string>
+    <string name="layout_import_not_on_screenshot">Also added to this page</string>
+    <plurals name="layout_import_found">
+        <item quantity="one">Found %1$d item</item>
+        <item quantity="other">Found %1$d items</item>
+    </plurals>
+    <plurals name="layout_import_found_widgets">
+        <item quantity="one">%1$d widget</item>
+        <item quantity="other">%1$d widgets</item>
+    </plurals>
+    <plurals name="layout_import_unpicked_widgets">
+        <item quantity="one">%1$d widget was not recognised. Tap its red box to pick it, or it will be left out.</item>
+        <item quantity="other">%1$d widgets were not recognised. Tap their red boxes to pick them, or they will be left out.</item>
+    </plurals>
+    <string name="layout_import_pick_widget">Which widget is this?</string>
+    <string name="layout_import_search_widgets">Search widgets</string>
+    <string name="layout_import_widgets_likely">Likely matches</string>
+    <string name="layout_import_widgets_all">All widgets</string>
+    <string name="layout_import_widget_size">%1$s · %2$d×%3$d</string>
+    <string name="layout_import_widget_unknown">Widget</string>
+    <string name="layout_import_widget_setup">Some widgets ask you to set them up: tap each one on the home screen once.</string>
+    <string name="layout_import_pick_app">Which app is \"%1$s\"?</string>
+    <string name="layout_import_pick_dock_app">Choose the dock app</string>
+    <string name="layout_import_search">Search apps</string>
+    <string name="layout_import_remove">Remove</string>
+    <string name="layout_import_make_folder">It\'s a folder</string>
+    <string name="layout_import_folder_title">Folder</string>
+    <string name="layout_import_folder_name">Folder name</string>
+    <string name="layout_import_add_app">Add an app</string>
+    <string name="layout_import_add_to_folder">Add to %1$s</string>
+    <string name="layout_import_save">Save</string>
+
+    <plurals name="layout_import_done">
+        <item quantity="one">Imported %d item. Tap Go to home screen to see it.</item>
+        <item quantity="other">Imported %d items. Tap Go to home screen to see them.</item>
+    </plurals>
+    <string name="layout_import_again">Import more</string>
+    <string name="layout_import_undo">Undo last import</string>
+    <string name="layout_import_undo_description">Puts back the home screen from before the last import. The launcher restarts.</string>
+
+    <!-- First-run step -->
+    <string name="layout_import_welcome_title">Bring your home screen from your old launcher</string>
+    <string name="layout_import_welcome_body">Pick screenshots of your old home screen pages, or a screen recording of you swiping through them and opening your folders. Harbor finds the same apps and puts them in the same places.</string>
+    <string name="layout_import_welcome_import">Import from screenshots</string>
+    <string name="layout_import_welcome_skip">Skip</string>
+    <string name="layout_import_welcome_later">You can do this later in Settings → Import from screenshots.</string>
+</resources>

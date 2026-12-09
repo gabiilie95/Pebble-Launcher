@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Feed (Google Discover) status strings. -->
+<resources>
+    <string name="harbor_feed_status_label">Feed status</string>
+    <string name="harbor_feed_status_no_google">The Google app is not installed or is disabled</string>
+    <string name="harbor_feed_status_not_installed">Harbor Feed is not installed. Install HarborFeed APK from the same Harbor release</string>
+    <string name="harbor_feed_status_wrong_key">Harbor Feed is signed with a different key. Reinstall it from the same Harbor release</string>
+    <string name="harbor_feed_status_ready">Connected: the Google app has the feed ready</string>
+    <string name="harbor_feed_status_connected_not_ready">Connected to the Google app, but it hasn\'t turned the feed on yet. Tap for details</string>
+    <string name="harbor_feed_status_not_connected">Not connected to the Google app. Tap for details</string>
+    <string name="harbor_feed_status_open_failed">Could not open Harbor Feed. Install the latest HarborFeed APK.</string>
+</resources>

@@ -6,6 +6,10 @@ rules_version = '2';
 //   users/{uid}/devices/{deviceId}                     one device; groupId is the ONE group it belongs to
 //   users/{uid}/groups/{groupId}/state/current         metadata of the group's synced layout
 //   users/{uid}/groups/{groupId}/state/current/chunks/{n}   the layout bytes, split to fit the 1 MiB limit
+//   users/{uid}/groups/{groupId}/wallpaper/current     the group's shared wallpaper (home and lock screen)
+//   users/{uid}/groups/{groupId}/wallpaper/current/chunks/{sha}-{n}   its image bytes, split like the layout
+//   users/{uid}/backups/{backupId}                     a cloud backup (restore point) of one device's layout
+//   users/{uid}/backups/{backupId}/chunks/{n}          its bytes, split the same way
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -25,7 +29,20 @@ service cloud.firestore {
 
         match /state/{docId} {
           allow read, delete: if isOwner(uid);
-          allow create, update: if isOwner(uid)
+          // An older Harbor (whole-layout overwrite, no merge) may not replace a layout written by a
+          // newer one, and every upload must build on the revision it read.
+          allow update: if isOwner(uid)
+            && (!('appVersion' in resource.data) || request.resource.data.appVersion >= resource.data.appVersion)
+            && (!('revision' in resource.data) || request.resource.data.revision == resource.data.revision + 1)
+            && request.resource.data.keys().hasOnly([
+              'revision', 'updatedAtMs', 'deviceId', 'deviceName',
+              'schema', 'appVersion', 'size', 'sha256', 'chunks'
+            ])
+            && request.resource.data.revision is int
+            && request.resource.data.chunks is int
+            && request.resource.data.chunks >= 1
+            && request.resource.data.chunks <= 8;
+          allow create: if isOwner(uid)
             && request.resource.data.keys().hasOnly([
               'revision', 'updatedAtMs', 'deviceId', 'deviceName',
               'schema', 'appVersion', 'size', 'sha256', 'chunks'
@@ -43,6 +60,72 @@ service cloud.firestore {
               && request.resource.data.data.size() <= 900000;
           }
         }
+
+        // The group's wallpaper. Images are stored as chunks named after their hash, so they are
+        // written once; the metadata says which images the home and lock screen show.
+        match /wallpaper/{docId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && docId == 'current'
+            && request.resource.data.keys().hasOnly([
+              'revision', 'updatedAtMs', 'deviceId', 'deviceName', 'schema', 'home', 'lock'
+            ])
+            && request.resource.data.revision is int
+            && request.resource.data.updatedAtMs is int
+            && request.resource.data.deviceId is string
+            && request.resource.data.deviceName is string
+            && request.resource.data.deviceName.size() <= 120
+            && request.resource.data.home is map
+            && request.resource.data.home.size() <= 8
+            && request.resource.data.lock is map
+            && request.resource.data.lock.size() <= 8;
+
+          match /chunks/{chunkId} {
+            allow read, delete: if isOwner(uid);
+            allow create, update: if isOwner(uid)
+              && request.resource.data.keys().hasOnly(['i', 'sha256', 'data'])
+              && request.resource.data.i is int
+              && request.resource.data.i >= 0
+              && request.resource.data.i < 8
+              && request.resource.data.sha256 is string
+              && request.resource.data.sha256.size() == 64
+              && request.resource.data.data is bytes
+              && request.resource.data.data.size() <= 900000;
+          }
+        }
+      }
+
+      // Cloud backups (restore points). Each one is written once, in a single batch, and never
+      // changed afterwards, so updates are not allowed. The app keeps the newest 10.
+      match /backups/{backupId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid)
+          && request.resource.data.keys().hasOnly([
+            'name', 'kind', 'createdAtMs', 'deviceId', 'deviceName', 'groupId', 'groupName',
+            'schema', 'appVersion', 'size', 'sha256', 'chunks'
+          ])
+          && request.resource.data.keys().hasAll(['createdAtMs', 'deviceId', 'sha256', 'chunks'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 120
+          && request.resource.data.kind is string
+          && request.resource.data.kind.size() <= 40
+          && request.resource.data.createdAtMs is int
+          && request.resource.data.sha256 is string
+          && request.resource.data.sha256.size() == 64
+          && request.resource.data.chunks is int
+          && request.resource.data.chunks >= 1
+          && request.resource.data.chunks <= 8;
+
+        match /chunks/{chunkId} {
+          allow read, delete: if isOwner(uid);
+          allow create: if isOwner(uid)
+            && request.resource.data.keys().hasOnly(['i', 'data'])
+            && request.resource.data.i is int
+            && request.resource.data.i >= 0
+            && request.resource.data.i < 8
+            && request.resource.data.data is bytes
+            && request.resource.data.data.size() <= 900000;
+        }
       }
 
       match /devices/{deviceId} {
@@ -50,10 +133,11 @@ service cloud.firestore {
         // A device can only point at a group that exists once this write (or batch) has been applied,
         // and has exactly one groupId, so it can never belong to two groups.
         allow create, update: if isOwner(uid)
-          && request.resource.data.keys().hasOnly(['name', 'groupId', 'lastSeenMs', 'model'])
+          && request.resource.data.keys().hasOnly(['name', 'groupId', 'lastSeenMs', 'model', 'formFactor'])
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0
           && request.resource.data.name.size() <= 120
+          && (!('formFactor' in request.resource.data) || request.resource.data.formFactor is string)
           && (request.resource.data.groupId == null
               || existsAfter(/databases/$(database)/documents/users/$(uid)/groups/$(request.resource.data.groupId)));
       }

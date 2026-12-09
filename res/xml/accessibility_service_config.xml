@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Harbor's own description. isAccessibilityTool stays unset on purpose: Harbor is not an accessibility
+     tool, so Play requires the in-app prominent disclosure (AccessibilityDisclosure.kt) instead. The service asks for no
+     window content and (in HarborAccessibilityService) no event types. -->
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/accessibility_service_description"
+    android:canRetrieveWindowContent="false"
+    android:description="@string/harbor_accessibility_service_description"
     android:packageNames=""
     />

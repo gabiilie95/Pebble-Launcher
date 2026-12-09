@@ -494,13 +494,13 @@ public class WidgetsListAdapter extends Adapter<ViewHolder> implements OnHeaderC
         @Override
         public int compare(WidgetsListBaseEntry a, WidgetsListBaseEntry b) {
             // Display Lawnchair at the top of the list
-            boolean leftIsLawnchair = a.mPkgItem.packageName.equals(BuildConfig.APPLICATION_ID);
-            boolean rightIsLawnchair = b.mPkgItem.packageName.equals(BuildConfig.APPLICATION_ID);
-            if (leftIsLawnchair || rightIsLawnchair) {
-                if (leftIsLawnchair && rightIsLawnchair) {
+            boolean leftIsHarbor = a.mPkgItem.packageName.equals(BuildConfig.APPLICATION_ID);
+            boolean rightIsHarbor = b.mPkgItem.packageName.equals(BuildConfig.APPLICATION_ID);
+            if (leftIsHarbor || rightIsHarbor) {
+                if (leftIsHarbor && rightIsHarbor) {
                     return 0;
                 }
-                if (leftIsLawnchair) {
+                if (leftIsHarbor) {
                     return -1;
                 }
                 return 1;

@@ -129,12 +129,22 @@ coil-compose = "io.coil-kt:coil-compose:2.7.0"
 google-material = "com.google.android.material:material:1.14.0"
 # Cloud sync (Firebase). Versions are pinned from the last release known when this was written;
 # bump freely, the sync code only uses long-stable Auth/Firestore/Credential Manager APIs.
-firebase-bom = "com.google.firebase:firebase-bom:34.3.0"
+# BOM 35+ brings Firestore 27 with protolite-well-known-types 19, which no longer bundles DescriptorProtos
+# (the older one clashed with Lawnchair's protobuf-javalite 4.x in checkDuplicateClasses).
+firebase-bom = "com.google.firebase:firebase-bom:35.2.0"
 firebase-auth = { group = "com.google.firebase", name = "firebase-auth" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore" }
+firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 androidx-credentials = "androidx.credentials:credentials:1.5.0"
 androidx-credentials-play-services-auth = "androidx.credentials:credentials-play-services-auth:1.5.0"
 google-googleid = "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+# [Harbor] Layout import: on-device text recognition (bundled Latin model, no network use).
+mlkit-text-recognition = "com.google.mlkit:text-recognition:16.0.1"
+# [Harbor] Layout import, optional Gemini check: Gemini Nano on the phone (ML Kit GenAI Prompt API),
+# or cloud Gemini through Firebase AI Logic when the user allows it.
+mlkit-genai-prompt = "com.google.mlkit:genai-prompt:1.0.0-beta5"
+google-play-billing = "com.android.billingclient:billing-ktx:9.1.0"
+firebase-ai = { group = "com.google.firebase", name = "firebase-ai" }
 hoko-blur = "io.github.hokofly:hoko-blur:1.5.5"
 javax-inject = "javax.inject:javax.inject:1"
 kdrag0n-colorkt = "dev.kdrag0n:colorkt:1.0.5"

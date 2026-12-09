@@ -145,19 +145,19 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
-import app.lawnchair.hotseat.HotseatPagedView;
-import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
-import static app.lawnchair.util.LawnchairUtilsKt.toBitmap;
-import app.lawnchair.LawnchairApp;
-import app.lawnchair.LawnchairAppKt;
-import app.lawnchair.preferences.PreferenceManager;
-import app.lawnchair.preferences2.PreferenceManager2;
-import app.lawnchair.smartspace.DoubleShadowTextView;
-import app.lawnchair.smartspace.SmartspaceAppWidgetProvider;
-import app.lawnchair.smartspace.model.LawnchairSmartspace;
-import app.lawnchair.smartspace.model.SmartspaceMode;
-import app.lawnchair.theme.drawable.DrawableTokens;
-import app.lawnchair.util.LawnchairUtilsKt;
+import com.ilieinc.harborlauncher.hotseat.HotseatPagedView;
+import com.ilieinc.harborlauncher.preferences2.PreferenceCacheExtensionsKt;
+import static com.ilieinc.harborlauncher.util.HarborUtilsKt.toBitmap;
+import com.ilieinc.harborlauncher.HarborApp;
+import com.ilieinc.harborlauncher.HarborAppKt;
+import com.ilieinc.harborlauncher.preferences.PreferenceManager;
+import com.ilieinc.harborlauncher.preferences2.PreferenceManager2;
+import com.ilieinc.harborlauncher.smartspace.DoubleShadowTextView;
+import com.ilieinc.harborlauncher.smartspace.SmartspaceAppWidgetProvider;
+import com.ilieinc.harborlauncher.smartspace.model.HarborSmartspace;
+import com.ilieinc.harborlauncher.smartspace.model.SmartspaceMode;
+import com.ilieinc.harborlauncher.theme.drawable.DrawableTokens;
+import com.ilieinc.harborlauncher.util.HarborUtilsKt;
 
 /**
  * The workspace is a wide area with a wallpaper and a finite number of pages.
@@ -614,9 +614,9 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     public void updateStatusbarClock() {
         if (mCurrentPage == 0 && PreferenceCacheExtensionsKt.firstCached(mPreferenceManager2.getStatusBarClock())) {
-            LawnchairAppKt.getLawnchairApp(mLauncher).hideClockInStatusBar();
+            HarborAppKt.getHarborApp(mLauncher).hideClockInStatusBar();
         } else {
-            LawnchairAppKt.getLawnchairApp(mLauncher).restoreClockInStatusBar();
+            HarborAppKt.getHarborApp(mLauncher).restoreClockInStatusBar();
         }
     }
 
@@ -673,7 +673,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             if (!smartspaceMode.isAvailable(this.mLauncher)) {
                 // The current smartspace mode is not available,
                 // setting the smartspace mode to one that is always available
-                smartspaceMode = LawnchairSmartspace.INSTANCE;
+                smartspaceMode = HarborSmartspace.INSTANCE;
                 com.patrykmichalik.opto.core.PreferenceExtensionsKt.setBlocking(mPreferenceManager2.getSmartspaceMode(), smartspaceMode);
             }
             // In transposed layout, we add the first page pinned widget in the Grid.

@@ -6,6 +6,11 @@
 -allowaccessmodification
 -keepattributes InnerClasses, *Annotation*, Signature, SourceFile, LineNumberTable
 
+# [Harbor] Keep class and method names so Crashlytics and Play vitals show readable stack traces without
+# uploading mapping files (the Crashlytics Gradle plugin needs google-services, which Harbor does not use).
+# R8 still shrinks and optimizes; Harbor is open source, so renaming hid nothing.
+-dontobfuscate
+
 # Remove some Kotlin overhead
 -processkotlinnullchecks remove
 
@@ -17,11 +22,21 @@
   public static final ** CREATOR;
 }
 
+# [Harbor] Keep enum values()/valueOf(). Compose saves some enums (for example material3 SheetValue in
+# rememberModalBottomSheetState) into the saved-instance Bundle as Serializable, and restoring them calls
+# Enum.valueOf, which needs values() by reflection. Without this, reopening Settings after the process was
+# killed crashed with NoSuchMethodException: SheetValue.values. AGP's default ProGuard file has the same
+# rule, but this build does not use it.
+-keepclassmembers enum * {
+  public static **[] values();
+  public static ** valueOf(java.lang.String);
+}
+
 # Lawnchair specific rules.
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairProto$* { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairApp { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.LawnchairLauncher { *; }
--keep,allowshrinking,allowoptimization class app.lawnchair.compatlib.** { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborProto$* { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborApp { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.HarborLauncher { *; }
+-keep,allowshrinking,allowoptimization class com.ilieinc.harborlauncher.compatlib.** { *; }
 
 -keep,allowshrinking,allowoptimization class com.google.protobuf.Timestamp { *; }
 -keep class * extends com.google.protobuf.GeneratedMessageLite { *; }

@@ -26,11 +26,11 @@ import java.util.Collections;
 import java.util.List;
 
 import com.hoko.blur.HokoBlur;
-import app.lawnchair.preferences2.PreferenceCacheExtensionsKt;
-import app.lawnchair.preferences.PreferenceManager;
-import app.lawnchair.preferences2.PreferenceManager2;
-import app.lawnchair.util.FileAccessManager;
-import app.lawnchair.util.FileAccessState;
+import com.ilieinc.harborlauncher.preferences2.PreferenceCacheExtensionsKt;
+import com.ilieinc.harborlauncher.preferences.PreferenceManager;
+import com.ilieinc.harborlauncher.preferences2.PreferenceManager2;
+import com.ilieinc.harborlauncher.util.FileAccessManager;
+import com.ilieinc.harborlauncher.util.FileAccessState;
 
 public class LauncherRootView extends InsettableFrameLayout {
 

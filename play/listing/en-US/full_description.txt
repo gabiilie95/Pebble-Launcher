@@ -1,0 +1,31 @@
+Harbor is a clean, familiar Android home screen with one big extra: your home screen follows you. Sign in once, and every phone, foldable and tablet you own can share the same layout, settings and wallpaper.
+
+★ YOUR HOME SCREEN, ON EVERY DEVICE
+• Cloud sync keeps your apps, folders, widgets and launcher settings in step across devices.
+• Sync groups: keep one layout for your phones and another for your tablet or work phone. Each device belongs to one group.
+• Wallpaper sync: use the same home and lock screen wallpaper everywhere.
+• Cloud backups: save restore points of your layout and roll back any time. Harbor also backs up automatically before a sync replaces your changes.
+• Setting up a new phone? Sign in and your home screen is back in seconds. Apps you haven't installed yet appear as shortcuts to Google Play.
+
+★ IMPORT YOUR CURRENT LAYOUT
+Switching from another launcher? Take screenshots of your home screen pages and Harbor rebuilds them: apps, folders, widgets and the dock. Recognition runs on your phone.
+
+★ A FAMILIAR, MODERN DESIGN
+• Material You colors that follow your wallpaper, and themed icons.
+• At a Glance with the date, weather, calendar events, timers, now playing and battery.
+• Fast universal search for apps, contacts, settings, shortcuts and the web.
+• App drawer with work profile and private space support.
+• Icon packs, icon shapes, grid size, fonts, folder styles and more.
+• Gestures: double-tap to sleep, swipe down for notifications, and more.
+
+★ PRIVATE BY DESIGN
+• Works fully without an account. Sync is optional.
+• Your synced data is stored in your own private cloud space that only you can read.
+• No ads, no analytics, no tracking.
+• Delete your account and all cloud data from the app at any time.
+
+Harbor is free and open source, built on the Lawnchair launcher and Android's Launcher3.
+
+Notes
+• Accessibility service (optional): used only to perform the gestures you choose, such as locking the screen or opening recent apps. Harbor does not read or collect your screen content.
+• Recent apps and system gesture animations are controlled by Android and stay with your device's built-in launcher.

@@ -59,9 +59,9 @@ import com.android.launcher3.logging.StatsLogManager;
 import com.android.launcher3.model.StringCache;
 import com.android.launcher3.views.ActivityContext;
 
-import app.lawnchair.font.FontManager;
-import app.lawnchair.theme.color.tokens.ColorTokens;
-import app.lawnchair.theme.drawable.DrawableTokens;
+import com.ilieinc.harborlauncher.font.FontManager;
+import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens;
+import com.ilieinc.harborlauncher.theme.drawable.DrawableTokens;
 
 import java.util.ArrayList;
 

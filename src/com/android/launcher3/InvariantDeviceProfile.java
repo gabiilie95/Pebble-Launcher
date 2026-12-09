@@ -95,8 +95,8 @@ import java.util.stream.Collectors;
 
 import javax.inject.Inject;
 
-import app.lawnchair.DeviceProfileOverrides.DBGridInfo;
-import app.lawnchair.DeviceProfileOverrides;
+import com.ilieinc.harborlauncher.DeviceProfileOverrides.DBGridInfo;
+import com.ilieinc.harborlauncher.DeviceProfileOverrides;
 
 @LauncherAppSingleton
 public class InvariantDeviceProfile {

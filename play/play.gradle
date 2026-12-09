@@ -1,0 +1,63 @@
+// [Harbor] The play channel's permission removals.
+//
+// Google Play does not allow these permissions for a launcher, or would need a declaration Harbor cannot justify.
+// The harbor (GitHub) channel keeps them.
+// - All-files and media access (Photo and Video Permissions policy, All Files Access policy). On Play, file search and
+//   reading the current wallpaper are turned off by isPlayStoreFlavor(); the layout import and wallpaper sync use the
+//   system photo picker, which needs no permission.
+// - REQUEST_INSTALL_PACKAGES: Play builds update through Play, so the in-app updater is not part of this channel.
+// - FOREGROUND_SERVICE_DATA_SYNC: no Harbor service runs in the foreground; declaring it needs a Play declaration.
+//
+// tools:node="remove" in a play manifest cannot do this: the lawn flavor's manifest, which declares most of these,
+// is merged after (above) the channel and variant manifests. So the merged manifest is edited instead.
+
+abstract class StripPermissionsTask extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getMergedManifest()
+
+    @OutputFile
+    abstract RegularFileProperty getUpdatedManifest()
+
+    @Input
+    abstract ListProperty<String> getPermissions()
+
+    @TaskAction
+    void strip() {
+        def text = mergedManifest.get().asFile.getText('UTF-8')
+        permissions.get().each { name ->
+            def element = /(?s)\s*<uses-permission[^>]*android:name="${java.util.regex.Pattern.quote(name)}"[^>]*\/>/
+            text = text.replaceAll(element, '')
+        }
+        permissions.get().each { name ->
+            if (text.contains("\"$name\"")) throw new GradleException("Could not remove $name from the merged manifest")
+        }
+        updatedManifest.get().asFile.write(text, 'UTF-8')
+    }
+}
+
+final def playRemovedPermissions = [
+    'android.permission.MANAGE_EXTERNAL_STORAGE',
+    'android.permission.READ_EXTERNAL_STORAGE',
+    'android.permission.WRITE_EXTERNAL_STORAGE',
+    'android.permission.READ_MEDIA_IMAGES',
+    'android.permission.READ_MEDIA_VIDEO',
+    'android.permission.READ_MEDIA_AUDIO',
+    'android.permission.READ_MEDIA_VISUAL_USER_SELECTED',
+    'android.permission.REQUEST_INSTALL_PACKAGES',
+    'android.permission.FOREGROUND_SERVICE_DATA_SYNC',
+]
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        if (variant.productFlavors.last().second != 'play') return
+        def task = tasks.register("strip${variant.name.capitalize()}Permissions", StripPermissionsTask) {
+            permissions.set(playRemovedPermissions)
+        }
+        // AGP's classes are not on this applied script's compile classpath, so the artifact type is looked up.
+        def mergedManifestArtifact = variant.class.classLoader
+            .loadClass('com.android.build.api.artifact.SingleArtifact$MERGED_MANIFEST').INSTANCE
+        variant.artifacts.use(task)
+            .wiredWithFiles({ it.mergedManifest }, { it.updatedManifest })
+            .toTransform(mergedManifestArtifact)
+    }
+}

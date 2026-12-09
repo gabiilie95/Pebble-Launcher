@@ -133,12 +133,6 @@ final def buildCommit = providers.exec {
 final def ciBuild = System.getenv("CI") == "true"
 final def ciRef = System.getenv("GITHUB_REF") ?: ""
 final def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER") ?: ""
-final def isReleaseBuild = ciBuild
-        && (ciRef.endsWith("-alpha")
-        || ciRef.endsWith("-beta")
-        || ciRef.endsWith("-rc")
-        || ciRef.endsWith("-stable"))
-final def devReleaseName = ciBuild ? "Dev.(#${ciRunNumber})" : "Dev.(${buildCommit})"
 
 // Firebase is configured without the google-services plugin: values come from firebase.properties
 // (see firebase.properties.example) or HARBOR_FIREBASE_* environment variables. With none set the app
@@ -151,9 +145,32 @@ final def firebaseValue = { String key ->
     (firebaseProps.getProperty(key) ?: System.getenv("HARBOR_FIREBASE_" + key.toUpperCase(Locale.ROOT)) ?: "").trim()
 }
 
-final def version = "16"
-final def releaseName = "Beta 1"
-final def versionDisplayName = "${version}.${isReleaseBuild ? releaseName : devReleaseName}"
+// [Harbor] Versioning. HARBOR_VERSION is the version being worked towards; bump it after each release.
+// A release build made from a tag (HARBOR_RELEASE_TAG, set by harbor.yml) takes its name from the tag:
+// v1.0.0 -> "1.0.0", v1.0.0-rc2 -> "1.0.0-rc2". Every other build is "<HARBOR_VERSION>-dev.<run or commit>".
+// versionCode = 1_700_000_000 + major * 1_000_000 + minor * 10_000 + patch * 100 + n, where n is the
+// pre-release number (rc2 -> 2), 99 for a final release and 0 for dev builds. The 1_700_000_000 base keeps
+// codes above Lawnchair's 16_00_02_01_00, which earlier Harbor builds used, so they update in place.
+final def harborVersion = "1.0.0"
+final def releaseTag = (System.getenv("HARBOR_RELEASE_TAG") ?: "").trim()
+final def tagMatch = releaseTag =~ /^v?(\d+)\.(\d+)\.(\d+)(?:-[A-Za-z]*\.?(\d+)?)?$/
+final def isTaggedBuild = tagMatch.matches()
+final def harborVersionCode = { int major, int minor, int patch, int n ->
+    if (major > 399 || minor > 99 || patch > 99 || n > 99) throw new GradleException("Version out of range for versionCode: $major.$minor.$patch ($n)")
+    1_700_000_000 + major * 1_000_000 + minor * 10_000 + patch * 100 + n
+}
+final def baseParts = harborVersion.split("\\.").collect { it as int }
+def computedVersionCode
+def versionDisplayName
+if (isTaggedBuild) {
+    def preRelease = releaseTag.contains("-")
+    def preNumber = tagMatch.group(4) ? (tagMatch.group(4) as int) : 1
+    computedVersionCode = harborVersionCode(tagMatch.group(1) as int, tagMatch.group(2) as int, tagMatch.group(3) as int, preRelease ? preNumber : 99)
+    versionDisplayName = releaseTag.replaceFirst(/^v/, "")
+} else {
+    computedVersionCode = harborVersionCode(baseParts[0], baseParts[1], baseParts[2], 0)
+    versionDisplayName = "${harborVersion}-dev.${ciBuild ? ciRunNumber : buildCommit}"
+}
 final def majorVersion = versionDisplayName.split("\\.")[0]
 
 final def quickstepMinSdk = "35"
@@ -162,21 +179,26 @@ final def quickstepMaxSdk = "36"
 android {
     namespace "com.android.launcher3"
     defaultConfig {
-        /*
-         * Lawnchair Launcher 16.0 Beta 1.0
-         * see https://docs.lawnchair.app/developers/standards/development-workflow#versioning-scheme
-         */
-        versionCode 16_00_02_01_00
+        // [Harbor] See "Versioning" above.
+        versionCode computedVersionCode
         versionName "${versionDisplayName}"
         buildConfigField "String", "VERSION_DISPLAY_NAME", "\"${versionDisplayName}\""
         buildConfigField "String", "MAJOR_VERSION", "\"${majorVersion}\""
         buildConfigField "String", "COMMIT_HASH", "\"${buildCommit}\""
+        // [Harbor] App updater: the repository whose GitHub Releases it reads, the tag a release build was made
+        // from (set by harbor.yml) and the CI run number of a dev build.
+        buildConfigField "String", "HARBOR_UPDATE_REPO", "\"${System.getenv("HARBOR_UPDATE_REPO") ?: "gabiilie95/Pebble-Launcher"}\""
+        buildConfigField "String", "HARBOR_RELEASE_TAG", "\"${releaseTag}\""
+        buildConfigField "int", "HARBOR_RUN_NUMBER", "${ciRunNumber.isInteger() ? ciRunNumber : "0"}"
         buildConfigField "boolean", "ENABLE_AUTO_INSTALLS_LAYOUT", "false"
 
         buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseValue('apiKey')}\""
         buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appId')}\""
         buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseValue('projectId')}\""
         buildConfigField "String", "FIREBASE_WEB_CLIENT_ID", "\"${firebaseValue('webClientId')}\""
+        // [Harbor] Crashlytics refuses to start without a build ID, which its Gradle plugin normally injects. That
+        // plugin needs google-services, which Harbor does not use, so the ID is derived from the commit here.
+        resValue "string", "com.crashlytics.android.build_id", UUID.nameUUIDFromBytes(buildCommit.bytes).toString()
 
         manifestPlaceholders.quickstepMinSdk = quickstepMinSdk
         manifestPlaceholders.quickstepMaxSdk = quickstepMaxSdk
@@ -286,31 +308,24 @@ android {
             minSdk = 26
         }
 
-        github {
-            applicationId 'app.lawnchair'
-            dimension "channel"
-        }
-
-        nightly {
-            applicationId 'app.lawnchair.nightly'
-            dimension "channel"
-        }
-
-        play {
-            applicationId "app.lawnchair.play"
-            dimension "channel"
-        }
-
-        // This fork: own package id so it installs next to (and never clashes with) official Lawnchair,
-        // and a Firebase app can be registered for it. Behaves like the full-featured github channel.
+        // [Harbor] Harbor's channels. Lawnchair's github and nightly channels were removed.
+        // harbor: GitHub Releases builds, with the in-app updater and all-files access.
         harbor {
-            applicationId 'io.github.gabiilie95.harbor'
+            applicationId 'com.ilieinc.harborlauncher'
             dimension "channel"
             isDefault true
         }
 
+        // [Harbor] play: the Google Play build (an app bundle). Same app ID and signing key as harbor, but no
+        // self-updater, no all-files or media access and no Harbor Feed download, which Play policy does not allow.
+        // isPlayStoreFlavor() is true here. See claude-project/PLAY_RELEASE.md.
+        play {
+            applicationId 'com.ilieinc.harborlauncher'
+            dimension "channel"
+        }
+
         configureEach {
-            resValue("string", "launcher_component", "${applicationId}/app.lawnchair.LawnchairLauncher")
+            resValue("string", "launcher_component", "${applicationId}/com.ilieinc.harborlauncher.HarborLauncher")
         }
     }
 
@@ -329,46 +344,35 @@ android {
         }
 
         lawn {
-            java.srcDirs = ['src_flags', 'src_shortcuts_overrides', 'lawnchair/src', 'tests/shared']
-            kotlin.directories.addAll('src_flags', 'src_shortcuts_overrides', 'lawnchair/src', 'tests/shared')
-            aidl.srcDirs = ['lawnchair/aidl']
-            res.srcDirs = ['lawnchair/res', 'platform_frameworks_libs_systemui/animationlib/res']
-            manifest.srcFile "lawnchair/AndroidManifest.xml"
+            java.srcDirs = ['src_flags', 'src_shortcuts_overrides', 'launcher/src', 'tests/shared']
+            kotlin.directories.addAll('src_flags', 'src_shortcuts_overrides', 'launcher/src', 'tests/shared')
+            aidl.srcDirs = ['launcher/aidl']
+            res.srcDirs = ['launcher/res', 'platform_frameworks_libs_systemui/animationlib/res']
+            manifest.srcFile "launcher/AndroidManifest.xml"
             assets {
-                srcDirs 'lawnchair/assets'
+                srcDirs 'launcher/assets'
             }
             proto {
-                srcDirs = ['lawnchair/protos/']
+                srcDirs = ['launcher/protos/']
             }
-        }
-
-        github {
-            manifest.srcFile "github/AndroidManifest.xml"
         }
 
         harbor {
-            manifest.srcFile "github/AndroidManifest.xml"
+            // [Harbor] Own manifest: adds the app updater's components and install permission.
+            manifest.srcFile "harbor/AndroidManifest.xml"
         }
 
-        nightly {
-            manifest.srcFile "nightly/AndroidManifest.xml"
-            res.srcDirs = ["nightly/res"]
-        }
-
-        lawnWithQuickstepGithub {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepNightly {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
-        lawnWithQuickstepPlay {
-            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
-        }
-
+        // [Harbor] Launcher manifest and branding overlays: hand-written (icons, links) plus "Lawnchair" -> "Harbor"
+        // string overrides generated by harbor/branding.gradle. These source sets outrank lawn/withQuickstep/main, so
+        // these win. AGP only accepts combinations of all three flavor dimensions, so each channel lists them.
+        def harborBranding = ['harbor/res', layout.buildDirectory.dir('generated/harbor/brand-res').get().asFile]
         lawnWithQuickstepHarbor {
             manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+            res.srcDirs = harborBranding
+        }
+        lawnWithQuickstepPlay {
+            manifest.srcFile "quickstep/AndroidManifest-launcher.xml"
+            res.srcDirs = harborBranding
         }
 
         withQuickstep {
@@ -379,6 +383,11 @@ android {
         }
     }
 }
+
+// [Harbor] Rebrands upstream "Lawnchair" strings for the harbor flavor (see the file for how).
+apply from: "harbor/branding.gradle"
+// [Harbor] Removes the permissions Play does not allow from the play channel's manifest.
+apply from: "play/play.gradle"
 
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -471,9 +480,19 @@ dependencies {
     implementation platform(libs.firebase.bom)
     implementation libs.firebase.auth
     implementation libs.firebase.firestore
+    // [Harbor] Crash reports only: no Analytics SDK. See CrashReporting.kt.
+    implementation libs.firebase.crashlytics
     implementation libs.androidx.credentials
     implementation libs.androidx.credentials.play.services.auth
     implementation libs.google.googleid
+
+    // [Harbor] Layout import from screenshots: on-device OCR
+    implementation libs.mlkit.text.recognition
+    implementation libs.mlkit.genai.prompt
+    implementation libs.firebase.ai
+
+    // [Harbor] Optional Play Billing tips (used only by the Play build; see donate/TipJar.kt)
+    implementation libs.google.play.billing
     implementation libs.kotlinx.serialization.json
     implementation libs.chickenhook.restrictionbypass
     implementation libs.rikka.refine.runtime
@@ -558,7 +577,7 @@ spotless {
         removeUnusedImports()
     }
     kotlin {
-        target("lawnchair/src/**/*.kt")
+        target("launcher/src/**/*.kt")
         ktlint(libs.ktlint.get().version).customRuleSets([
             libs.composeRules.get().toString()
         ]).editorConfigOverride([
@@ -580,6 +599,17 @@ licensee {
     allowUrl("https://github.com/RikkaApps/HiddenApiRefinePlugin/blob/main/LICENSE")
     allowUrl("https://opensource.org/licenses/mit-license.php")
     allowUrl("https://developer.android.com/studio/terms.html")
+    // [Harbor] Licenses of Firebase / Credential Manager transitive dependencies.
+    allowUrl("https://spdx.org/licenses/MIT.txt")
+    allowUrl("https://golang.org/LICENSE") // re2j (BSD-3-Clause, the Go license)
+    allowUrl("https://developer.android.com/guide/playcore/license")
+    allowUrl("https://developer.android.com/google/play/integrity/overview#tos")
+    // [Harbor] ML Kit text recognition (layout import from screenshots)
+    allowUrl("https://developers.google.com/ml-kit/terms")
+    // [Harbor] Firebase AI Logic (optional cloud Gemini check in the layout import) brings Ktor:
+    // reactive-streams (MIT-0) and slf4j (MIT).
+    allow(SpdxId.MIT_0)
+    allowUrl("https://opensource.org/license/mit")
 
     bundleAndroidAsset = true
     androidAssetReportPath = 'licenses.json'

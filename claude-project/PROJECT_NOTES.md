@@ -20,7 +20,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
 |---|---|
 | Name | **Harbor** (the earlier working name was Pebble, so the repo is still called Pebble-Launcher) |
 | Repo | `github.com/gabiilie95/Pebble-Launcher` (private), branch `main` |
-| Application ID | `io.github.gabiilie95.harbor` (debug builds: `io.github.gabiilie95.harbor.debug`) |
+| Application ID | `com.ilieinc.harborlauncher` (debug builds: `com.ilieinc.harborlauncher.debug`) |
 | Base | Lawnchair `16-dev` at upstream commit `fc100ae9095a83b8b51c447a3b0a4ce2b399ad59` |
 
 ## 2. Decisions and why
@@ -36,7 +36,7 @@ An Android launcher for personal use on the owner's own devices (private repo):
      because it could never feel identical to Pixel Launcher. It is not in the repo.
 3. **Licensing.** Lawnchair's `LICENSE.txt` is Apache-2.0, but 12 source files carry GPL-3 headers. That is fine for
    private use. Distributing builds would bring in GPL obligations. Keep `LICENSE.txt` and Lawnchair's attribution.
-4. **Sync payload = Lawnchair's own backup zip** (`LawnchairBackup`):
+4. **Sync payload = Lawnchair's own backup zip** (`HarborBackup`):
    - `launcher.db` (the layout), the launcher preference files, and the Room DB named `preferences` (icon and
      folder overrides). The wallpaper is not included.
    - Restoring goes through Launcher3's `RestoreDbTask`, so the layout is re-fitted to the target device's grid,
@@ -63,10 +63,12 @@ An Android launcher for personal use on the owner's own devices (private repo):
 | Path | What it is |
 |---|---|
 | `sync-core/` | Pure-Kotlin JVM module, unit-tested. `SyncDecider` (push/pull/ask decisions), `Groups.kt` (group and device rules), `Chunker` and `Fingerprint` (chunking, SHA-256, change fingerprints), `PayloadMeta` (metadata plus version gating). |
-| `lawnchair/src/app/lawnchair/sync/` | Android side. `CloudSyncManager` (policy and orchestration, singleton via `MainThreadInitializedObject`), `CloudStore` (Firestore I/O), `AuthManager` (email/password and Google via Credential Manager), `CloudBackup` (adapter over `LawnchairBackup`), `LocalFingerprint`, `SyncPrefs` (device-local bookkeeping), `FirebaseConfig`, `TaskExt` (`Task.await()`). |
-| `lawnchair/src/app/lawnchair/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
-| `lawnchair/res/values/strings_cloud_sync.xml`, `lawnchair/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
+| `launcher/src/com/ilieinc/harborlauncher/sync/` | Android side. `CloudSyncManager` (policy and orchestration, singleton via `MainThreadInitializedObject`), `CloudStore` (Firestore I/O), `AuthManager` (email/password and Google via Credential Manager), `CloudBackup` (adapter over `HarborBackup`), `LocalFingerprint`, `SyncPrefs` (device-local bookkeeping), `FirebaseConfig`, `TaskExt` (`Task.await()`). |
+| `launcher/src/com/ilieinc/harborlauncher/ui/preferences/destinations/CloudSyncPreferences.kt` | Settings → Cloud sync screen: sign-in, status, this device, groups, other devices, danger zone, first-sync choice dialog. |
+| `launcher/res/values/strings_cloud_sync.xml`, `launcher/res/drawable/ic_cloud_sync.xml` | Strings and icon, kept in their own files so upstream merges stay clean. |
 | `firebase/firestore.rules`, `firebase/firebase.json` | Security rules. |
+| `sync-core/.../layoutimport/core/`, `launcher/src/com/ilieinc/harborlauncher/layoutimport/`, `LayoutImportPreferences.kt` | Import a home screen from screenshots or screen recordings (on-device OCR, icon matching, preview, apply). See `LAYOUT_IMPORT.md`. |
+| `harbor-feed/`, `launcher/src/com/ilieinc/harborlauncher/HarborFeed.kt` | Harbor Feed, the companion app release builds use to show the Google feed (Lawnfeed only serves Lawnchair). `FeedBridge` trusts it when it has the same signing key. See `FEED.md`. |
 | `claude-project/` | These notes, `HARBOR_SYNC.md` (the user-facing setup and behaviour guide) and `PROJECT_INSTRUCTIONS.md`. |
 | Small upstream edits | See the list below. |
 
@@ -77,10 +79,15 @@ Small edits to upstream files:
 - `settings.gradle`: `include ':sync-core'`.
 - `gradle/libs.versions.toml`: Firebase, Credential Manager, Google ID, and the `kotlin-jvm` plugin.
 - `ModelDbController.java`: a static change listener fired on favorites-table writes, marked `[Harbor]`.
-- `LawnchairApp.kt`: starts the sync manager.
-- `LawnchairLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
+- `HarborApp.kt`: starts the sync manager.
+- `HarborLauncher.kt`: `finishBindingItems` calls `onWorkspaceBound`.
 - `PreferenceActivity.kt`: `onStop` calls `onSettingsChanged`.
 - Navigation route, graph entry and dashboard entry for the new screen.
+- Branding (2026-11-28): `harbor/res` holds the Harbor icons (sailboat adaptive icon, settings icon) and config
+  overrides; `harbor/branding.gradle` generates "Lawnchair" -> "Harbor" overrides of every upstream string in every
+  locale at build time (into `build/generated/harbor/brand-res`). Both are res dirs of the `lawnWithQuickstepHarbor`
+  source set, which outranks the upstream ones, so no upstream string or icon file is edited. The About screen
+  (`About.kt`, `AboutViewModel.kt`) links to Harbor's repo and credits Lawnchair; links live in `HarborLinks.kt`.
 
 ## 4. How sync works
 
@@ -88,11 +95,25 @@ Small edits to upstream files:
 
 ```
 users/{uid}/groups/{groupId}                          name, createdAtMs
-users/{uid}/devices/{deviceId}                        name, groupId (the ONE group), lastSeenMs, model
+users/{uid}/devices/{deviceId}                        name, groupId (the ONE group), lastSeenMs, model,
+                                                      formFactor (phone/foldable/tablet; optional)
 users/{uid}/groups/{groupId}/state/current            PayloadMeta: revision, updatedAtMs, deviceId, deviceName,
                                                       schema, appVersion, size, sha256, chunks
 users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
+users/{uid}/backups/{backupId}                        BackupMeta: name, kind, createdAtMs, deviceId, deviceName,
+                                                      groupId, groupName, schema, appVersion, size, sha256, chunks
+users/{uid}/backups/{backupId}/chunks/{n}             i, data (Blob)
 ```
+
+**Cloud backups (restore points)** (`BackupStore`, `Backups.kt` in sync-core, `CloudBackupSection.kt`):
+- A backup is the same `CloudBackup.export` zip, written once in one batch (metadata plus up to 8 chunks, about
+  5.6 MB) and never updated; the rules allow create, read and delete only.
+- Kinds: `manual`, `before_pull` (a pull with `conflict = true` is about to discard local edits) and
+  `before_restore`. Automatic ones are best effort with a 20-second cap, so they never block the pull or restore.
+- The newest 10 are kept (`BackupRules.toPrune`): automatic ones are pruned first, the one just made never is.
+- Restore downloads and hash-checks the chunks, applies through `CloudBackup.apply`, sets the `FORCE_DIRTY`
+  fingerprint (so the next sync pushes it as the group's layout) and restarts, like "restore previous layout".
+- "Delete my cloud data" deletes the backups too.
 
 **Groups.**
 - Group membership is stored only as the single `groupId` field on each device record, so a device can never be in
@@ -101,6 +122,13 @@ users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
 - Limits: at most 10 groups; names of 1 to 40 characters, unique ignoring case and spacing.
 - Deleting a group unassigns its devices.
 - A device can remove other devices, but not itself (it signs out instead).
+- Form factors (`FormFactor.kt`, `GroupAdvice`): detected from Launcher3's `InvariantDeviceProfile.deviceType`.
+  Used to suggest group names, recommend a group and warn before joining a group of another kind (mixing is allowed;
+  Gabriel chose "suggest and warn" on 2026-11-29). If the published rules predate the field, `CloudStore.persist`
+  retries without it.
+- The status card on the Cloud sync screen comes from `SyncStatus.of` (sync-core, tested).
+- First-run setup: `onboarding/HarborSetup.kt` (shown once, full screen) and `HarborSetupScreen.kt`. It replaced the
+  launcher's call to `LayoutImportOnboarding.maybeShow`; installs that saw that older offer count as set up.
 - Changing group resets the local sync bookkeeping (`forGroupChange`), so the next sync asks "use the group's
   layout or keep this device's".
 
@@ -121,7 +149,7 @@ users/{uid}/groups/{groupId}/state/current/chunks/{n} i, revision, data (Blob)
   after the last activity stops).
 - **Incoming layouts** are applied immediately only within 10 seconds of the launcher coming to the foreground (and
   only without a conflict), otherwise when the user leaves the launcher, or right away on "Sync now".
-- **Applying a pulled layout restarts the launcher process.** `LawnchairBackup.restore` replaces the databases
+- **Applying a pulled layout restarts the launcher process.** `HarborBackup.restore` replaces the databases
   directory underneath the running app, so the restart is unavoidable.
 - **After a restore**, the baseline fingerprint is captured 2 seconds after the workspace finishes binding, so that
   restore-time grid migration does not look like a user edit.
@@ -164,55 +192,72 @@ git submodule update --init --depth 1        # platform_frameworks_libs_systemui
 
 The pure logic tests are in `sync-core/src/test`; run them with `./gradlew :sync-core:test`.
 
-**Android SDK on a Linux container** (the commands that worked):
-
-```
-curl -L -o cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-mkdir -p /root/android-sdk/cmdline-tools && unzip -q cmdtools.zip -d /root/android-sdk/cmdline-tools
-mv /root/android-sdk/cmdline-tools/cmdline-tools /root/android-sdk/cmdline-tools/latest
-export ANDROID_HOME=/root/android-sdk
-yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses
-$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.2" "build-tools;37.0.0"
-echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
-```
+**Android SDK on a Linux container:** run `bash claude-project/setup-android-sdk.sh`. It installs the command-line
+tools, `platforms;android-37.2`, `build-tools;37.0.0` and `platform-tools` into `/root/android-sdk` (or
+`$ANDROID_HOME`), initialises the submodule, writes the git-ignored `local.properties`, and adds the Maven Central
+mirror below. It is safe to run again. The `pebble-launcher` cloud environment runs it as its setup script.
 
 **Cloud sessions (Claude Code on the web).**
 - Use the personal environment **`pebble-launcher`**. It allows `dl.google.com` (Google Maven and the SDK) and
   `jitpack.io` (Lawnchair's `RestrictionBypass` and `libsu`), plus the default package registries.
-- The container is temporary: the SDK and the Gradle cache have to be reinstalled each time. Saving a setup script
-  on the environment once the build works would fix that.
-- Maven Central and the Gradle plugin portal often answer **429**, or the gateway drops connections
-  ("server_draining"). Gradle reports these as "plugin was not found" or "Could not resolve". Retry, using these
-  rules:
-  - use `--refresh-dependencies` on the first attempt only (on every retry it re-downloads what already succeeded,
-    and the build never converges);
-  - use `--max-workers=1 --no-parallel` to trip the rate limit less;
-  - wait 45 to 60 seconds between attempts.
+- **Maven Central answers 429 to the shared egress almost every time**, and Gradle then disables the repository for
+  the rest of the build, so retrying does not converge. The fix is Google's mirror of Maven Central,
+  `maven-central.storage-download.googleapis.com`, which the setup script puts first through the user-level init
+  script `~/.gradle/init.d/maven-central-mirror.gradle`. Nothing in the repository refers to it, so GitHub CI and
+  local builds are unaffected.
+- With the mirror, a cold `assembleLawnWithQuickstepHarborDebug` takes about 9 minutes on 4 cores; an incremental
+  one takes seconds.
+- **CI is a second way to build:** GitHub Actions builds the APKs on every PR (`ci.yml`) and on every push to `dev`
+  (`harbor.yml`).
 
-## 6. Status on 2026-11-28
+## 6. Status on 2026-11-28 (first compile)
 
 **Verified:**
-- `sync-core` builds, and its 49 unit tests pass. They cover the decisions, the group rules (including a
-  2,000-step randomized check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
-- The Groovy build scripts parse.
-- The version catalog is valid TOML and the new resources are valid XML.
-- Every string the UI uses exists.
-- Every Lawnchair API the sync code calls exists with the expected visibility.
-- The Kotlin has no syntax errors (checked with a compiler pass without the Android libraries).
-- The real Gradle build gets through configuration and all dependency resolution. The pinned Firebase versions
-  resolve (BOM 34.3.0, which gives Auth 24.0.1 and Firestore 26.0.1), as do Credential Manager 1.5.0 and Google ID
-  1.1.1.
-- `jitpack.io` now answers on the new environment.
+- **The Android app compiles and the APKs build** in a cloud container: `assembleLawnWithQuickstepHarborDebug`,
+  `assembleLawnWithQuickstepHarborRelease` (R8), and CI's variants `GithubDebug`, `PlayDebug` and `NightlyRelease`.
+  The Kotlin sync code compiled on the first try, with only warnings (redundant `Unit` in `AuthManager`, deprecated
+  `LauncherAppState` in `CloudBackup` and `LocalFingerprint`).
+- `sync-core`'s unit tests pass (49 for sync, 66 with the backup tests merged from `dev`). They cover the decisions, the group rules (including a 2,000-step randomized
+  check that a device is never in two groups), chunking, hashing, fingerprints and metadata.
+- `./gradlew spotlessCheck` passes (CI's check-style job).
+- `dev` with the cloud backups (PR #2) and Pixel parity (PR #3) work merged also compiles. It needed one fix:
+  `PermissionRequestActivity` passed `getStringArrayExtra`'s `Array<out String?>` where `Array<String>` is expected.
+
+**What the first build needed (all in build files, no sync code changes):**
+- `checkDuplicateClasses` failed: Firestore 26's `protolite-well-known-types` 18.0.1 bundles
+  `com.google.protobuf.DescriptorProtos`, which Lawnchair's `protobuf-javalite` 4.36.2 also has. Firebase BOM
+  35.2.0 (Firestore 27.2.0) uses `protolite-well-known-types` 19.0.0, which no longer bundles it, so the BOM was
+  bumped. Excluding the protolite module instead would have removed `com.google.rpc`/`com.google.type` classes
+  Firestore needs at runtime.
+- The `licensee` check rejected four license URLs of new transitive dependencies (Play core-common, Play Integrity,
+  animal-sniffer-annotations, re2j); they are now allowed in `build.gradle`.
+- ktlint formatting of the sync files and `HarborLauncher.kt` imports (`spotlessApply`).
 
 **Not verified yet:**
-- **Compiling the Android code**, mine and Lawnchair's together. The build never reached compilation: it was
-  blocked by JitPack, which is now unblocked. Expect a few compile errors in the sync code on the first run.
 - Running on a device: sign-in, push, pull, the group flows and restore.
 - `firestore.rules` (no emulator run).
 - The Google sign-in configuration.
 
-**Mistakes found and fixed so far:** `sync-core/build.gradle` used Kotlin-DSL `kotlin("test")` in a Groovy file
-(fixed in `6f11651`).
+**Releases:** `.github/workflows/harbor.yml` publishes APKs to GitHub Releases. Each push to `dev` replaces the
+`dev-latest` pre-release with a debug APK; each `v*` tag builds the release APK into a release for that tag (a
+suffixed tag such as `v0.1.0-rc1` is a pre-release). Without the `HARBOR_KEYSTORE*` secrets each run signs with a
+throwaway key, so APKs from different runs will not install over each other. The `HARBOR_FIREBASE_*` secrets fill in
+`firebase.properties`; without them cloud sync is off in CI builds.
+
+**App updates** (`launcher/src/com/ilieinc/harborlauncher/update/`, Settings → App updates):
+- Harbor reads the public GitHub Releases of `BuildConfig.HARBOR_UPDATE_REPO` (default `gabiilie95/Pebble-Launcher`,
+  made public on 2026-11-28 for this). No token is used.
+- Debug builds follow `dev-latest` (matched by commit and CI run number); release builds follow `v*` tags, compared
+  with `BuildConfig.HARBOR_RELEASE_TAG`, which `harbor.yml` sets. Release candidates are offered unless the user turns
+  them off. The choice logic is `UpdatePicker` in `sync-core` (unit-tested).
+- A JobScheduler job checks every 6 hours. On an unmetered network it downloads the APK straight away and posts
+  "ready to install"; otherwise it posts "available" with a Download button. Tapping install goes through
+  `UpdateInstallActivity`, which asks for "install unknown apps" when needed, then opens the system installer.
+- The download is checked against GitHub's SHA-256 digest, the package name and the installed signing key. A key
+  mismatch (any two CI runs without `HARBOR_KEYSTORE`) is reported instead of letting the installer fail.
+- The components are declared in `harbor/AndroidManifest.xml`, so only the `harbor` flavor schedules the job.
+
+**Branches:** PRs target `dev`; releases are cut from `dev`.
 
 **Commits:**
 - `99ad8e2` import Lawnchair 16-dev
@@ -222,11 +267,9 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
 
 ## 7. Next steps (in order)
 
-1. **First compile.** Rebuild the SDK as in §5, run `./gradlew assembleLawnWithQuickstepHarborDebug`, and fix the
-   compiler errors in the sync code. Then add a setup script to the `pebble-launcher` environment so future
-   sessions start ready to build.
+1. ~~**First compile.**~~ Done on 2026-11-28 (see §6).
 2. **Firebase project.**
-   - Create the project and an Android app for `io.github.gabiilie95.harbor` (and `.debug`), with the SHA-1.
+   - Create the project and an Android app for `com.ilieinc.harborlauncher` (and `.debug`), with the SHA-1.
    - Enable Email/Password and Google sign-in.
    - Create Firestore and publish `firebase/firestore.rules`.
    - Fill in `firebase.properties`.
@@ -238,7 +281,8 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
    - move a device between groups, delete a group, remove a device;
    - check behaviour offline;
    - on a device with a different grid size, check that the layout re-fits and missing apps become Play Store icons.
-4. **Cloud backups (restore points)**, as requested ("Firebase … for backups"). Suggested design:
+4. **Cloud backups (restore points)**: implemented and merged into `dev` (see §4). Compiles, and its sync-core tests
+   pass; not yet run on a device. The original design was:
    - Reuse `CloudBackup.export` plus `Chunker` and `PayloadMeta`.
    - Store them at `users/{uid}/backups/{backupId}` (metadata: name, createdAtMs, deviceName, groupId, size, sha256,
      chunks), with chunks under `.../chunks/{n}`.
@@ -254,7 +298,8 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
      provider enabled in the console.
    - Handle `ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL` by offering to link accounts.
    - Facebook would need the Facebook SDK and a Facebook app, so leave it out unless asked.
-6. **Pixel feature parity, a gap analysis.**
+6. **Pixel feature parity, a gap analysis.** Done: see `PIXEL_PARITY.md` next to this file for what is present,
+   what is missing (and the PR for each) and the hard limits.
    - Check against Lawnchair's docs what Lawnchair already gives: the Pixel-style home screen and app drawer,
      themed icons, Material You colours, a Smartspace / At a Glance replacement, search, gestures, icon packs.
    - Then list what is missing.
@@ -270,7 +315,7 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
 
 - Lawnchair has an unrelated **"pebble" icon shape** (`IconShape.Pebble`, `icon_shape_pebble` strings). Never rename
   it as part of naming work.
-- `LawnchairBackup.restore` deletes the whole app `databases` directory before extracting, which is why applying a
+- `HarborBackup.restore` deletes the whole app `databases` directory before extracting, which is why applying a
   pull always restarts the process.
 - The `ModelDbController` listener also fires on the loader's own writes during startup. That is why dirtiness is
   decided by the fingerprint, not by the event.
@@ -278,8 +323,15 @@ echo "sdk.dir=/root/android-sdk" > local.properties    # git-ignored
 - `CloudSyncManager` uses its own `Application.ActivityLifecycleCallbacks` counter for foreground/background, with a
   2-second delay to ride out rotations.
 - **Updating from upstream:** history was imported as a snapshot, so take a newer Lawnchair snapshot, import it the
-  same way, and re-apply the fork commits on top (`git format-patch 99ad8e2..main`, then `git am`). Fork changes are
-  kept in new files on purpose, so this stays easy.
+  same way, then run `python3 harbor/rename/rename_from_lawnchair.py` and `./gradlew spotlessApply` on it so it uses
+  Harbor's names, and re-apply the fork commits on top (`git format-patch`, then `git am`). Since the 2026-11-28
+  rename (package and app ID `com.ilieinc.harborlauncher`, `Lawnchair*` classes renamed `Harbor*`, source root
+  `launcher/`), the fork commits only apply cleanly to a renamed snapshot. Fork changes are kept in new files on
+  purpose, so this stays manageable.
+- **Names the rename keeps:** the bare word "Lawnchair" (copyright headers, credits, string text, which
+  `harbor/branding.gradle` rebrands at build time), the submodule's `app.lawnchair.icons.*` classes, the icon pack
+  intents `app.lawnchair.icons.THEMED_ICON` and `app.lawnchair.APPLY_ICONS`, the Lawnicons and Lawnfeed package
+  names, and stored preference keys.
 - Dependency versions in `libs.versions.toml` were pinned from memory. They resolved, but bump them freely.
 
 ## 9. Claude project instructions

@@ -48,6 +48,7 @@ import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.PackageInstallInfo
+import com.ilieinc.harborlauncher.backup.MissingAppPlaceholders
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.shortcuts.ShortcutKey
 import com.android.launcher3.shortcuts.ShortcutRequest
@@ -472,6 +473,13 @@ class WorkspaceItemProcessor(
                 }
             } catch (t: Throwable) {
                 Log.e(TAG, "Error loading icon", t)
+            }
+            // [Harbor] Synced apps that are not installed: greyed "waiting to download" placeholder.
+            if (!TextUtils.isEmpty(targetPkg)) {
+                tempPackageKey.update(targetPkg, c.user)
+                if (!installingPkgs.containsKey(tempPackageKey)) {
+                    MissingAppPlaceholders.showAsPendingDownload(info, iconCache)
+                }
             }
             c.checkAndAddItem(info, loadedItems, memoryLogger)
         } else {
