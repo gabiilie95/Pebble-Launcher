@@ -81,7 +81,7 @@ object WidgetRegions {
                 val cellsIn = rect.cells().filter { it in busy }
                 if (cellsIn.isEmpty()) continue
                 // Trim to the busy cells: a split can leave an empty row or column at a side.
-                val tight = CellRect(cellsIn.minOf { it.col }, cellsIn.minOf { it.row }, cellsIn.maxOf { it.col }, cellsIn.maxOf { it.row })
+                val tight = framed(CellRect(cellsIn.minOf { it.col }, cellsIn.minOf { it.row }, cellsIn.maxOf { it.col }, cellsIn.maxOf { it.row }), edges, cells, raster, geometry)
                 if (tight.cells().any { it in apps }) continue
                 val box = cells.box(tight)
                 val inside = text.filter { it.box.centerX in box.left..box.right && it.box.centerY in box.top..box.bottom }
@@ -113,6 +113,25 @@ object WidgetRegions {
     }
 
     /** Inclusive cell bounds. */
+    /**
+     * A rectangle open on a side (wallpaper art next to a widget made the cells there busy) shrunk
+     * by a row or column at a time while that frames it on every side.
+     */
+    private fun framed(rect: CellRect, edges: Edges, cells: Cells, raster: Raster, geometry: GridGeometry): CellRect {
+        fun sides(r: CellRect) = edges.containerSides(raster.rect(cells.box(r)), geometry, raster.scale)
+        var current = rect
+        while (sides(current) < 4) {
+            val shrunk = listOfNotNull(
+                current.copy(bottom = current.bottom - 1).takeIf { current.height > 1 },
+                current.copy(top = current.top + 1).takeIf { current.height > 1 },
+                current.copy(right = current.right - 1).takeIf { current.width > 1 },
+                current.copy(left = current.left + 1).takeIf { current.width > 1 },
+            ).firstOrNull { sides(it) == 4 } ?: break
+            current = shrunk
+        }
+        return current
+    }
+
     internal data class CellRect(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         val width get() = right - left + 1
         val height get() = bottom - top + 1
@@ -202,14 +221,15 @@ object WidgetRegions {
             val box = raster.rect(cells.box(rect))
             val reach = ((if (horizontal) geometry.rowPitch else geometry.columnPitch) * raster.scale * 0.25f).roundToInt()
             val b = ((if (horizontal) cells.top(at) else cells.left(at)) * raster.scale).roundToInt()
-            val lines = (b - reach..b + reach).filter { p ->
-                if (horizontal) {
-                    p in 0 until raster.height && edges.rowCoverage(p, box.left, box.right) >= 0.4f
-                } else {
-                    p in 0 until raster.width && edges.columnCoverage(p, box.top, box.bottom) >= 0.4f
-                }
+            fun coverage(p: Int): Float = if (horizontal) {
+                if (p in 0 until raster.height) edges.rowCoverage(p, box.left, box.right) else 0f
+            } else {
+                if (p in 0 until raster.width) edges.columnCoverage(p, box.top, box.bottom) else 0f
             }
-            return lines.isNotEmpty() && lines.max() - lines.min() >= MIN_GAP
+            val lines = (b - reach..b + reach).filter { coverage(it) >= 0.4f }
+            // A container's edge runs nearly the whole way: a widget's own row dividers (a forecast's
+            // lines between days, two of them near a boundary) run only part of it.
+            return lines.isNotEmpty() && lines.max() - lines.min() >= MIN_GAP && lines.any { coverage(it) >= CONTAINER_EDGE }
         }
 
         /**
@@ -243,6 +263,9 @@ object WidgetRegions {
 
     /** Raster pixels between two containers' edges, more than a thin divider line spans. */
     private const val MIN_GAP = 5
+
+    /** Share of a block one of two meeting containers' edges runs along. */
+    private const val CONTAINER_EDGE = 0.6f
 
     /** Share of a side a container edge must run along (rounded corners take the rest). */
     private const val SIDE_COVERAGE = 0.45f

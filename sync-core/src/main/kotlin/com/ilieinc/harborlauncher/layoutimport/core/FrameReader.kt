@@ -47,6 +47,10 @@ object FrameReader {
             }
         }
         if (untitled.isNotEmpty()) findByTitle(untitled, candidates, placed, onGrid, names, rough).forEach { (i, panel) -> panels[i] = panel }
+        // One UI: no dimmed home behind the panel, and the title is above it.
+        for (i in frames.indices) {
+            if (panels[i] == null) panels[i] = FolderPanels.findByHeading(frames[i], candidates[i], width, height, rough.rowPitch, rough.columnPitch)
+        }
 
         val homeCandidates = candidates.filterIndexed { i, _ -> panels[i] == null }
         val geometry = if (panels.any { it != null } && homeCandidates.isNotEmpty()) {

@@ -105,6 +105,49 @@ object FolderPanels {
     }
 
     /**
+     * Finds a panel under a large title, the way Samsung's One UI opens a folder: the folder's name
+     * in big type, centred near the top, over a panel of apps, with the home screen blurred behind
+     * so none of its labels show.
+     *
+     * @param lines the frame's raw OCR lines (the title is too big to be a label candidate).
+     * @param candidates label-like text on this frame ([GridDetector.labelCandidates]).
+     */
+    fun findByHeading(
+        lines: List<OcrLine>,
+        candidates: List<TextLine>,
+        width: Int,
+        height: Int,
+        rowPitch: Float,
+        columnPitch: Float,
+    ): FolderPanel? {
+        val labelHeight = candidates.map { it.box.height }.sorted().let { if (it.isEmpty()) return null else it[it.size / 2] }
+        val heading = lines.asSequence()
+            .flatMap { GridDetector.splitAtGaps(it.words) }
+            .map { it.copy(text = it.text.trim()) }
+            .filter { line -> line.text.count { it.isLetter() } >= 2 && !GridDetector.isWidgetText(line.text) }
+            .filter { it.box.height >= labelHeight * HEADING_SIZE }
+            .filter { abs(it.box.centerX - width / 2f) <= width * HEADING_CENTRED }
+            .filter { it.box.centerY in (height * 0.05f)..(height * 0.5f) }
+            .minByOrNull { it.box.top } ?: return null
+        // Nothing label-like above the title: on a home page, big centred text has apps above it.
+        if (candidates.any { it.box.centerY < heading.box.top }) return null
+        val apps = candidates.filter { it.box.top > heading.box.bottom && it.box.centerY < heading.box.bottom + rowPitch * 7f }
+        // The panel's rows are spaced its own way, not like the home grid's.
+        val rowCenters = rows(apps, labelHeight).map { row -> row.map { it.box.centerY }.average().toFloat() }
+        val panelPitch = rowCenters.zipWithNext { a, b -> b - a }.sorted().let { if (it.isEmpty()) rowPitch else it[it.size / 2] }
+        val rows = rows(withoutIconText(apps, panelPitch, columnPitch), labelHeight)
+        // A panel's first row is full unless the folder holds a single app.
+        if (rows.isEmpty() || rows.first().size < 2) return null
+        return FolderPanel(heading.text, heading.box, rows)
+    }
+
+    /** A title is at least this many times as tall as a label. */
+    private const val HEADING_SIZE = 1.5f
+
+    /** How far off the middle of the screen a title may be centred, as a share of the width. */
+    private const val HEADING_CENTRED = 0.06f
+
+    /**
      * Drops text drawn inside an icon ("HBO max", "prime video"): it sits just above another
      * label, closer than a row.
      */
