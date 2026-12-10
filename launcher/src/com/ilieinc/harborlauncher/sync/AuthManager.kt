@@ -102,12 +102,13 @@ class AuthManager(private val context: Context) {
             is GetCredentialCancellationException -> null
 
             is NoCredentialException ->
-                "Google sign-in found no account it can use. Add a Google account in system Settings, or sign in with email."
+                "Google sign-in found no account it can use. Add a Google account in system Settings, or sign in with email." +
+                    error.googleDetail()
 
             // Google Play services error 28444 / 10: the app's signing certificate (SHA-1) is not registered for
             // its package in the Firebase project, so Google refuses to hand out a token.
             is GetCredentialException -> if (error.isDeveloperConsoleError()) {
-                "Google sign-in is not set up for this build of Harbor yet. Sign in with email for now."
+                "Google sign-in is not set up for this build of Harbor yet. Sign in with email for now." + error.googleDetail()
             } else {
                 error.errorMessage?.toString() ?: "Google sign-in failed."
             }
@@ -146,6 +147,9 @@ class AuthManager(private val context: Context) {
 
             else -> error.message ?: error.javaClass.simpleName
         }
+
+        /** Google's own reason, shown under Harbor's message so a sign-in problem can be told apart from the others. */
+        private fun GetCredentialException.googleDetail(): String = errorMessage?.toString()?.takeIf { it.isNotBlank() }?.let { "\n\n(Google: $it)" }.orEmpty()
 
         private fun GetCredentialException.isDeveloperConsoleError(): Boolean {
             val text = errorMessage?.toString().orEmpty()
