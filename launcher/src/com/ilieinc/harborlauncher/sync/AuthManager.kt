@@ -34,6 +34,7 @@ class AuthManager(private val context: Context) {
     val state: StateFlow<AuthState> = _state
 
     fun start() {
+        signingSha1 = readSigningSha1(context)
         if (!FirebaseConfig.ensureInitialized(context)) {
             _state.value = AuthState.NotConfigured
             return
@@ -97,6 +98,34 @@ class AuthManager(private val context: Context) {
     }
 
     companion object {
+        /**
+         * SHA-1 of the certificates this install is signed with, shown under Google sign-in errors: Google refuses a
+         * token ("[16] Account reauth failed", "[10]", 28444) when none of them is registered for the app.
+         */
+        @Volatile
+        private var signingSha1: List<String> = emptyList()
+
+        private fun readSigningSha1(context: Context): List<String> = try {
+            val pm = context.packageManager
+            val certs = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+                when {
+                    info == null -> emptyArray()
+                    info.hasMultipleSigners() -> info.apkContentsSigners
+                    else -> info.signingCertificateHistory
+                }
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(context.packageName, android.content.pm.PackageManager.GET_SIGNATURES).signatures
+            }
+            certs.orEmpty().map { cert ->
+                java.security.MessageDigest.getInstance("SHA-1").digest(cert.toByteArray())
+                    .joinToString(":") { "%02X".format(it) }
+            }.distinct()
+        } catch (_: Exception) {
+            emptyList()
+        }
+
         /** A message fit for showing to the user, or null when the failure was the user backing out. */
         fun describe(error: Throwable): String? = when (error) {
             // A real back-out carries no code. Google also reports some failures after the account was picked as a
