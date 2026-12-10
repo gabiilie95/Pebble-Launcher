@@ -43,7 +43,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -64,6 +63,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.layoutimport.DraftEntry
 import com.ilieinc.harborlauncher.layoutimport.DraftPage
@@ -78,6 +80,7 @@ import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Phase
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Reason
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportSession.Step
+import com.ilieinc.harborlauncher.layoutimport.LayoutImportViewModel
 import com.ilieinc.harborlauncher.layoutimport.LayoutImportWriter
 import com.ilieinc.harborlauncher.layoutimport.PageRole
 import com.ilieinc.harborlauncher.layoutimport.byGemini
@@ -110,8 +113,9 @@ private sealed interface EditTarget {
 @Composable
 fun LayoutImportPreferences(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val session = remember { LayoutImportSession(context) }
-    DisposableEffect(session) { onDispose { session.close() } }
+    // Held by the activity, so folding, rotating or the settings panes rearranging keep the import.
+    val owner = (context.findActivity() as? ViewModelStoreOwner) ?: checkNotNull(LocalViewModelStoreOwner.current)
+    val session = viewModel<LayoutImportViewModel>(viewModelStoreOwner = owner).session
     val state by session.state.collectAsState()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(maxItems = 20)) { uris ->

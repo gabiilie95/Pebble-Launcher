@@ -175,7 +175,7 @@ object GridDetector {
             row.map { it.box.centerX }.sorted().zipWithNext { a, b -> b - a }
         }
         val observedPitch = latticePitch(columnGaps, minPitch = labelHeight * 2.5f, maxPitch = width / 2f)
-        val columns = (columnsHint ?: observedPitch?.let { inferColumns(width, it) } ?: DEFAULT_COLUMNS).coerceIn(2, 10)
+        val columns = (columnsHint ?: observedPitch?.let { pitch -> fitColumns(width, pitch, all) } ?: DEFAULT_COLUMNS).coerceIn(2, 10)
         val columnPitch = when {
             observedPitch == null -> width * 0.92f / columns
             columnsHint == null -> observedPitch
@@ -193,7 +193,8 @@ object GridDetector {
         }
         val rowGaps = rowCenters.flatMap { rows -> rows.map { it.first }.zipWithNext { a, b -> b - a } }
         val rowPitch = latticePitch(rowGaps, minPitch = maxOf(labelHeight * 3f, columnPitch * 0.7f), maxPitch = height / 2f)
-            ?: (columnPitch * 1.1f)
+            ?.let { plausibleRowPitch(it, columnPitch) }
+            ?: (columnPitch * TYPICAL_ROW_RATIO)
 
         val phase = rowPhase(rowCenters.flatten(), rowPitch)
         val iconSize = columnPitch * GridGeometry.ICON_FRACTION
@@ -276,6 +277,21 @@ object GridDetector {
         return usable.filter { fits(it, best) }.map { it / (it / best).roundToInt() }.average().toFloat()
     }
 
+    /**
+     * Home grid cells are about as tall as they are wide. With few rows of labels (one row of apps
+     * under a big widget, with one line of widget text on a column), the only gap can span several
+     * rows: then it is split into the whole number of rows that gives the most usual cell shape.
+     */
+    internal fun plausibleRowPitch(pitch: Float, columnPitch: Float): Float {
+        if (pitch <= columnPitch * MAX_ROW_RATIO) return pitch
+        val rows = (1..6).minBy { abs(pitch / it - columnPitch * TYPICAL_ROW_RATIO) }
+        return pitch / rows
+    }
+
+    /** Row pitch over column pitch: about 1.1 on phones; never this tall. */
+    private const val TYPICAL_ROW_RATIO = 1.1f
+    private const val MAX_ROW_RATIO = 1.8f
+
     /** Where the label rows sit, as one row centre; null with no rows. */
     private fun rowPhase(rows: List<Pair<Float, Int>>, pitch: Float): Float? {
         if (rows.isEmpty()) return null
@@ -296,6 +312,23 @@ object GridDetector {
      * `columns` pitches: allow up to three quarters of a pitch of margin in total.
      */
     internal fun inferColumns(width: Int, pitch: Float): Int = floor(width / pitch + 0.25f).toInt()
+
+    /**
+     * The column count for [pitch], checked against where the labels are. Side margins vary (One
+     * UI's unfolded screen leaves nearly a whole cell), so the count from the width alone can be one
+     * too many. The grid is centred, so an even and an odd count put the columns half a pitch
+     * apart: the count whose columns the labels sit on wins.
+     */
+    internal fun fitColumns(width: Int, pitch: Float, labels: List<TextLine>): Int {
+        val widest = inferColumns(width, pitch)
+        if (labels.isEmpty() || widest <= 2) return widest
+        fun onColumns(columns: Int): Int {
+            val x0 = width / 2f - (columns - 1) / 2f * pitch
+            return labels.count { columnOffset(it.box.centerX, x0, pitch, columns) != null }
+        }
+        // The wider grid unless the narrower one clearly fits the labels better.
+        return if (onColumns(widest - 1) > onColumns(widest) * 1.5f) widest - 1 else widest
+    }
 
     private fun clusterRows(lines: List<TextLine>, tolerance: Float): List<List<TextLine>> {
         val rows = mutableListOf<MutableList<TextLine>>()
