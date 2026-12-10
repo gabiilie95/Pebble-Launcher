@@ -99,7 +99,13 @@ class AuthManager(private val context: Context) {
     companion object {
         /** A message fit for showing to the user, or null when the failure was the user backing out. */
         fun describe(error: Throwable): String? = when (error) {
-            is GetCredentialCancellationException -> null
+            // A real back-out carries no code. Google also reports some failures after the account was picked as a
+            // cancellation, such as "[16] Account reauth failed", which must not vanish silently.
+            is GetCredentialCancellationException -> if (error.isUserBackOut()) {
+                null
+            } else {
+                "Google sign-in did not finish. Try again, or sign in with email." + error.googleDetail()
+            }
 
             is NoCredentialException ->
                 "Google sign-in found no account it can use. Add a Google account in system Settings, or sign in with email." +
@@ -150,6 +156,11 @@ class AuthManager(private val context: Context) {
 
         /** Google's own reason, shown under Harbor's message so a sign-in problem can be told apart from the others. */
         private fun GetCredentialException.googleDetail(): String = errorMessage?.toString()?.takeIf { it.isNotBlank() }?.let { "\n\n(Google: $it)" }.orEmpty()
+
+        private fun GetCredentialException.isUserBackOut(): Boolean {
+            val text = errorMessage?.toString().orEmpty()
+            return !Regex("""\[\d+]""").containsMatchIn(text)
+        }
 
         private fun GetCredentialException.isDeveloperConsoleError(): Boolean {
             val text = errorMessage?.toString().orEmpty()
