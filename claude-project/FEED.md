@@ -32,7 +32,9 @@ app and links to the README's feed section. It never downloads or installs Harbo
 
 Harbor Feed only serves apps signed with the same key as itself, and Harbor only uses a Harbor Feed signed with the
 same key as itself (`PackageManager.checkSignatures`). So both APKs must come from the same signing key: the same
-GitHub release, or two releases built with the `HARBOR_KEYSTORE` secret set.
+GitHub release, or two releases built with the `HARBOR_KEYSTORE` secret set. Exception: Google Play re-signs the
+Play build with its own key, so both sides also accept the certificates listed in `harbor-feed/.../HarborKeys.kt` and
+`launcher/.../HarborSigningKeys.kt` (Harbor's key plus Play's app signing keys); keep the two lists in step.
 
 ## Setup on a phone
 
