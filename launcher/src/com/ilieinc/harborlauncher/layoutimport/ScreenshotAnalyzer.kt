@@ -77,15 +77,16 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
                     // The same page again (swiping back, or after closing a folder) adds nothing.
                     if (content.duplicateOf != null) return@mapIndexedNotNull null
                     val grid = content.grid
-                    if (dock.isEmpty()) {
-                        val found = findDock(bitmap, grid)
-                        if (found.isNotEmpty() || dockPageId == null) {
+                    // Until a page's dock matched an app for sure (a later page may show it better).
+                    if (dock.none { it.second.appKey != null }) {
+                        val (dockY, found) = findDock(bitmap, grid)
+                        if (found.any { it.second.appKey != null } || (dock.isEmpty() && found.isNotEmpty()) || dockPageId == null) {
                             dock = found.map { it.first to it.second }
                             dockSlots = grid.columns
                             dockPageId = id
                             // Every slot gets a place, so the user can fill the ones no icon matched.
                             val y = found.map { it.third.centerY }.average().takeIf { found.isNotEmpty() }?.toFloat()
-                                ?: grid.dockSearchRange().let { (it.start + it.endInclusive) / 2f }
+                                ?: dockY ?: grid.dockSearchRange().let { (it.start + it.endInclusive) / 2f }
                             val known = found.associate { it.first to it.third }
                             dockBoxes = (0 until grid.columns).associateWith { col ->
                                 (known[col] ?: Box.centered(grid.columnCenterX(col), y, grid.iconSize)).relativeTo(bitmap)
@@ -344,9 +345,11 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
     /**
      * Dock icons are unlabelled: slide an icon-sized window down the band below the grid at every
      * column centre, keep the height where the icons match installed apps best, then keep the
-     * columns that matched convincingly.
+     * columns that matched convincingly, and ask about the ones that came close (icons drawn in
+     * another launcher's shape, like One UI's). Returns that height (null when nothing was found
+     * at all) with the slots.
      */
-    private fun findDock(bitmap: Bitmap, grid: DetectedGrid): List<Triple<Int, DraftEntry.App, Box>> {
+    private fun findDock(bitmap: Bitmap, grid: DetectedGrid): Pair<Float?, List<Triple<Int, DraftEntry.App, Box>>> {
         val range = grid.dockSearchRange()
         val step = grid.iconSize * 0.1f
         var bestY = -1f
@@ -366,10 +369,15 @@ class ScreenshotAnalyzer(private val apps: InstalledAppIndex) {
             }
             y += step
         }
-        if (bestY < 0) return emptyList()
-        return bestRow.mapIndexedNotNull { col, ranked ->
-            ranked?.firstOrNull()?.takeIf { it.second >= MatchResolver.ICON_ONLY_MIN }?.let {
-                Triple(col, DraftEntry.App("", it.first, it.second, ranked.map { r -> r.first }), Box.centered(grid.columnCenterX(col), bestY, grid.iconSize))
+        if (bestY < 0) return null to emptyList()
+        return bestY to bestRow.mapIndexedNotNull { col, ranked ->
+            val top = ranked?.firstOrNull() ?: return@mapIndexedNotNull null
+            val box = Box.centered(grid.columnCenterX(col), bestY, grid.iconSize)
+            val suggestions = ranked.map { r -> r.first }
+            when {
+                top.second >= MatchResolver.ICON_ONLY_MIN -> Triple(col, DraftEntry.App("", top.first, top.second, suggestions), box)
+                top.second >= UNSURE_ICON -> Triple(col, DraftEntry.App("", null, 0f, suggestions), box)
+                else -> null
             }
         }
     }
