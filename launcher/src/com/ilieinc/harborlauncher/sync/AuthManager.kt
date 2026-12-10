@@ -6,8 +6,9 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
@@ -61,10 +62,10 @@ class AuthManager(private val context: Context) {
 
     suspend fun signInWithGoogle(activity: Activity): Result<Unit> = attempt {
         check(FirebaseConfig.canUseGoogleSignIn) { "Google sign-in is not configured (webClientId is missing)." }
-        val option = GetGoogleIdOption.Builder()
-            .setFilterByAuthorizedAccounts(false)
-            .setServerClientId(FirebaseConfig.webClientId)
-            .build()
+        // The "Sign in with Google" button flow: it lists every account on the device, lets the user add one, and
+        // reports a Firebase/Cloud setup problem as such. GetGoogleIdOption (the one-tap sheet) answers both "no
+        // accounts" and "this app's signing certificate is not registered" with the same NoCredentialException.
+        val option = GetSignInWithGoogleOption.Builder(FirebaseConfig.webClientId).build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
         val credential = CredentialManager.create(activity).getCredential(activity, request).credential
         check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
@@ -100,7 +101,17 @@ class AuthManager(private val context: Context) {
         fun describe(error: Throwable): String? = when (error) {
             is GetCredentialCancellationException -> null
 
-            is NoCredentialException -> "No Google account is available on this device."
+            is NoCredentialException ->
+                "Google sign-in found no account it can use. Add a Google account in system Settings, or sign in with email." +
+                    error.googleDetail()
+
+            // Google Play services error 28444 / 10: the app's signing certificate (SHA-1) is not registered for
+            // its package in the Firebase project, so Google refuses to hand out a token.
+            is GetCredentialException -> if (error.isDeveloperConsoleError()) {
+                "Google sign-in is not set up for this build of Harbor yet. Sign in with email for now." + error.googleDetail()
+            } else {
+                error.errorMessage?.toString() ?: "Google sign-in failed."
+            }
 
             is FirebaseNetworkException -> "No network connection. Try again when you are online."
 
@@ -135,6 +146,14 @@ class AuthManager(private val context: Context) {
             }
 
             else -> error.message ?: error.javaClass.simpleName
+        }
+
+        /** Google's own reason, shown under Harbor's message so a sign-in problem can be told apart from the others. */
+        private fun GetCredentialException.googleDetail(): String = errorMessage?.toString()?.takeIf { it.isNotBlank() }?.let { "\n\n(Google: $it)" }.orEmpty()
+
+        private fun GetCredentialException.isDeveloperConsoleError(): Boolean {
+            val text = errorMessage?.toString().orEmpty()
+            return "28444" in text || "Developer console" in text || "[10]" in text
         }
     }
 }

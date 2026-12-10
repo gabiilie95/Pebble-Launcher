@@ -1,15 +1,13 @@
 package com.ilieinc.harborlauncher.feed
 
 import android.content.Context
-import android.content.pm.PackageManager
 import android.os.Binder
 import android.os.IBinder
 import android.os.Parcel
-import android.os.Process
 
 /**
  * Forwards every transaction from the launcher to the Google app's overlay binder, so the Google app sees
- * Harbor Feed as its client. Callers must be signed with the same key as Harbor Feed, so only Harbor (and not any
+ * Harbor Feed as its client. Callers must be signed with one of Harbor's keys ([HarborKeys]), so only Harbor (and not any
  * other app on the device) can borrow Harbor Feed's access to the feed.
  */
 internal class FeedProxy(
@@ -40,10 +38,7 @@ internal class FeedProxy(
         private val trusted = mutableMapOf<Int, Boolean>()
 
         fun isTrustedCaller(context: Context, uid: Int): Boolean = synchronized(trusted) {
-            trusted.getOrPut(uid) {
-                uid == Process.myUid() ||
-                    context.packageManager.checkSignatures(uid, Process.myUid()) == PackageManager.SIGNATURE_MATCH
-            }
+            trusted.getOrPut(uid) { HarborKeys.isTrustedUid(context, uid) }
         }
     }
 }

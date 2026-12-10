@@ -68,6 +68,7 @@ private enum class Step { WELCOME, DEFAULT_HOME, SIGN_IN, GROUP, LAYOUT, IMPORT,
 /**
  * The first-run setup, one step per screen: welcome → make Harbor the default home app → sign in with Google → choose or create a
  * sync group → restore the group's layout (or keep this one) → import from the old launcher → done.
+ * A returning user whose group already has other devices goes from the restore straight to done.
  * Every step can be skipped; steps that do not apply (already the home app, no Firebase in this
  * build, already signed in, already in a group) are passed over.
  */
@@ -100,6 +101,17 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
         !state.configured -> Step.IMPORT
         !state.signedIn -> Step.SIGN_IN
         else -> Step.GROUP
+    }
+
+    /**
+     * After the layout step: a group that other devices already sync holds the user's home screen, which was
+     * just restored (or deliberately kept), so offering to import from an old launcher would only get in the
+     * way. A new group, or one with no other device, still gets the screenshot import.
+     */
+    fun afterLayoutStep(): Step {
+        val group = state.currentGroup ?: return Step.IMPORT
+        val others = state.account?.membersOf(group.id)?.count { it.id != state.deviceId } ?: 0
+        return if (others > 0) Step.DONE else Step.IMPORT
     }
 
     BackHandler {
@@ -170,7 +182,7 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
                     }
                 }
 
-                Step.LAYOUT -> LayoutStep(state, manager, onContinue = { go(Step.IMPORT) })
+                Step.LAYOUT -> LayoutStep(state, manager, onContinue = { go(afterLayoutStep()) })
 
                 Step.IMPORT -> LayoutImportWelcomeStep(
                     onImport = {
