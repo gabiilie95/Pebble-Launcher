@@ -34,7 +34,10 @@ crashes.
    - Upload key: the same key is fine to start. To separate them later, create a new upload key and ask for an
      upload key reset in the same page. If the upload key is ever lost, Google can reset it; the app key is safe
      with Google.
-   - Firebase needs nothing new: the app signing key's SHA-1 is already registered.
+   - **As it turned out (2026-12-10), Play signs with its own app signing key**, not Harbor's. Its SHA-1 and SHA-256
+     (Play Console → Test and release → App integrity → App signing key certificate) must be in the Firebase Android
+     app, or Google sign-in fails. They were added on 2026-12-10. The Play SHA-256s are also trusted by Harbor Feed
+     (`HarborKeys.kt` / `HarborSigningKeys.kt`). Play and GitHub installs can't update over each other.
 4. **Cut the release candidate:** Actions → Harbor APK → Run workflow on `dev` with `release_tag` `v1.0.0-rc1`.
    The release gets `Harbor-v1.0.0-rc1-play.aab`.
 5. **Internal testing:** upload that `.aab`, add yourself as a tester, install from Play, check sign-in, sync and the

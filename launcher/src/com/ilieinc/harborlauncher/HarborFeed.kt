@@ -23,12 +23,8 @@ object HarborFeed {
     @Volatile
     var overlayAttached: Boolean? = null
 
-    /** True when Harbor Feed is installed and signed with the same key as this launcher. */
-    fun isSignedLikeUs(context: Context): Boolean = try {
-        context.packageManager.checkSignatures(context.packageName, PACKAGE_NAME) == PackageManager.SIGNATURE_MATCH
-    } catch (_: Exception) {
-        false
-    }
+    /** True when Harbor Feed is installed and signed with one of Harbor's keys (see [HarborSigningKeys]). */
+    fun isSignedLikeUs(context: Context): Boolean = HarborSigningKeys.isTrustedPackage(context, PACKAGE_NAME)
 
     private fun isInstalled(context: Context, pkg: String) = try {
         context.packageManager.getPackageInfo(pkg, 0)
@@ -45,7 +41,7 @@ object HarborFeed {
         return when {
             !isInstalled(context, GOOGLE_APP) -> R.string.harbor_feed_status_no_google
 
-            // [Harbor] Play build: swipe right opens the Google app; Harbor Feed (same key) can be added from GitHub.
+            // [Harbor] Play build: swipe right opens the Google app; Harbor Feed from GitHub is trusted by key.
             !debuggable && !isInstalled(context, PACKAGE_NAME) && isPlayStoreFlavor() ->
                 R.string.harbor_feed_status_play_google_app
 
