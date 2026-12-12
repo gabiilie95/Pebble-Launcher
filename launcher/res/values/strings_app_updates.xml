@@ -47,7 +47,7 @@
     <string name="app_updates_notif_ready_text">Tap to install. Harbor restarts afterwards.</string>
     <string name="app_updates_notif_mismatch_title">Harbor %1$s can\'t install over this version</string>
     <string name="app_updates_allow_installs_toast">Allow Harbor to install apps, then go back</string>
-    <string name="app_updates_download_missing">The downloaded update is gone. Check for updates again.</string>
+    <string name="app_updates_download_missing">The downloaded update was removed. Downloading it again…</string>
     <string name="app_updates_install_failed">No app on this device can install the update</string>
     <!-- Harbor Feed, the companion app release builds need for the Google feed. -->
     <string name="app_updates_feed_label">Harbor Feed</string>
