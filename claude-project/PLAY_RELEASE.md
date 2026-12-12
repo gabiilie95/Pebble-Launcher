@@ -186,3 +186,28 @@ Screenshot plan (captions are in `frame_screenshots.js`), with a neutral wallpap
 6. Cloud backups list
 7. Home screen settings (icons, grid)
 8. Two devices with the same wallpaper (after wallpaper sync ships)
+
+## 8. Automatic uploads to internal testing
+
+Every release build of `harbor.yml` (a final `vX.Y.Z` or an RC `vX.Y.Z-rcN`) uploads `Harbor-<tag>-play.aab` to
+Play's **internal testing** track after the GitHub release is created. Production stays manual: Gabriel promotes
+the release in the Play Console (Test and release > Internal testing > Promote release > Production). Without the
+`PLAY_SERVICE_ACCOUNT_JSON` secret the upload step is skipped.
+
+- **What's new** comes from `play/whatsnew/<X.Y.Z>/whatsnew-en-US` (one file per locale, `whatsnew-<locale>`,
+  at most 500 characters). RCs use the notes of the version they lead up to. Add the file in the release PR,
+  next to the `harborVersion` bump. If it is missing, the upload goes ahead without notes and the run warns.
+- **versionCodes** come from the tag (section 1), so rc1 < rc2 < final and every upload is higher than the one
+  before. Play rejects a versionCode it has already seen, so re-running the same tag fails at the upload step only.
+
+One-time setup (Gabriel):
+
+1. Google Cloud Console, in the `harbor-launcher` project: APIs and services > Library > enable **Google Play
+   Android Developer API**.
+2. IAM and admin > Service accounts > Create service account (for example `play-publisher`), no roles needed.
+   Open it > Keys > Add key > Create new key > JSON. A file downloads.
+3. Play Console > Users and permissions > Invite new users > paste the service account's email > App permissions >
+   add Harbor Launcher > tick **Release apps to testing tracks** (and **Manage testing tracks and edit tester
+   lists**) > Invite user. It can take up to a day before Play accepts the key.
+4. GitHub > repository Settings > Secrets and variables > Actions > New repository secret
+   `PLAY_SERVICE_ACCOUNT_JSON`, value: the whole JSON file. Then delete the downloaded file.
