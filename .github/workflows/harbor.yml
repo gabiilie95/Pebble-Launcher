@@ -14,6 +14,10 @@
 #   Without them each run signs with a throwaway debug key.
 # - HARBOR_FIREBASE_API_KEY, HARBOR_FIREBASE_APP_ID, HARBOR_FIREBASE_APP_ID_DEBUG, HARBOR_FIREBASE_PROJECT_ID,
 #   HARBOR_FIREBASE_WEB_CLIENT_ID: the values of firebase.properties. Without them cloud sync is turned off.
+# - PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a Google Play service account. With it, every release build (final
+#   and RC) also uploads Harbor-<tag>-play.aab to Play's internal testing track, with What's new taken from
+#   play/whatsnew/<X.Y.Z>/whatsnew-<locale>. Production stays manual: promote the release in the Play Console.
+#   Without the secret the upload is skipped. Setup: claude-project/PLAY_RELEASE.md, "Automatic uploads".
 name: Harbor APK
 
 on:
@@ -143,3 +147,42 @@ jobs:
             # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
             gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
           fi
+      # [Harbor] Upload the Play bundle to the internal testing track. Runs after the GitHub release exists, so a
+      # Play failure never holds back the GitHub release.
+      - name: Prepare Play upload
+        if: env.IS_TAG == 'true'
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SA" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set; skipping the Play internal testing upload."
+            exit 0
+          fi
+          # v1.0.4-rc2 -> 1.0.4: an RC carries the notes of the version it leads up to.
+          version="${TAG#v}"; version="${version%%-*}"
+          dir="play/whatsnew/$version"
+          if [ -d "$dir" ]; then
+            for f in "$dir"/whatsnew-*; do
+              chars=$(wc -m < "$f")
+              if [ "$chars" -gt 500 ]; then
+                echo "::error::$f has $chars characters; Play allows 500."
+                exit 1
+              fi
+            done
+            echo "PLAY_WHATSNEW=$dir" >> "$GITHUB_ENV"
+          else
+            echo "::warning::$dir does not exist, so this Play upload has no What's new text. Add it in the Play Console before promoting."
+          fi
+          echo "PLAY_UPLOAD=true" >> "$GITHUB_ENV"
+      - name: Upload to Play internal testing
+        if: env.PLAY_UPLOAD == 'true'
+        # v1.1.5, pinned by commit because this step receives the Play key.
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.ilieinc.harborlauncher
+          releaseFiles: ${{ env.PLAY_AAB }}
+          releaseName: ${{ env.TAG }}
+          track: internal
+          status: completed
+          whatsNewDirectory: ${{ env.PLAY_WHATSNEW }}
