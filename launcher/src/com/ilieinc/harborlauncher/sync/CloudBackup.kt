@@ -30,6 +30,8 @@ object CloudBackup {
 
     private fun conflictBackupFile(context: Context) = File(context.filesDir, "harbor-sync/conflict-backup.zip")
 
+    private fun beforeApplyFile(context: Context) = File(context.filesDir, "harbor-sync/before-apply.zip")
+
     /** Makes sure recent writes are in the main database files before they are copied or hashed. */
     suspend fun checkpoint(context: Context) {
         AppDatabase.INSTANCE.get(context).checkpoint()
@@ -85,4 +87,20 @@ object CloudBackup {
     fun deleteConflictBackup(context: Context) {
         conflictBackupFile(context).delete()
     }
+
+    // ------------------------------------------------------------------ safety net for a layout that crashes Harbor
+
+    /**
+     * This device's layout as it was just before a layout from the cloud replaced it. Crash-loop safe mode
+     * ([com.ilieinc.harborlauncher.crash.CrashLoopGuard]) puts it back when Harbor keeps crashing right after.
+     */
+    fun saveBeforeApply(context: Context, data: ByteArray) {
+        val file = beforeApplyFile(context)
+        file.parentFile?.mkdirs()
+        file.writeBytes(data)
+    }
+
+    fun readBeforeApply(context: Context): ByteArray? = beforeApplyFile(context).takeIf { it.exists() }?.readBytes()
+
+    fun hasBeforeApply(context: Context): Boolean = beforeApplyFile(context).exists()
 }
