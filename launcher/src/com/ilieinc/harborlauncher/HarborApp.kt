@@ -47,6 +47,7 @@ import com.android.launcher3.Utilities
 import com.android.quickstep.RecentsActivity
 import com.android.systemui.shared.system.QuickStepContract
 import com.ilieinc.harborlauncher.backup.HarborBackup
+import com.ilieinc.harborlauncher.crash.CrashLoopGuard
 import com.ilieinc.harborlauncher.crash.CrashReporting
 import com.ilieinc.harborlauncher.flowerpot.Flowerpot
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
@@ -69,12 +70,20 @@ class HarborApp : LauncherApplication() {
     internal var accessibilityService: HarborAccessibilityService? = null
     val isVibrateOnIconAnimation: Boolean by unsafeLazy { getSystemUiBoolean("config_vibrateOnIconAnimation", false) }
 
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        // [Harbor] As early as possible, so a crash in a content provider or in LauncherApplication still counts.
+        CrashLoopGuard.install(base)
+    }
+
     override fun onCreate() {
         super.onCreate()
         instance = this
         // [Harbor] Before the Firestore guard, so a crash the guard recovers from quietly is not reported.
         CrashReporting.init(this)
         FirestoreCrashGuard.install(this)
+        // [Harbor] Safe mode if Harbor keeps crashing right after starting (crashes are recorded from attachBaseContext).
+        CrashLoopGuard.recoverIfLooping(this)
         CloudSyncManager.INSTANCE.get(this).start(this)
         // [Harbor] Shared wallpaper for the sync group.
         WallpaperSyncManager.INSTANCE.get(this).start(this)

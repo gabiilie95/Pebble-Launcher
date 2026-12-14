@@ -500,6 +500,11 @@ class WallpaperSyncManager private constructor(context: Context) {
     }
 
     companion object {
+        /** Turns wallpaper sync off before the manager starts: crash-loop safe mode pauses all syncing. */
+        fun pauseBeforeStart(context: Context) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putBoolean(KEY_ENABLED, false) }
+        }
+
         private const val TAG = "WallpaperSync"
         private const val PREFS = "harbor_wallpaper_sync"
         private const val KEY_ENABLED = "enabled"
