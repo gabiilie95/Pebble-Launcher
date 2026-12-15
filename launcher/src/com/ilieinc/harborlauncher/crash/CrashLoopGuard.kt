@@ -51,12 +51,16 @@ object CrashLoopGuard {
         val app = context
         val next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching { record(app, thread, throwable) }
+            runCatching {
+                val report = record(app, thread, throwable)
+                // Shown from its own process, which outlives this one (see CrashReportActivity).
+                app.startActivity(CrashReportActivity.intent(app, report))
+            }
             next?.uncaughtException(thread, throwable)
         }
     }
 
-    private fun record(context: Context, thread: Thread, throwable: Throwable) {
+    private fun record(context: Context, thread: Thread, throwable: Throwable): String {
         val now = System.currentTimeMillis()
         val uptime = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
         val prefs = prefs(context)
@@ -75,6 +79,7 @@ object CrashLoopGuard {
             putString(KEY_CRASHES, CrashLoopRules.encode(history))
             putString(KEY_LAST_REPORT, report)
         }
+        return report
     }
 
     /**

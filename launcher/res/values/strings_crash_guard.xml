@@ -10,4 +10,9 @@
     <string name="crash_loop_copy_description">To send to the developer</string>
     <string name="crash_loop_copied">Crash details copied</string>
     <string name="crash_loop_dismiss">Dismiss</string>
+    <string name="crash_screen_title">Harbor crashed</string>
+    <string name="crash_screen_body">Copy or share these details and send them to the developer. Then go back to your home screen.</string>
+    <string name="crash_screen_copy">Copy</string>
+    <string name="crash_screen_share">Share</string>
+    <string name="crash_screen_close">Close</string>
 </resources>
