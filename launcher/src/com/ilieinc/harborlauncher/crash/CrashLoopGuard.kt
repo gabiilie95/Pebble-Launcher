@@ -8,7 +8,9 @@ import android.widget.Toast
 import androidx.core.content.edit
 import com.android.launcher3.BuildConfig
 import com.android.launcher3.R
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.ilieinc.harborlauncher.sync.CloudBackup
+import com.ilieinc.harborlauncher.sync.FirebaseConfig
 import com.ilieinc.harborlauncher.sync.SyncPrefs
 import com.ilieinc.harborlauncher.sync.WallpaperSyncManager
 import com.ilieinc.harborlauncher.sync.core.CrashLoopRules
@@ -51,30 +53,52 @@ object CrashLoopGuard {
         val app = context
         val next = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching { record(app, thread, throwable) }
+            runCatching {
+                val report = record(app, thread, throwable)
+                // Shown from its own process, which outlives this one (see CrashReportActivity).
+                app.startActivity(CrashReportActivity.intent(app, report))
+            }
             next?.uncaughtException(thread, throwable)
         }
     }
 
-    private fun record(context: Context, thread: Thread, throwable: Throwable) {
+    /**
+     * For an error Harbor caught instead of crashing (see CloudSyncManager's scope): logged, sent to Crashlytics as
+     * a non-fatal, and kept as the last report so it can still be copied.
+     */
+    fun reportHandled(context: Context, tag: String, throwable: Throwable) {
+        Log.e(tag, "unexpected error, kept Harbor running", throwable)
+        runCatching { if (FirebaseConfig.isConfigured) FirebaseCrashlytics.getInstance().recordException(throwable) }
+        runCatching {
+            prefs(context).edit { putString(KEY_LAST_REPORT, describe(Thread.currentThread(), throwable, System.currentTimeMillis(), -1)) }
+        }
+    }
+
+    /** The text of a crash report: build, device, time, thread and stack trace. */
+    private fun describe(thread: Thread, throwable: Throwable, now: Long, uptime: Long): String = buildString {
+        append("Harbor ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(", ")
+        append(BuildConfig.FLAVOR_channel).append(' ').append(BuildConfig.BUILD_TYPE).append(", ")
+        append(BuildConfig.COMMIT_HASH).append(")\n")
+        append("Android ").append(android.os.Build.VERSION.RELEASE).append(", ").append(android.os.Build.MODEL).append('\n')
+        append(DateFormat.getDateTimeInstance().format(Date(now)))
+        if (uptime >= 0) append(", ").append(uptime / 1000).append(" s after start")
+        append('\n')
+        append("Thread: ").append(thread.name).append("\n\n")
+        append(throwable.stackTraceToString())
+    }.take(MAX_REPORT_CHARS)
+
+    private fun record(context: Context, thread: Thread, throwable: Throwable): String {
         val now = System.currentTimeMillis()
         val uptime = SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()
         val prefs = prefs(context)
         val history = CrashLoopRules.recordCrash(CrashLoopRules.decode(prefs.getString(KEY_CRASHES, null)), now, uptime)
-        val report = buildString {
-            append("Harbor ").append(BuildConfig.VERSION_NAME).append(" (").append(BuildConfig.VERSION_CODE).append(", ")
-            append(BuildConfig.FLAVOR_channel).append(' ').append(BuildConfig.BUILD_TYPE).append(", ")
-            append(BuildConfig.COMMIT_HASH).append(")\n")
-            append("Android ").append(android.os.Build.VERSION.RELEASE).append(", ").append(android.os.Build.MODEL).append('\n')
-            append(DateFormat.getDateTimeInstance().format(Date(now))).append(", ").append(uptime / 1000).append(" s after start\n")
-            append("Thread: ").append(thread.name).append("\n\n")
-            append(throwable.stackTraceToString())
-        }.take(MAX_REPORT_CHARS)
+        val report = describe(thread, throwable, now, uptime)
         // commit, not apply: the process is about to die.
         prefs.edit(commit = true) {
             putString(KEY_CRASHES, CrashLoopRules.encode(history))
             putString(KEY_LAST_REPORT, report)
         }
+        return report
     }
 
     /**

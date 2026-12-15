@@ -13,6 +13,7 @@ import com.android.launcher3.model.ModelDbController
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.ilieinc.harborlauncher.crash.CrashLoopGuard
 import com.ilieinc.harborlauncher.sync.core.AccountState
 import com.ilieinc.harborlauncher.sync.core.BackupKind
 import com.ilieinc.harborlauncher.sync.core.BackupMeta
@@ -35,6 +36,7 @@ import com.ilieinc.harborlauncher.util.restartLauncher
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -121,7 +123,16 @@ class CloudSyncManager private constructor(context: Context) {
     private val prefs = SyncPrefs(appContext)
     val auth = AuthManager(appContext)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * A sync failure that slipped past [guarded] must not take the whole launcher down: it is reported to
+     * Crashlytics and shown on the Cloud sync page instead.
+     */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            CrashLoopGuard.reportHandled(appContext, TAG, e)
+            report("Sync hit an unexpected error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        },
+    )
     private val syncMutex = Mutex()
     private val requests = Channel<Request>(Channel.UNLIMITED)
 
