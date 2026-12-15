@@ -200,6 +200,11 @@ the release in the Play Console (Test and release > Internal testing > Promote r
 - **versionCodes** come from the tag (section 1), so rc1 < rc2 < final and every upload is higher than the one
   before. Play rejects a versionCode it has already seen, so re-running the same tag fails at the upload step only.
 
+- **Open testing** (Gabriel allowed Claude to do this, 2026-12-15): run Harbor APK manually with
+  `play_open_testing_tag` set to an uploaded tag (for example `v1.0.4-rc5`). It builds nothing and copies that
+  release, with its What's new, from internal testing to open testing. The open testing track needs its countries
+  set up in the Play Console once.
+
 One-time setup (Gabriel):
 
 1. Google Cloud Console, in the `harbor-launcher` project: APIs and services > Library > enable **Google Play
