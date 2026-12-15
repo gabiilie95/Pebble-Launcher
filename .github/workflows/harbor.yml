@@ -7,6 +7,8 @@
 #   bundle (Harbor-<tag>-play.aab, the play flavor) to upload in the Play Console.
 # - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
 #   branch's head (Actions > Harbor APK > Run workflow).
+# - Run manually with `play_open_testing_tag` set: no build; copies that tag's release from Play internal testing
+#   to open testing (.github/scripts/play_promote.py). Production is never touched.
 #
 # Optional repository secrets:
 # - HARBOR_KEYSTORE (base64 of a .jks), HARBOR_KEYSTORE_PASSWORD, HARBOR_KEY_ALIAS, HARBOR_KEY_PASSWORD:
@@ -33,13 +35,20 @@ on:
         description: 'Cut a release from the chosen branch with this new tag (for example v0.1.0-rc1). Leave empty for a dev build.'
         required: false
         default: ''
+      # [Harbor] Promote only: no build. Copies the release with this tag from Play internal testing to open testing.
+      play_open_testing_tag:
+        description: 'Instead of building, promote this tag (for example v1.0.4-rc5) from Play internal testing to open testing.'
+        required: false
+        default: ''
 
 concurrency:
-  group: harbor-apk-${{ github.ref }}
+  # A promotion gets its own group, so it never cancels a build of the same branch (or is cancelled by one).
+  group: harbor-apk-${{ github.ref }}${{ inputs.play_open_testing_tag != '' && '-promote' || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -186,3 +195,25 @@ jobs:
           track: internal
           status: completed
           whatsNewDirectory: ${{ env.PLAY_WHATSNEW }}
+  # [Harbor] Internal testing -> open testing for an uploaded tag. Production stays manual (Gabriel promotes it).
+  promote:
+    if: inputs.play_open_testing_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Promote to open testing
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PROMOTE_TAG: ${{ inputs.play_open_testing_tag }}
+        run: |
+          if [ -z "$PLAY_SA" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set."
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py
