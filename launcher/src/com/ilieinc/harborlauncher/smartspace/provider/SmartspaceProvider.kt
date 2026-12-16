@@ -74,10 +74,30 @@ class SmartspaceProvider @Inject constructor(
             .dropWhileBusy()
             .collect { sources ->
                 sources.forEach {
+                    // [Harbor] Check again right before asking. Several sources share one setup
+                    // (Now Playing and Timers both need notification access), and the list was
+                    // captured before the user went to Settings, so a source that is already set up
+                    // would otherwise show its "notification access" dialog one more time.
+                    if (!it.requiresSetup()) {
+                        it.restart()
+                        return@forEach
+                    }
                     it.startSetup(activity)
                     it.onSetupDone()
                 }
             }
+    }
+
+    /**
+     * [Harbor] Restarts the sources that asked for setup but no longer need it, for example after
+     * notification access was turned on from Settings. A source only checks its setup when it
+     * starts, so without this the "Tap to set up" card stays until the launcher restarts.
+     */
+    suspend fun refreshSetup() {
+        val sources = state.replayCache.firstOrNull()?.requiresSetup ?: return
+        sources.forEach {
+            if (!it.requiresSetup()) it.restart()
+        }
     }
 
     override fun close() {

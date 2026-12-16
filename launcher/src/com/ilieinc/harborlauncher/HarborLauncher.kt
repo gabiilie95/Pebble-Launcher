@@ -81,6 +81,7 @@ import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
 import com.ilieinc.harborlauncher.root.RootHelperManager
 import com.ilieinc.harborlauncher.root.RootNotAvailableException
+import com.ilieinc.harborlauncher.smartspace.provider.SmartspaceProvider
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
 import com.ilieinc.harborlauncher.theme.ThemeProvider
 import com.ilieinc.harborlauncher.ui.popup.HarborShortcut
@@ -479,6 +480,8 @@ class HarborLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         restartIfPending()
+        // [Harbor] Drop the smartspace setup card once its permission was granted elsewhere.
+        lifecycleScope.launch { SmartspaceProvider.INSTANCE.get(this@HarborLauncher).refreshSetup() }
         refreshPredictionContainersFromModel()
 
         dragLayer.viewTreeObserver.addOnDrawListener(
