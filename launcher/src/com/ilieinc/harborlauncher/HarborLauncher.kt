@@ -479,6 +479,8 @@ class HarborLauncher : QuickstepLauncher() {
     override fun onResume() {
         super.onResume()
         restartIfPending()
+        // [Harbor] Setup asked to become the home app and the system came home instead: reopen setup.
+        com.ilieinc.harborlauncher.onboarding.HarborSetup.maybeResume(this)
         refreshPredictionContainersFromModel()
 
         dragLayer.viewTreeObserver.addOnDrawListener(
