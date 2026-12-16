@@ -79,20 +79,37 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
     val manager = remember { CloudSyncManager.INSTANCE.get(context) }
     val state by manager.ui.collectAsState()
 
-    var stepName by rememberSaveable { mutableStateOf(Step.WELCOME.name) }
-    var history by rememberSaveable { mutableStateOf(listOf<String>()) }
+    // Reopened by the launcher after the home app step sent the person to the home screen: continue there.
+    val resumeStep = remember {
+        HarborSetup.takeResumeStep(context)?.let { name -> Step.entries.firstOrNull { it.name == name } }
+    }
+    var stepName by rememberSaveable { mutableStateOf((resumeStep ?: Step.WELCOME).name) }
+    var history by rememberSaveable {
+        mutableStateOf(if (resumeStep != null && resumeStep != Step.WELCOME) listOf(Step.WELCOME.name) else listOf())
+    }
     val step = Step.valueOf(stepName)
     val isDefaultHome by rememberIsDefaultHome()
-    val setDefaultHome = rememberSetDefaultHome()
+    // Back in setup with the answer: the launcher has nothing to reopen. When the system's home app settings
+    // opened instead of the dialog, choosing Harbor there goes to the home screen, so the launcher still may.
+    val requestDefaultHome = rememberSetDefaultHome(onResult = { _, openedSettings ->
+        if (!openedSettings) HarborSetup.clearReturn(context)
+    })
+    val setDefaultHome = {
+        HarborSetup.expectReturn(context, Step.DEFAULT_HOME.name)
+        requestDefaultHome()
+    }
 
     fun go(next: Step) {
         if (next == step) return
+        // Setup is on screen and moving on, so the launcher must not reopen it.
+        HarborSetup.clearReturn(context)
         history = history + step.name
         stepName = next.name
     }
 
     fun close() {
         HarborSetup.markDone(context)
+        HarborSetup.clearReturn(context)
         if (navController.previousBackStackEntry == null) context.findActivity()?.finish() else navController.popBackStack()
     }
 

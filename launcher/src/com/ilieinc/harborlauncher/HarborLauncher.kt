@@ -482,6 +482,8 @@ class HarborLauncher : QuickstepLauncher() {
         restartIfPending()
         // [Harbor] Drop the smartspace setup card once its permission was granted elsewhere.
         lifecycleScope.launch { SmartspaceProvider.INSTANCE.get(this@HarborLauncher).refreshSetup() }
+        // [Harbor] Setup asked to become the home app and the system came home instead: reopen setup.
+        com.ilieinc.harborlauncher.onboarding.HarborSetup.maybeResume(this)
         refreshPredictionContainersFromModel()
 
         dragLayer.viewTreeObserver.addOnDrawListener(
