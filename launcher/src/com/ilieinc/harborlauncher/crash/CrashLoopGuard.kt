@@ -173,5 +173,4 @@ object CrashLoopGuard {
 }
 
 /** Recorded as a non-fatal when Harbor enters safe mode; see [CrashLoopGuard.recoverIfLooping]. */
-class CrashLoopException(crashes: Int) :
-    RuntimeException("Harbor crashed $crashes times right after starting and entered safe mode")
+class CrashLoopException(crashes: Int) : RuntimeException("Harbor crashed $crashes times right after starting and entered safe mode")
