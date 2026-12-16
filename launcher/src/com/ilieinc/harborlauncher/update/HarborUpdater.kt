@@ -28,7 +28,6 @@ import kotlinx.coroutines.withContext
  */
 object HarborUpdater {
     private const val TAG = "HarborUpdater"
-    private const val APK_DIR = "updates" // matches the "nightly_updates" cache-path in provider_paths.xml
     private const val APK_NAME = "Harbor-update.apk"
 
     sealed interface Status {
@@ -64,11 +63,13 @@ object HarborUpdater {
     /** Identifies this exact build, so a download made by an older build is dropped after updating. */
     private val buildId: String get() = "${BuildConfig.VERSION_DISPLAY_NAME}/${BuildConfig.COMMIT_HASH}/${BuildConfig.HARBOR_RELEASE_TAG}"
 
-    fun apkFile(context: Context): File = File(File(context.cacheDir, APK_DIR), APK_NAME)
+    fun apkFile(context: Context): File = UpdateFiles.file(context, APK_NAME)
 
     /** Restores the "ready to install" state after a restart, and drops a download this build made obsolete. */
     fun restore(context: Context) {
         val prefs = UpdatePrefs(context)
+        UpdateFiles.migrateFromCache(context, APK_NAME)
+        if (dropIfMissing(context)) return
         val file = apkFile(context)
         if (prefs.downloadedByBuild != buildId || !file.exists()) {
             if (prefs.downloadedKey != null || file.exists()) clearDownload(context)
@@ -79,6 +80,23 @@ object HarborUpdater {
     }
 
     /**
+     * Makes sure a "ready to install" state still has its APK. When the file is gone, drops the stale state and its
+     * notification, so nothing claims a download that does not exist. Returns true when the download is missing.
+     */
+    fun dropIfMissing(context: Context): Boolean {
+        val prefs = UpdatePrefs(context)
+        val ready = _status.value is Status.ReadyToInstall || prefs.downloadedKey != null
+        if (!ready || apkFile(context).exists()) return false
+        Log.w(TAG, "Downloaded update is missing; dropping the ready state")
+        val wasKey = prefs.downloadedKey
+        clearDownload(context)
+        // Let the next check announce (and auto-download) the same update again.
+        if (wasKey != null && prefs.notifiedKey == wasKey) prefs.notifiedKey = null
+        UpdateNotifications.cancel(context)
+        return true
+    }
+
+    /**
      * Checks GitHub. Returns the update to offer, or null when up to date or the check failed.
      * Safe to call from the main thread (the settings screen does): the network work runs on [Dispatchers.IO].
      */
@@ -86,6 +104,7 @@ object HarborUpdater {
 
     private suspend fun checkLocked(context: Context): UpdateCandidate? = mutex.withLock {
         val prefs = UpdatePrefs(context)
+        dropIfMissing(context)
         val ready = _status.value as? Status.ReadyToInstall
         _status.value = Status.Checking
         try {

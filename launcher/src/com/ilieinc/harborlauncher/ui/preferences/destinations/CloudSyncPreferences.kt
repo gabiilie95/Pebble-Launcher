@@ -46,6 +46,7 @@ fun CloudSyncPreferences(modifier: Modifier = Modifier) {
         backArrowVisible = !LocalIsExpandedScreen.current,
         modifier = modifier,
     ) {
+        CrashLoopNotice()
         SyncStatusCard(state, manager, Modifier.padding(bottom = 8.dp))
         when {
             !state.configured -> Unit

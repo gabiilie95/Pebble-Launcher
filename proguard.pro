@@ -6,10 +6,16 @@
 -allowaccessmodification
 -keepattributes InnerClasses, *Annotation*, Signature, SourceFile, LineNumberTable
 
-# [Harbor] Keep class and method names so Crashlytics and Play vitals show readable stack traces without
+# [Harbor] Keep class and member names so Crashlytics and Play vitals show readable stack traces without
 # uploading mapping files (the Crashlytics Gradle plugin needs google-services, which Harbor does not use).
 # R8 still shrinks and optimizes; Harbor is open source, so renaming hid nothing.
--dontobfuscate
+#
+# Not -dontobfuscate: below API 34 R8 desugars records into a synthetic class it first names java.lang.Record and
+# renames to com.android.tools.r8.RecordTag when obfuscating. With -dontobfuscate it shipped as java.lang.Record,
+# with other synthetics merged into it (gRPC's ServiceLoader iterator among them). On Android 14+ the system's own
+# java.lang.Record wins, so Firestore crashed on its first connection: NoSuchMethodError Record.m() right after
+# sign-in. Only R8's own synthetics get renamed now.
+-keepnames class !java.lang.Record, !com.android.tools.r8.**, ** { *; }
 
 # Remove some Kotlin overhead
 -processkotlinnullchecks remove

@@ -47,6 +47,8 @@ import com.android.launcher3.Utilities
 import com.android.quickstep.RecentsActivity
 import com.android.systemui.shared.system.QuickStepContract
 import com.ilieinc.harborlauncher.backup.HarborBackup
+import com.ilieinc.harborlauncher.crash.CrashLoopGuard
+import com.ilieinc.harborlauncher.crash.CrashReportActivity
 import com.ilieinc.harborlauncher.crash.CrashReporting
 import com.ilieinc.harborlauncher.flowerpot.Flowerpot
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
@@ -69,12 +71,30 @@ class HarborApp : LauncherApplication() {
     internal var accessibilityService: HarborAccessibilityService? = null
     val isVibrateOnIconAnimation: Boolean by unsafeLazy { getSystemUiBoolean("config_vibrateOnIconAnimation", false) }
 
+    /** [Harbor] The crash details screen's own process: none of Harbor's startup runs there. */
+    private val isCrashProcess: Boolean by unsafeLazy {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && getProcessName().endsWith(CrashReportActivity.PROCESS_SUFFIX)
+    }
+
+    override fun attachBaseContext(base: Context) {
+        super.attachBaseContext(base)
+        if (isCrashProcess) return
+        // [Harbor] As early as possible, so a crash in a content provider or in LauncherApplication still counts.
+        CrashLoopGuard.install(base)
+    }
+
+    @SuppressLint("MissingSuperCall")
     override fun onCreate() {
+        // [Harbor] Bare process for CrashReportActivity, so showing a crash cannot crash the same way again.
+        if (isCrashProcess) return
+        // [Harbor] Crashlytics before anything else of the launcher starts, so a crash during its setup is reported
+        // too, and before the Firestore guard, so a crash the guard recovers from quietly is not reported.
+        CrashReporting.init(this)
         super.onCreate()
         instance = this
-        // [Harbor] Before the Firestore guard, so a crash the guard recovers from quietly is not reported.
-        CrashReporting.init(this)
         FirestoreCrashGuard.install(this)
+        // [Harbor] Safe mode if Harbor keeps crashing right after starting (crashes are recorded from attachBaseContext).
+        CrashLoopGuard.recoverIfLooping(this)
         CloudSyncManager.INSTANCE.get(this).start(this)
         // [Harbor] Shared wallpaper for the sync group.
         WallpaperSyncManager.INSTANCE.get(this).start(this)

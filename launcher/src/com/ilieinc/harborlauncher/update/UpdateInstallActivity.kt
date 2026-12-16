@@ -43,8 +43,17 @@ class UpdateInstallActivity : Activity() {
     }
 
     private fun launchInstaller() {
-        val intent = if (intent.getBooleanExtra(EXTRA_FEED, false)) FeedUpdater.installIntent(this) else HarborUpdater.installIntent(this)
+        val feed = intent.getBooleanExtra(EXTRA_FEED, false)
+        val intent = if (feed) FeedUpdater.installIntent(this) else HarborUpdater.installIntent(this)
         if (intent == null) {
+            // The APK went missing: drop the stale "ready" state and fetch it again instead of leaving the user stuck.
+            if (feed) {
+                FeedUpdater.refresh(this)
+                UpdateJobService.enqueueFeed(this)
+            } else {
+                HarborUpdater.dropIfMissing(this)
+                UpdateJobService.enqueueDownload(this)
+            }
             Toast.makeText(this, R.string.app_updates_download_missing, Toast.LENGTH_LONG).show()
         } else {
             try {

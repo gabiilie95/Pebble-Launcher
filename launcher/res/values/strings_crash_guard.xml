@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Crash-loop safe mode (CrashLoopGuard). Kept in its own file so merges from upstream stay clean. -->
+<resources>
+    <string name="crash_loop_toast">Harbor kept crashing, so sync is paused. See Settings › Cloud sync.</string>
+    <string name="crash_loop_toast_restored">Harbor kept crashing after a sync, so your previous layout is back and sync is paused.</string>
+    <string name="crash_loop_heading">Harbor recovered from crashes</string>
+    <string name="crash_loop_body">Harbor crashed several times in a row after starting, so it paused sync. Turn auto sync back on below when you are ready.</string>
+    <string name="crash_loop_body_restored">Harbor crashed several times in a row right after a sync, so it put back the layout this device had before and paused sync. When you turn auto sync back on, Harbor asks which layout to keep.</string>
+    <string name="crash_loop_copy">Copy crash details</string>
+    <string name="crash_loop_copy_description">To send to the developer</string>
+    <string name="crash_loop_copied">Crash details copied</string>
+    <string name="crash_loop_dismiss">Dismiss</string>
+    <string name="crash_screen_title">Harbor crashed</string>
+    <string name="crash_screen_body">Copy or share these details and send them to the developer. Then go back to your home screen.</string>
+    <string name="crash_screen_body_reported">This crash is sent to the developer automatically when Harbor starts again. You can also copy or share the details.</string>
+    <string name="crash_screen_copy">Copy</string>
+    <string name="crash_screen_share">Share</string>
+    <string name="crash_screen_close">Close</string>
+</resources>

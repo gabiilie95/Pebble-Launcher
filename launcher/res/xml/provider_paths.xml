@@ -2,6 +2,8 @@
 <paths>
     <cache-path name="log_files" path="logs"/>
     <cache-path name="nightly_updates" path="updates" />
+    <!-- [Harbor] Update APKs live in files/updates so Android cannot evict them like cache files. -->
+    <files-path name="harbor_updates" path="updates/" />
     <external-path name="external_files" path="." />
     <external-path name="external_storage" path="/"/>
 </paths>

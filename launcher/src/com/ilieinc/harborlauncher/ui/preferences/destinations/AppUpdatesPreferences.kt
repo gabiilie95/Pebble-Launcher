@@ -56,7 +56,11 @@ fun AppUpdatesPreferences(modifier: Modifier = Modifier) {
         resumeCount++
         onPauseOrDispose { }
     }
-    val canNotify = remember(resumeCount) { UpdateNotifications.canPost(context) }
+    val canNotify = remember(resumeCount) {
+        // Never show "ready to install" for an APK that is no longer there.
+        HarborUpdater.dropIfMissing(context)
+        UpdateNotifications.canPost(context)
+    }
     val feedVersion = remember(resumeCount) {
         FeedUpdater.refresh(context)
         FeedUpdater.installedVersion(context)

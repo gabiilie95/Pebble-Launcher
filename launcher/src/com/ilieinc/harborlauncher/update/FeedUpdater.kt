@@ -27,7 +27,6 @@ import kotlinx.coroutines.withContext
  */
 object FeedUpdater {
     private const val TAG = "FeedUpdater"
-    private const val APK_DIR = "updates" // matches the "nightly_updates" cache-path in provider_paths.xml
     private const val APK_NAME = "HarborFeed-update.apk"
 
     sealed interface Status {
@@ -51,7 +50,7 @@ object FeedUpdater {
 
     fun needsUpdate(context: Context): Boolean = FeedPicker.needsUpdate(HarborUpdater.installed, installedVersion(context))
 
-    private fun apkFile(context: Context) = File(File(context.cacheDir, APK_DIR), APK_NAME)
+    private fun apkFile(context: Context) = UpdateFiles.file(context, APK_NAME)
 
     /** Finds and downloads the matching Harbor Feed APK. Safe to call from the main thread. */
     suspend fun prepare(context: Context): Status = withContext(Dispatchers.IO) {
@@ -130,6 +129,12 @@ object FeedUpdater {
 
     /** Drops the download once Harbor Feed matches again (for example after it was installed). */
     fun refresh(context: Context) {
+        UpdateFiles.migrateFromCache(context, APK_NAME)
+        if (_status.value is Status.ReadyToInstall && !apkFile(context).exists()) {
+            // The download is gone: stop offering to install it.
+            _status.value = Status.Idle
+            UpdateNotifications.cancelFeed(context)
+        }
         if (!needsUpdate(context)) {
             apkFile(context).delete()
             _status.value = Status.UpToDate

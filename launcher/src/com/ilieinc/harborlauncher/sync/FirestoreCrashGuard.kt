@@ -3,6 +3,7 @@ package com.ilieinc.harborlauncher.sync
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.ilieinc.harborlauncher.sync.core.LocalDataRules
 import com.ilieinc.harborlauncher.util.restartLauncher
 import kotlin.system.exitProcess
@@ -28,6 +29,8 @@ object FirestoreCrashGuard {
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             if (runCatching { shouldRecover(app, throwable) }.getOrDefault(false)) {
                 Log.e(TAG, "Cloud Firestore failed, restarting Harbor", throwable)
+                // Quiet for the person, not for the developer: Crashlytics sends it as a non-fatal on the next start.
+                runCatching { if (FirebaseConfig.isConfigured) FirebaseCrashlytics.getInstance().recordException(throwable) }
                 runCatching { if (isForeground()) restartLauncher(app) }
                 exitProcess(0)
             }

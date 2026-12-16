@@ -22,6 +22,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.ilieinc.harborlauncher.crash.CrashLoopGuard
 import com.ilieinc.harborlauncher.sync.core.Chunker
 import com.ilieinc.harborlauncher.sync.core.WallpaperAction
 import com.ilieinc.harborlauncher.sync.core.WallpaperContent
@@ -35,6 +36,7 @@ import com.ilieinc.harborlauncher.util.FileAccessState
 import com.ilieinc.harborlauncher.util.MainThreadInitializedObject
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -83,7 +85,14 @@ class WallpaperSyncManager private constructor(context: Context) {
     private val sp = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val wallpaperManager = WallpaperManager.getInstance(appContext)
     private val cloud = CloudSyncManager.INSTANCE.get(appContext)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Like the layout sync: a failure that slips past [guarded] is reported and shown, not a crash. */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            CrashLoopGuard.reportHandled(appContext, TAG, e)
+            report("Wallpaper sync hit an unexpected error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        },
+    )
     private val mutex = Mutex()
 
     private var store: WallpaperStore? = null
@@ -500,6 +509,11 @@ class WallpaperSyncManager private constructor(context: Context) {
     }
 
     companion object {
+        /** Turns wallpaper sync off before the manager starts: crash-loop safe mode pauses all syncing. */
+        fun pauseBeforeStart(context: Context) {
+            context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit(commit = true) { putBoolean(KEY_ENABLED, false) }
+        }
+
         private const val TAG = "WallpaperSync"
         private const val PREFS = "harbor_wallpaper_sync"
         private const val KEY_ENABLED = "enabled"

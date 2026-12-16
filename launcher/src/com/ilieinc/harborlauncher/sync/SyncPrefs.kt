@@ -3,6 +3,7 @@ package com.ilieinc.harborlauncher.sync
 import android.content.Context
 import android.os.Build
 import androidx.core.content.edit
+import com.ilieinc.harborlauncher.sync.core.CrashLoopRules
 import com.ilieinc.harborlauncher.sync.core.SyncLocal
 import java.util.UUID
 
@@ -80,6 +81,16 @@ class SyncPrefs(context: Context) {
         get() = sp.getLong(KEY_CONFLICT_BACKUP_AT, 0)
         set(value) = sp.edit { putLong(KEY_CONFLICT_BACKUP_AT, value) }
 
+    /** When a layout from the cloud last replaced this device's layout (see [CloudBackup.saveBeforeApply]). */
+    var layoutAppliedAtMs: Long
+        get() = sp.getLong(KEY_LAYOUT_APPLIED_AT, 0)
+        set(value) = sp.edit(commit = true) { putLong(KEY_LAYOUT_APPLIED_AT, value) }
+
+    /** When recent layouts from the cloud were applied, to notice sync restarting Harbor over and over. */
+    var recentApplies: List<Long>
+        get() = CrashLoopRules.decode(sp.getString(KEY_RECENT_APPLIES, null))
+        set(value) = sp.edit(commit = true) { putString(KEY_RECENT_APPLIES, CrashLoopRules.encode(value)) }
+
     /** Upload a cloud backup of this device's layout before a sync replaces its unsynced edits. */
     var autoBackupBeforePull: Boolean
         get() = sp.getBoolean(KEY_AUTO_BACKUP, true)
@@ -98,5 +109,7 @@ class SyncPrefs(context: Context) {
         const val KEY_CONFLICT_BACKUP_AT = "conflictBackupAtMs"
         const val KEY_AUTO_BACKUP = "autoBackupBeforePull"
         const val KEY_FORCE_PUSH = "forcePush"
+        const val KEY_LAYOUT_APPLIED_AT = "layoutAppliedAtMs"
+        const val KEY_RECENT_APPLIES = "recentApplies"
     }
 }

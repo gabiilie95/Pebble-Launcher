@@ -7,6 +7,9 @@
 #   bundle (Harbor-<tag>-play.aab, the play flavor) to upload in the Play Console.
 # - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
 #   branch's head (Actions > Harbor APK > Run workflow).
+# - Run manually with `play_open_testing_tag` set: no build; copies that tag's release from Play internal testing
+#   to open testing (.github/scripts/play_promote.py). Production is never touched. Release builds already do
+#   this on their own after the internal testing upload; use it to retry a promotion that failed.
 #
 # Optional repository secrets:
 # - HARBOR_KEYSTORE (base64 of a .jks), HARBOR_KEYSTORE_PASSWORD, HARBOR_KEY_ALIAS, HARBOR_KEY_PASSWORD:
@@ -14,6 +17,10 @@
 #   Without them each run signs with a throwaway debug key.
 # - HARBOR_FIREBASE_API_KEY, HARBOR_FIREBASE_APP_ID, HARBOR_FIREBASE_APP_ID_DEBUG, HARBOR_FIREBASE_PROJECT_ID,
 #   HARBOR_FIREBASE_WEB_CLIENT_ID: the values of firebase.properties. Without them cloud sync is turned off.
+# - PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a Google Play service account. With it, every release build (final
+#   and RC) also uploads Harbor-<tag>-play.aab to Play's internal testing track, with What's new taken from
+#   play/whatsnew/<X.Y.Z>/whatsnew-<locale>. Production stays manual: promote the release in the Play Console.
+#   Without the secret the upload is skipped. Setup: claude-project/PLAY_RELEASE.md, "Automatic uploads".
 name: Harbor APK
 
 on:
@@ -29,13 +36,20 @@ on:
         description: 'Cut a release from the chosen branch with this new tag (for example v0.1.0-rc1). Leave empty for a dev build.'
         required: false
         default: ''
+      # [Harbor] Promote only: no build. Copies the release with this tag from Play internal testing to open testing.
+      play_open_testing_tag:
+        description: 'Instead of building, promote this tag (for example v1.0.4-rc5) from Play internal testing to open testing.'
+        required: false
+        default: ''
 
 concurrency:
-  group: harbor-apk-${{ github.ref }}
+  # A promotion gets its own group, so it never cancels a build of the same branch (or is cancelled by one).
+  group: harbor-apk-${{ github.ref }}${{ inputs.play_open_testing_tag != '' && '-promote' || '' }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -143,3 +157,74 @@ jobs:
             # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
             gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
           fi
+      # [Harbor] Upload the Play bundle to the internal testing track. Runs after the GitHub release exists, so a
+      # Play failure never holds back the GitHub release.
+      - name: Prepare Play upload
+        if: env.IS_TAG == 'true'
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY_SA" ]; then
+            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set; skipping the Play internal testing upload."
+            exit 0
+          fi
+          # v1.0.4-rc2 -> 1.0.4: an RC carries the notes of the version it leads up to.
+          version="${TAG#v}"; version="${version%%-*}"
+          dir="play/whatsnew/$version"
+          if [ -d "$dir" ]; then
+            for f in "$dir"/whatsnew-*; do
+              chars=$(wc -m < "$f")
+              if [ "$chars" -gt 500 ]; then
+                echo "::error::$f has $chars characters; Play allows 500."
+                exit 1
+              fi
+            done
+            echo "PLAY_WHATSNEW=$dir" >> "$GITHUB_ENV"
+          else
+            echo "::warning::$dir does not exist, so this Play upload has no What's new text. Add it in the Play Console before promoting."
+          fi
+          echo "PLAY_UPLOAD=true" >> "$GITHUB_ENV"
+      - name: Upload to Play internal testing
+        if: env.PLAY_UPLOAD == 'true'
+        # v1.1.5, pinned by commit because this step receives the Play key.
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.ilieinc.harborlauncher
+          releaseFiles: ${{ env.PLAY_AAB }}
+          releaseName: ${{ env.TAG }}
+          track: internal
+          status: completed
+          whatsNewDirectory: ${{ env.PLAY_WHATSNEW }}
+      # [Harbor] Gabriel (2026-12-16): every RC and release also goes to open testing. Production stays manual.
+      - name: Promote to open testing
+        if: env.PLAY_UPLOAD == 'true'
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PROMOTE_TAG: ${{ env.TAG }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py
+  # [Harbor] Internal testing -> open testing for an uploaded tag. Production stays manual (Gabriel promotes it).
+  promote:
+    if: inputs.play_open_testing_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/scripts
+      - name: Promote to open testing
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PROMOTE_TAG: ${{ inputs.play_open_testing_tag }}
+        run: |
+          if [ -z "$PLAY_SA" ]; then
+            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set."
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py

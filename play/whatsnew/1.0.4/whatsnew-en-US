@@ -1,0 +1,4 @@
+• Signing in with Google works on Play builds, and no longer crashes Harbor right after sign-in
+• If Harbor keeps crashing, it pauses sync and restores your layout, and shows crash details you can copy
+• First-run setup stays open after you choose Harbor as your home app
+• The notification access prompt stops once access is granted

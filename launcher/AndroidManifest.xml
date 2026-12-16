@@ -151,6 +151,16 @@
             android:name="com.ilieinc.harborlauncher.smartspace.SmartspacePreferencesShortcut"
             android:theme="@style/Theme.Transparent" />
 
+        <!-- [Harbor] Crash details screen, in its own process so it survives the crash it reports
+             (crash/CrashReportActivity.kt). -->
+        <activity
+            android:name="com.ilieinc.harborlauncher.crash.CrashReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:process=":crash"
+            android:taskAffinity="com.ilieinc.harborlauncher.crash"
+            android:theme="@android:style/Theme.DeviceDefault.DayNight" />
+
         <!-- [Harbor] Runtime permission prompts for At a Glance sources -->
         <activity
             android:name="com.ilieinc.harborlauncher.PermissionRequestActivity"

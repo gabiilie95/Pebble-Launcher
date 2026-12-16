@@ -13,10 +13,12 @@ import com.android.launcher3.model.ModelDbController
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.ilieinc.harborlauncher.crash.CrashLoopGuard
 import com.ilieinc.harborlauncher.sync.core.AccountState
 import com.ilieinc.harborlauncher.sync.core.BackupKind
 import com.ilieinc.harborlauncher.sync.core.BackupMeta
 import com.ilieinc.harborlauncher.sync.core.BackupRules
+import com.ilieinc.harborlauncher.sync.core.CrashLoopRules
 import com.ilieinc.harborlauncher.sync.core.DeviceRecord
 import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.sync.core.GroupError
@@ -34,6 +36,7 @@ import com.ilieinc.harborlauncher.util.restartLauncher
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.system.exitProcess
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -120,7 +123,16 @@ class CloudSyncManager private constructor(context: Context) {
     private val prefs = SyncPrefs(appContext)
     val auth = AuthManager(appContext)
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * A sync failure that slipped past [guarded] must not take the whole launcher down: it is reported to
+     * Crashlytics and shown on the Cloud sync page instead.
+     */
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+            CrashLoopGuard.reportHandled(appContext, TAG, e)
+            report("Sync hit an unexpected error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+        },
+    )
     private val syncMutex = Mutex()
     private val requests = Channel<Request>(Channel.UNLIMITED)
 
@@ -779,6 +791,7 @@ class CloudSyncManager private constructor(context: Context) {
                 prefs.forcePush = false
                 SyncCache.saveCloud(appContext, group.id, result.meta.revision, bytes)
                 if (changesLocal) {
+                    if (!beforeApplyingLayout(localBytes, now)) return
                     if (!CloudBackup.apply(appContext, bytes)) return report("Could not apply the merged layout. Tap Sync now to try again.")
                     prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now, dirty = false))
                     stopFirestore()
@@ -839,8 +852,8 @@ class CloudSyncManager private constructor(context: Context) {
 
         val downloaded = store.download(uid, group.id) ?: return report("Could not download the layout. Try again.")
         SyncCache.saveCloud(appContext, group.id, downloaded.meta.revision, downloaded.bytes)
+        val localBytes = CloudBackup.export(appContext)
         if (action.conflict) {
-            val localBytes = CloudBackup.export(appContext)
             CloudBackup.saveConflictBackup(appContext, localBytes)
             prefs.conflictBackupAtMs = now
             if (BackupRules.shouldBackUpBeforePull(action, prefs.autoBackupBeforePull)) {
@@ -851,6 +864,7 @@ class CloudSyncManager private constructor(context: Context) {
         // The decision was made on this device's layout as it was before the download. If it changed
         // since (an icon just dropped on the home screen), replacing it now would lose that edit.
         if (!action.conflict && editedSince(fingerprint, request, meta)) return
+        if (!beforeApplyingLayout(localBytes, now)) return
         if (!CloudBackup.apply(appContext, downloaded.bytes)) return report("Could not apply the layout from the cloud.")
 
         // The restored files are only fully in place after the launcher restarts and re-binds, so the
@@ -858,6 +872,28 @@ class CloudSyncManager private constructor(context: Context) {
         prefs.save(inputs.copy(baseRevision = downloaded.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now))
         stopFirestore()
         if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
+    }
+
+    /**
+     * Called just before a layout from the cloud replaces this one, which restarts Harbor. Keeps this layout for
+     * crash-loop safe mode ([com.ilieinc.harborlauncher.crash.CrashLoopGuard]), which puts it back if the new one
+     * keeps crashing Harbor. Returns false, and pauses sync, when sync has been restarting Harbor over and over.
+     */
+    private fun beforeApplyingLayout(localBytes: ByteArray, now: Long): Boolean {
+        val applies = CrashLoopRules.recordCrash(prefs.recentApplies, now, uptimeMs = 0)
+        if (CrashLoopRules.isLoop(applies, CrashLoopRules.APPLY_LOOP_COUNT)) {
+            Log.w(TAG, "applied ${applies.size} layouts in a few minutes; pausing sync")
+            prefs.recentApplies = emptyList()
+            setEnabled(false)
+            report("Harbor kept restarting to apply layouts from the cloud, so auto sync is paused. Turn it back on to try again.")
+            return false
+        }
+        prefs.recentApplies = applies
+        runCatching {
+            CloudBackup.saveBeforeApply(appContext, localBytes)
+            prefs.layoutAppliedAtMs = now
+        }.onFailure { Log.w(TAG, "could not keep the layout from before the sync", it) }
+        return true
     }
 
     /**
