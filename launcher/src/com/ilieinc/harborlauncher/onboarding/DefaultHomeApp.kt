@@ -107,15 +107,14 @@ fun rememberIsDefaultHome(): State<Boolean> {
  * again" before), it opens the system's home app settings instead.
  */
 @Composable
-fun rememberSetDefaultHome(onResult: (isDefault: Boolean) -> Unit = {}): () -> Unit {
+fun rememberSetDefaultHome(onResult: (isDefault: Boolean, openedSettings: Boolean) -> Unit = { _, _ -> }): () -> Unit {
     val context = LocalContext.current
     val startedAt = remember { longArrayOf(0L) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val isDefault = DefaultHomeApp.isDefault(context)
-        if (!isDefault && SystemClock.elapsedRealtime() - startedAt[0] < DIALOG_SUPPRESSED_MS) {
-            DefaultHomeApp.openHomeSettings(context)
-        }
-        onResult(isDefault)
+        val openSettings = !isDefault && SystemClock.elapsedRealtime() - startedAt[0] < DIALOG_SUPPRESSED_MS
+        if (openSettings) DefaultHomeApp.openHomeSettings(context)
+        onResult(isDefault, openSettings)
     }
     return {
         val intent = DefaultHomeApp.roleRequestIntent(context)
