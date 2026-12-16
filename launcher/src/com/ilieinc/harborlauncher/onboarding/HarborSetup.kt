@@ -53,8 +53,7 @@ object HarborSetup {
      * Setup runs in its own task, so it is not cleared when the home task is reset (becoming the default home
      * app brings the home screen forward, and the launcher is singleTask with clearTaskOnLaunch).
      */
-    private fun setupIntent(context: Context): Intent =
-        PreferenceActivity.createIntent(context, HarborSetupRoute).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun setupIntent(context: Context): Intent = PreferenceActivity.createIntent(context, HarborSetupRoute).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
      * Called just before setup asks to become the default home app. When the system then sends the person to
