@@ -8,7 +8,8 @@
 # - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
 #   branch's head (Actions > Harbor APK > Run workflow).
 # - Run manually with `play_open_testing_tag` set: no build; copies that tag's release from Play internal testing
-#   to open testing (.github/scripts/play_promote.py). Production is never touched.
+#   to open testing (.github/scripts/play_promote.py). Production is never touched. Release builds already do
+#   this on their own after the internal testing upload; use it to retry a promotion that failed.
 #
 # Optional repository secrets:
 # - HARBOR_KEYSTORE (base64 of a .jks), HARBOR_KEYSTORE_PASSWORD, HARBOR_KEY_ALIAS, HARBOR_KEY_PASSWORD:
@@ -195,6 +196,16 @@ jobs:
           track: internal
           status: completed
           whatsNewDirectory: ${{ env.PLAY_WHATSNEW }}
+      # [Harbor] Gabriel (2026-12-16): every RC and release also goes to open testing. Production stays manual.
+      - name: Promote to open testing
+        if: env.PLAY_UPLOAD == 'true'
+        env:
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          PROMOTE_TAG: ${{ env.TAG }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
+          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py
   # [Harbor] Internal testing -> open testing for an uploaded tag. Production stays manual (Gabriel promotes it).
   promote:
     if: inputs.play_open_testing_tag != ''
