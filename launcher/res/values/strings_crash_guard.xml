@@ -12,6 +12,7 @@
     <string name="crash_loop_dismiss">Dismiss</string>
     <string name="crash_screen_title">Harbor crashed</string>
     <string name="crash_screen_body">Copy or share these details and send them to the developer. Then go back to your home screen.</string>
+    <string name="crash_screen_body_reported">This crash is sent to the developer automatically when Harbor starts again. You can also copy or share the details.</string>
     <string name="crash_screen_copy">Copy</string>
     <string name="crash_screen_share">Share</string>
     <string name="crash_screen_close">Close</string>

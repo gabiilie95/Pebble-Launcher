@@ -38,7 +38,9 @@ class CrashReportActivity : Activity() {
             setPadding(0, 0, 0, dp(8))
         }
         val body = TextView(this).apply {
-            setText(R.string.crash_screen_body)
+            // Crashlytics already saved this crash in the launcher process and sends it when Harbor starts again.
+            val sent = CrashReporting.isAvailable && CrashReporting.isEnabled(this@CrashReportActivity)
+            setText(if (sent) R.string.crash_screen_body_reported else R.string.crash_screen_body)
             setPadding(0, 0, 0, dp(12))
         }
         val copy = Button(this).apply {
