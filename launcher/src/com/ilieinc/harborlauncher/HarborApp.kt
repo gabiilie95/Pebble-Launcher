@@ -87,10 +87,11 @@ class HarborApp : LauncherApplication() {
     override fun onCreate() {
         // [Harbor] Bare process for CrashReportActivity, so showing a crash cannot crash the same way again.
         if (isCrashProcess) return
+        // [Harbor] Crashlytics before anything else of the launcher starts, so a crash during its setup is reported
+        // too, and before the Firestore guard, so a crash the guard recovers from quietly is not reported.
+        CrashReporting.init(this)
         super.onCreate()
         instance = this
-        // [Harbor] Before the Firestore guard, so a crash the guard recovers from quietly is not reported.
-        CrashReporting.init(this)
         FirestoreCrashGuard.install(this)
         // [Harbor] Safe mode if Harbor keeps crashing right after starting (crashes are recorded from attachBaseContext).
         CrashLoopGuard.recoverIfLooping(this)

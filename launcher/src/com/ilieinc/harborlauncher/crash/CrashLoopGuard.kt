@@ -111,6 +111,13 @@ object CrashLoopGuard {
         val history = CrashLoopRules.decode(prefs.getString(KEY_CRASHES, null))
         if (!CrashLoopRules.isLoop(history)) return false
         Log.w(TAG, "Harbor crashed ${history.size} times right after starting; starting in safe mode")
+        // The crashes themselves reach Crashlytics on their own; this marks that they were a loop, so the crash
+        // check can put loops first. Only the count goes with it.
+        runCatching {
+            if (FirebaseConfig.isConfigured) {
+                FirebaseCrashlytics.getInstance().recordException(CrashLoopException(history.size))
+            }
+        }
         // Written first, so that a crash during the recovery below does not start it all over again.
         prefs.edit(commit = true) {
             remove(KEY_CRASHES)
@@ -164,3 +171,7 @@ object CrashLoopGuard {
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
+
+/** Recorded as a non-fatal when Harbor enters safe mode; see [CrashLoopGuard.recoverIfLooping]. */
+class CrashLoopException(crashes: Int) :
+    RuntimeException("Harbor crashed $crashes times right after starting and entered safe mode")
