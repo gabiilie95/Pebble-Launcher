@@ -173,6 +173,11 @@ if (isTaggedBuild) {
 }
 final def majorVersion = versionDisplayName.split("\\.")[0]
 
+// [Harbor] The TV app (tv/build.gradle) uses the same version and Firebase configuration.
+ext.harborVersionCode = computedVersionCode
+ext.harborVersionName = versionDisplayName
+ext.harborFirebaseValue = firebaseValue
+
 final def quickstepMinSdk = "35"
 final def quickstepMaxSdk = "36"
 
@@ -577,7 +582,7 @@ spotless {
         removeUnusedImports()
     }
     kotlin {
-        target("launcher/src/**/*.kt")
+        target("launcher/src/**/*.kt", "tv/src/**/*.kt") // [Harbor] tv module
         ktlint(libs.ktlint.get().version).customRuleSets([
             libs.composeRules.get().toString()
         ]).editorConfigOverride([

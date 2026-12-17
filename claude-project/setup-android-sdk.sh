@@ -50,6 +50,15 @@ beforeSettings { settings ->
     settings.pluginManagement.repositories { maven { name = 'MavenCentralMirror'; url = mirror } }
     settings.dependencyResolutionManagement.repositories { maven { name = 'MavenCentralMirror'; url = mirror } }
 }
+// JitPack groups (com.github.*) also 429 on Maven Central, which stops resolution before JitPack is asked; only
+// look for them on JitPack (clikt, com.github.ajalt, really is on Maven Central).
+settingsEvaluated { settings ->
+    settings.dependencyResolutionManagement.repositories.all { repo ->
+        if (repo instanceof MavenArtifactRepository && !repo.url.toString().contains('jitpack')) {
+            repo.content { excludeGroupByRegex('com\\.github\\.(?!ajalt).*') }
+        }
+    }
+}
 EOF
 
 cd "$REPO_DIR"

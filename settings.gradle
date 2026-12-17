@@ -118,6 +118,8 @@ include ':concurrent'
 include ':sync-core'
 // [Harbor] Companion app that brings the Google feed to release builds (see harbor-feed/build.gradle).
 include ':harbor-feed'
+// [Harbor] Harbor for TV: a Compose for TV launcher that shares cloud sync with the phone app (see tv/build.gradle).
+include ':tv'
 //include ':compose'
 include ':modules:widgetpicker'
 

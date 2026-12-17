@@ -1,0 +1,18 @@
+package com.ilieinc.harborlauncher.tv
+
+import android.app.Application
+import com.ilieinc.harborlauncher.tv.apps.InstalledApps
+import com.ilieinc.harborlauncher.tv.sync.TvSyncManager
+
+class TvApplication : Application() {
+    lateinit var apps: InstalledApps
+        private set
+    lateinit var sync: TvSyncManager
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        apps = InstalledApps(this).also { it.start() }
+        sync = TvSyncManager(this).also { it.start() }
+    }
+}

@@ -1,0 +1,101 @@
+// Harbor for TV: a Compose for TV home screen for Android TV and Google TV.
+//
+// It ships under the same application ID as the phone app, so it can be uploaded to the same Play listing on the
+// Android TV form-factor track (Play keeps the two apart through the required android.software.leanback feature).
+// It shares Firebase, the account, sync groups and sync-core with the phone app. TVs sync only with each other:
+// favorites, the order of the app list, hidden apps, TV settings and the group's wallpaper photo, never a phone layout.
+//
+// Build: ./gradlew :tv:assembleDebug (or :tv:assembleRelease / :tv:bundleRelease with keystore.properties).
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+final def firebaseValue = rootProject.ext.harborFirebaseValue
+
+android {
+    namespace "com.ilieinc.harborlauncher.tv"
+
+    defaultConfig {
+        applicationId "com.ilieinc.harborlauncher"
+        // Every APK or bundle uploaded to one Play listing needs its own versionCode. The phone app uses
+        // 1_7xx_xxx_xxx (see the root build.gradle); the TV app takes the same number 100_000_000 lower, so the two
+        // never collide and a TV build of a release is easy to match with its phone build.
+        versionCode rootProject.ext.harborVersionCode - 100_000_000
+        versionName rootProject.ext.harborVersionName
+
+        buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseValue('apiKey')}\""
+        buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appId')}\""
+        buildConfigField "String", "FIREBASE_PROJECT_ID", "\"${firebaseValue('projectId')}\""
+        buildConfigField "String", "FIREBASE_WEB_CLIENT_ID", "\"${firebaseValue('webClientId')}\""
+    }
+
+    buildFeatures {
+        buildConfig true
+        compose true
+        resValues true
+    }
+
+    def keystoreFile = rootProject.file("keystore.properties")
+    if (keystoreFile.exists()) {
+        def keystoreProperties = new Properties()
+        keystoreFile.withInputStream { keystoreProperties.load(it) }
+        signingConfigs {
+            release {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            applicationIdSuffix ".debug"
+            resValue("string", "tv_app_name", "Harbor TV (Debug)")
+            if (firebaseValue('appIdDebug')) {
+                buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appIdDebug')}\""
+            }
+        }
+        release {
+            // Same key as the phone app (Play App Signing re-signs both with the app's key).
+            signingConfig keystoreFile.exists() ? signingConfigs.release : signingConfigs.debug
+            resValue("string", "tv_app_name", "Harbor")
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("Harbor-TV.${output.versionName.get()}.${variant.buildType}.apk")
+        }
+    }
+}
+
+dependencies {
+    implementation project(':sync-core')
+
+    implementation platform(libs.compose.bom)
+    implementation libs.compose.foundation
+    implementation libs.compose.ui
+    implementation libs.compose.ui.graphics
+    implementation libs.compose.material.icons
+    implementation libs.androidx.tv.material
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.lifecycle.viewmodel.compose
+    implementation libs.kotlinx.coroutines.android
+
+    implementation platform(libs.firebase.bom)
+    implementation libs.firebase.auth
+    implementation libs.firebase.firestore
+    implementation libs.androidx.credentials
+    implementation libs.androidx.credentials.play.services.auth
+    implementation libs.google.googleid
+}

@@ -11,6 +11,8 @@ groups. **Full context, decisions, status and next steps: `claude-project/PROJEC
 - `launcher/src/com/ilieinc/harborlauncher/sync/`: Android sync code (`CloudSyncManager`, `CloudStore`, `AuthManager`,
   `CloudBackup`, ...).
 - `launcher/src/com/ilieinc/harborlauncher/ui/preferences/destinations/CloudSyncPreferences.kt`: the Cloud sync settings screen.
+- `tv/`: Harbor for TV, a Compose for TV launcher on the same account and groups (see `claude-project/HARBOR_TV.md`).
+  Its pure logic (TV state, merge, phone look) is in sync-core `com.ilieinc.harborlauncher.tv.core`.
 - `firebase/firestore.rules`: security rules. Update them together with any change to the Firestore layout.
 
 ## Build and test
@@ -19,6 +21,7 @@ groups. **Full context, decisions, status and next steps: `claude-project/PROJEC
 bash claude-project/setup-android-sdk.sh     # SDK, submodule, local.properties, Maven Central mirror
 ./gradlew :sync-core:test
 ./gradlew assembleLawnWithQuickstepHarborDebug
+./gradlew :tv:assembleDebug                  # Harbor for TV
 ```
 
 - Needs JDK 21 and the Android SDK packages `platforms;android-37.2` and `build-tools;37.0.0` (install commands are

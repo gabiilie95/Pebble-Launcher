@@ -1,0 +1,146 @@
+package com.ilieinc.harborlauncher.tv.core
+
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class TvStateTest {
+    @Test
+    fun roundTripsThroughAMap() {
+        val state = TvState(
+            revision = 4,
+            updatedAtMs = 99,
+            deviceId = "tv1",
+            deviceName = "Living room",
+            favorites = listOf("com.netflix.ninja", "com.google.android.youtube.tv"),
+            order = listOf("com.plexapp.android"),
+            hidden = listOf("com.example.ads"),
+            settings = TvSettings(showAppNames = false, clock = TvClock.H24, accent = "custom|#FF0080", wallpaperDim = 50, background = TvBackgrounds.PHOTO),
+        )
+        assertEquals(state, TvState.fromMap(state.toMap()))
+    }
+
+    @Test
+    fun dropsInvalidEntriesAndNewerSchemas() {
+        val map = TvState(revision = 1).toMap() + mapOf(TvState.FAVORITES to listOf("ok.app", "not a package", 7, "ok.app"))
+        assertEquals(listOf("ok.app"), TvState.fromMap(map)!!.favorites)
+        assertNull(TvState.fromMap(TvState(revision = 1).toMap() + (TvState.SCHEMA to 99L)))
+        assertNull(TvState.fromMap(mapOf("favorites" to listOf("a.b"))))
+    }
+
+    @Test
+    fun settingsFallBackToDefaults() {
+        val s = TvSettings.fromMap(mapOf(TvSettings.ACCENT to "purple", TvSettings.WALLPAPER_DIM to 400L, TvSettings.CLOCK to "13h", TvSettings.BACKGROUND to "lava"))
+        assertEquals(TvBackgrounds.DEFAULT, s.background)
+        assertEquals(TvSettings.DEFAULT_ACCENT, s.accent)
+        assertEquals(TvSettings.MAX_DIM, s.wallpaperDim)
+        assertEquals(TvClock.SYSTEM, s.clock)
+    }
+
+    @Test
+    fun accentColors() {
+        assertEquals(0xFFFF0080, AccentColor.argb("custom|#FF0080"))
+        assertEquals(0x80FF0080, AccentColor.argb("custom|#80FF0080"))
+        assertNull(AccentColor.argb("system_accent"))
+        assertEquals("custom|#FF0080", AccentColor.custom(0xFFFF0080))
+        assertFalse(AccentColor.isValid("custom|red"))
+    }
+}
+
+class TvMergeTest {
+    @Test
+    fun orderedMergeKeepsBothSidesChanges() {
+        val base = listOf("a", "b", "c")
+        val local = listOf("a", "b", "c", "d") // added d
+        val remote = listOf("b", "c") // removed a
+        assertEquals(listOf("b", "c", "d"), OrderedMerge.merge(base, local, remote))
+    }
+
+    @Test
+    fun orderedMergeAppliesALocalMoveOnTopOfRemoteAdditions() {
+        val base = listOf("a", "b", "c")
+        val local = listOf("c", "a", "b") // moved c to the front
+        val remote = listOf("a", "b", "c", "x") // added x
+        assertEquals(listOf("c", "a", "b", "x"), OrderedMerge.merge(base, local, remote))
+    }
+
+    @Test
+    fun orderedMergeLetsARemoteRemovalWinOverALocalMove() {
+        val base = listOf("a", "b", "c")
+        val local = listOf("c", "a", "b")
+        val remote = listOf("a", "b")
+        assertEquals(listOf("a", "b"), OrderedMerge.merge(base, local, remote))
+    }
+
+    @Test
+    fun orderedMergeNeverDuplicatesOrInventsItems() {
+        val rnd = Random(7)
+        val pool = (0 until 12).map { "p$it" }
+        repeat(2000) {
+            val base = pool.shuffled(rnd).take(rnd.nextInt(0, 10))
+            val local = (base + pool.shuffled(rnd).take(rnd.nextInt(0, 3))).shuffled(rnd).take(rnd.nextInt(0, 12)).distinct()
+            val remote = (base + pool.shuffled(rnd).take(rnd.nextInt(0, 3))).shuffled(rnd).take(rnd.nextInt(0, 12)).distinct()
+            val merged = OrderedMerge.merge(base, local, remote)
+            assertEquals(merged.distinct(), merged)
+            assertTrue(merged.all { it in local || it in remote })
+            // Added on one side and untouched on the other: kept.
+            for (item in local) if (item !in base && item !in remote) assertTrue(item in merged)
+            for (item in remote) if (item !in base && item !in local) assertTrue(item in merged)
+            // Removed on one side, never re-added: gone.
+            for (item in base) if (item !in local || item !in remote) assertFalse(item in merged)
+        }
+    }
+
+    @Test
+    fun settingsMergePerField() {
+        val base = TvSettings()
+        val local = base.copy(showAppNames = false)
+        val remote = base.copy(clock = TvClock.H24)
+        assertEquals(base.copy(showAppNames = false, clock = TvClock.H24), TvMerge.mergeSettings(base, local, remote))
+    }
+
+    @Test
+    fun hiddenMerge() {
+        assertEquals(listOf("b", "c"), SetMerge.merge(listOf("a", "b"), listOf("b", "c"), listOf("a", "b")))
+    }
+
+    @Test
+    fun mergeWithoutBaseIsAUnion() {
+        val local = TvState(favorites = listOf("a", "b"))
+        val remote = TvState(revision = 3, favorites = listOf("c"))
+        val merged = TvMerge.merge(null, local, remote)
+        assertEquals(3, merged.revision)
+        assertEquals(setOf("a", "b", "c"), merged.favorites.toSet())
+    }
+}
+
+class TvArrangementTest {
+    private val apps = listOf(TvApp("z.tube", "Tube"), TvApp("a.flix", "Flix"), TvApp("m.plex", "plex"), TvApp("h.hidden", "Ads"))
+
+    @Test
+    fun arrangesFavoritesOrderAndHidden() {
+        val state = TvState(favorites = listOf("m.plex", "gone.app", "z.tube"), order = listOf("z.tube"), hidden = listOf("h.hidden"))
+        val rows = TvArrangement.arrange(apps, state)
+        assertEquals(listOf("m.plex", "z.tube"), rows.favorites.map { it.packageName })
+        assertEquals(listOf("z.tube", "a.flix", "m.plex"), rows.apps.map { it.packageName })
+    }
+
+    @Test
+    fun moveAndToggle() {
+        assertEquals(listOf("b", "a", "c"), TvArrangement.move(emptyList(), listOf("a", "b", "c"), "a", 1))
+        assertEquals(emptyList(), TvArrangement.move(emptyList(), listOf("a", "b", "c"), "a", -1))
+        // "x" is a favorite installed only on another TV: it stays, in place.
+        assertEquals(listOf("x", "b", "a"), TvArrangement.move(listOf("x", "a", "b"), listOf("a", "b"), "a", 1))
+        assertEquals(listOf("b", "a", "x"), TvArrangement.move(listOf("a", "x", "b"), listOf("a", "b"), "b", -1))
+        assertEquals(listOf("c", "a", "b"), TvArrangement.move(emptyList(), listOf("a", "b", "c"), "c", -5))
+        val s = TvArrangement.toggleFavorite(TvState(), "a.b")
+        assertEquals(listOf("a.b"), s.favorites)
+        assertEquals(emptyList(), TvArrangement.toggleFavorite(s, "a.b").favorites)
+        val hidden = TvArrangement.setHidden(s, "a.b", true)
+        assertEquals(listOf("a.b"), hidden.hidden)
+        assertEquals(emptyList(), hidden.favorites)
+    }
+}
