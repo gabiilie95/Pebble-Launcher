@@ -1,0 +1,344 @@
+package com.ilieinc.harborlauncher.tv.ui
+
+import android.graphics.Bitmap
+import android.os.Build
+import android.text.format.DateFormat
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Border
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
+import com.ilieinc.harborlauncher.tv.R
+import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
+import com.ilieinc.harborlauncher.tv.core.TvClock
+import com.ilieinc.harborlauncher.tv.core.TvSettings
+import java.util.Date
+import kotlinx.coroutines.delay
+
+/** Which row an app being moved is in. */
+enum class HomeRow { FAVORITES, APPS }
+
+data class MoveTarget(val row: HomeRow, val packageName: String)
+
+/**
+ * Harbor's TV home screen: the clock over the wallpaper, a row of large favorites, and every app below in a grid.
+ * Its own design for the couch, not the phone's grid: big focus targets, one press to open, hold OK for options.
+ */
+@Composable
+fun HomeScreen(
+    favorites: List<LaunchableApp>,
+    apps: List<LaunchableApp>,
+    settings: TvSettings,
+    moving: MoveTarget?,
+    onOpen: (LaunchableApp) -> Unit,
+    onOptions: (LaunchableApp, HomeRow) -> Unit,
+    onMove: (MoveTarget, Int) -> Unit,
+    onFinishMove: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+) {
+    val favoriteFocus = remember { HashMap<String, FocusRequester>() }
+    val appFocus = remember { HashMap<String, FocusRequester>() }
+    fun requester(row: HomeRow, pkg: String) = (if (row == HomeRow.FAVORITES) favoriteFocus else appFocus).getOrPut(pkg) { FocusRequester() }
+
+    // Keeps focus on the app being moved as it changes rows of the grid.
+    LaunchedEffect(moving, favorites, apps) {
+        val target = moving ?: return@LaunchedEffect
+        delay(16)
+        runCatching { requester(target.row, target.packageName).requestFocus() }
+    }
+
+    Box(modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .onPreviewKeyEvent { event ->
+                    val target = moving ?: return@onPreviewKeyEvent false
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
+                    val step = if (target.row == HomeRow.APPS) GRID_COLUMNS else 0
+                    when (event.key) {
+                        Key.DirectionLeft -> onMove(target, -1)
+                        Key.DirectionRight -> onMove(target, 1)
+                        Key.DirectionUp -> if (step > 0) onMove(target, -step)
+                        Key.DirectionDown -> if (step > 0) onMove(target, step)
+                        Key.Enter, Key.DirectionCenter, Key.NumPadEnter, Key.Back, Key.Escape -> onFinishMove()
+                        else -> return@onPreviewKeyEvent false
+                    }
+                    true
+                },
+            contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 36.dp, bottom = 48.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp),
+        ) {
+            item(key = "top") { TopBar(settings, onOpenSettings) }
+            item(key = "favorites-title") { SectionTitle(stringResource(R.string.tv_favorites)) }
+            item(key = "favorites") {
+                if (favorites.isEmpty()) {
+                    Text(
+                        stringResource(R.string.tv_favorites_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White.copy(alpha = 0.8f),
+                        modifier = Modifier.padding(vertical = 24.dp),
+                    )
+                } else {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+                    ) {
+                        items(favorites, key = { it.packageName }) { app ->
+                            AppCard(
+                                app = app,
+                                width = 248.dp,
+                                showName = settings.showAppNames,
+                                moving = moving?.row == HomeRow.FAVORITES && moving.packageName == app.packageName,
+                                onClick = { onOpen(app) },
+                                onLongClick = { onOptions(app, HomeRow.FAVORITES) },
+                                modifier = Modifier.focusRequester(requester(HomeRow.FAVORITES, app.packageName)),
+                            )
+                        }
+                    }
+                }
+            }
+            item(key = "apps-title") { SectionTitle(stringResource(R.string.tv_apps)) }
+            val rows = apps.chunked(GRID_COLUMNS)
+            items(rows, key = { row -> "apps-" + row.first().packageName }) { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth()) {
+                    for (app in row) {
+                        AppCard(
+                            app = app,
+                            width = null,
+                            showName = settings.showAppNames,
+                            moving = moving?.row == HomeRow.APPS && moving.packageName == app.packageName,
+                            onClick = { onOpen(app) },
+                            onLongClick = { onOptions(app, HomeRow.APPS) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .focusRequester(requester(HomeRow.APPS, app.packageName)),
+                        )
+                    }
+                    repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+const val GRID_COLUMNS = 6
+
+/** The built-in backgrounds: gradients that go with any accent colour. */
+private fun backgroundColors(key: String, accent: Color, base: Color): List<Color> = when (key) {
+    "dusk" -> listOf(Color(0xFF5B3A8C), Color(0xFF2A1F4E), Color(0xFF0E0B1A))
+    "forest" -> listOf(Color(0xFF2F6B4F), Color(0xFF173828), Color(0xFF0A1510))
+    "ember" -> listOf(Color(0xFFB0532F), Color(0xFF5A2418), Color(0xFF1A0C08))
+    "graphite" -> listOf(Color(0xFF4A5157), Color(0xFF23282C), Color(0xFF0E1113))
+    else -> listOf(accent.copy(alpha = 0.55f), HarborDeep, base)
+}
+
+/** The wallpaper photo (or a built-in gradient), darkened and blurred as set, behind every screen. */
+@Composable
+fun Backdrop(wallpaper: Bitmap?, settings: TvSettings, modifier: Modifier = Modifier) {
+    val background = MaterialTheme.colorScheme.background
+    val primary = MaterialTheme.colorScheme.primary
+    Box(modifier.fillMaxSize()) {
+        if (wallpaper != null) {
+            val image = remember(wallpaper) { wallpaper.asImageBitmap() }
+            Image(
+                bitmap = image,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (settings.wallpaperBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(28.dp) else Modifier),
+            )
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = settings.wallpaperDim / 100f)))
+        } else {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Brush.linearGradient(backgroundColors(settings.background, primary, background))),
+            )
+        }
+        // Keeps the rows readable over any wallpaper.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color.Black.copy(alpha = 0.25f), 1f to Color.Black.copy(alpha = 0.7f))),
+        )
+    }
+}
+
+@Composable
+private fun TopBar(settings: TvSettings, onOpenSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            if (settings.clock != TvClock.HIDDEN) Clock(settings.clock)
+        }
+        IconSurface(Icons.Rounded.Settings, stringResource(R.string.tv_settings), onOpenSettings)
+    }
+}
+
+@Composable
+private fun Clock(style: TvClock, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(Date()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = Date()
+            delay(1_000L - System.currentTimeMillis() % 1_000L)
+        }
+    }
+    val is24 = when (style) {
+        TvClock.H12 -> false
+        TvClock.H24 -> true
+        else -> DateFormat.is24HourFormat(context)
+    }
+    val time = DateFormat.format(if (is24) "HH:mm" else "h:mm", now).toString()
+    val date = DateFormat.format(DateFormat.getBestDateTimePattern(java.util.Locale.getDefault(), "EEEEMMMMd"), now).toString()
+    Column(modifier) {
+        Text(time, color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Light)
+        Text(date, color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.titleMedium)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Medium)
+}
+
+@Composable
+fun IconSurface(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.size(52.dp),
+        shape = ClickableSurfaceDefaults.shape(shape = RoundedCornerShape(50)),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Black.copy(alpha = 0.3f),
+            contentColor = Color.White,
+            focusedContainerColor = MaterialTheme.colorScheme.primary,
+            focusedContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+    ) {
+        Image(
+            painter = rememberVectorPainter(icon),
+            contentDescription = description,
+            colorFilter = ColorFilter.tint(LocalContentColor.current),
+            modifier = Modifier.align(Alignment.Center).size(28.dp),
+        )
+    }
+}
+
+/** One app: its TV banner, or its icon on a tinted card for apps without one. */
+@Composable
+fun AppCard(
+    app: LaunchableApp,
+    width: Dp?,
+    showName: Boolean,
+    moving: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.then(if (width != null) Modifier.width(width) else Modifier)) {
+        Surface(
+            onClick = onClick,
+            onLongClick = onLongClick,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            shape = ClickableSurfaceDefaults.shape(shape = shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = if (moving) 1.12f else 1.08f),
+            border = ClickableSurfaceDefaults.border(
+                border = if (moving) Border(BorderStroke(3.dp, accent), shape = shape) else Border.None,
+                focusedBorder = Border(BorderStroke(if (moving) 4.dp else 3.dp, if (moving) Color.White else accent), shape = shape),
+            ),
+        ) {
+            val banner = app.banner
+            if (banner != null) {
+                Image(bitmap = banner, contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.35f), MaterialTheme.colorScheme.surfaceVariant))),
+                ) {
+                    Image(
+                        bitmap = app.icon,
+                        contentDescription = app.label,
+                        modifier = Modifier.align(Alignment.Center).fillMaxSize(0.5f).aspectRatio(1f),
+                    )
+                }
+            }
+        }
+        if (showName) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                app.label,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 2.dp),
+            )
+        }
+    }
+}

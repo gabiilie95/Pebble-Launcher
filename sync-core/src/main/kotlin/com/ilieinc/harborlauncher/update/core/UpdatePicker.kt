@@ -100,6 +100,7 @@ data class ReleaseVersion(val major: Int, val minor: Int, val patch: Int, val su
 
 object UpdatePicker {
     const val DEV_TAG = "dev-latest"
+    const val TV_APK_PREFIX = "HarborTV"
     private const val FEED_APK_PREFIX = FeedPicker.ASSET_PREFIX
 
     private val DEV_RUN = Regex("""^Harbor-dev-(\d+)-""")
@@ -126,9 +127,14 @@ object UpdatePicker {
         return UpdateCandidate(dev, asset, label)
     }
 
-    /** The launcher APK of a release; releases also carry the Harbor Feed companion APK (`HarborFeed-*.apk`). */
+    /**
+     * The launcher APK of a release; releases also carry the Harbor Feed companion APK (`HarborFeed-*.apk`). Harbor
+     * for TV (`HarborTV-*.apk`, same package and key) is published in its own `tv-*` releases, and skipped here too.
+     */
     private fun launcherApk(assets: List<ReleaseAsset>): ReleaseAsset? = assets.firstOrNull {
-        it.name.endsWith(".apk", ignoreCase = true) && !it.name.startsWith(FEED_APK_PREFIX, ignoreCase = true)
+        it.name.endsWith(".apk", ignoreCase = true) &&
+            !it.name.startsWith(FEED_APK_PREFIX, ignoreCase = true) &&
+            !it.name.startsWith(TV_APK_PREFIX, ignoreCase = true)
     }
 
     private fun pickRelease(releases: List<ReleaseInfo>, installed: InstalledBuild, includePrereleases: Boolean): UpdateCandidate? {

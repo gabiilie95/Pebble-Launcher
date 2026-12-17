@@ -11,6 +11,9 @@ enum class FormFactor(val storageKey: String) {
     PHONE("phone"),
     FOLDABLE("foldable"),
     TABLET("tablet"),
+
+    /** Harbor for TV (the `tv` module). TV groups sync favorites and app order, not a home screen grid. */
+    TV("tv"),
     UNKNOWN("unknown"),
     ;
 
@@ -26,6 +29,7 @@ object GroupAdvice {
         FormFactor.PHONE -> "Phones"
         FormFactor.FOLDABLE -> "Foldables"
         FormFactor.TABLET -> "Tablets"
+        FormFactor.TV -> "TVs"
         FormFactor.UNKNOWN -> "My devices"
     }
 

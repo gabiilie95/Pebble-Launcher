@@ -8,6 +8,8 @@ rules_version = '2';
 //   users/{uid}/groups/{groupId}/state/current/chunks/{n}   the layout bytes, split to fit the 1 MiB limit
 //   users/{uid}/groups/{groupId}/wallpaper/current     the group's shared wallpaper (home and lock screen)
 //   users/{uid}/groups/{groupId}/wallpaper/current/chunks/{sha}-{n}   its image bytes, split like the layout
+//   users/{uid}/groups/{groupId}/tv/current            Harbor for TV: the group's favorites, app order, hidden apps
+//                                                      and TV settings (sync-core TvState)
 //   users/{uid}/backups/{backupId}                     a cloud backup (restore point) of one device's layout
 //   users/{uid}/backups/{backupId}/chunks/{n}          its bytes, split the same way
 service cloud.firestore {
@@ -92,6 +94,31 @@ service cloud.firestore {
               && request.resource.data.data is bytes
               && request.resource.data.data.size() <= 900000;
           }
+        }
+
+        // Harbor for TV. TV groups share favorites, the order of the app list, hidden apps and the TV
+        // settings in one small document. Every write must build on the revision it read.
+        match /tv/{docId} {
+          allow read, delete: if isOwner(uid);
+          allow create, update: if isOwner(uid)
+            && docId == 'current'
+            && request.resource.data.keys().hasOnly([
+              'revision', 'updatedAtMs', 'deviceId', 'deviceName', 'schema',
+              'favorites', 'order', 'hidden', 'settings'
+            ])
+            && request.resource.data.revision is int
+            && request.resource.data.revision == (resource == null ? 1 : resource.data.revision + 1)
+            && request.resource.data.deviceId is string
+            && request.resource.data.deviceName is string
+            && request.resource.data.deviceName.size() <= 120
+            && request.resource.data.favorites is list
+            && request.resource.data.favorites.size() <= 500
+            && request.resource.data.order is list
+            && request.resource.data.order.size() <= 500
+            && request.resource.data.hidden is list
+            && request.resource.data.hidden.size() <= 500
+            && request.resource.data.settings is map
+            && request.resource.data.settings.size() <= 20;
         }
       }
 

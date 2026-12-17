@@ -113,7 +113,8 @@ jobs:
           if [ "$IS_TAG" = "true" ]; then
             # The in-app updater compares this tag with newer releases.
             export HARBOR_RELEASE_TAG="$TAG"
-            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease bundleLawnWithQuickstepPlayRelease
+            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease bundleLawnWithQuickstepPlayRelease \
+              :tv:assembleRelease :tv:bundleRelease
             src=build/outputs/apk/lawnWithQuickstepHarbor/release
             name="Harbor-${TAG}.apk"
             # Signed with the same key as the launcher, which Harbor checks before using it.
@@ -123,8 +124,15 @@ jobs:
             # The Play build, signed with the same key (upload it to Play App Signing; see claude-project/PLAY_RELEASE.md).
             cp build/outputs/bundle/lawnWithQuickstepPlayRelease/*.aab "out/Harbor-${TAG}-play.aab"
             echo "PLAY_AAB=out/Harbor-${TAG}-play.aab" >> "$GITHUB_ENV"
+            # [Harbor] Harbor for TV (tv/). Same application ID and key; published in its own tv-<tag> release so the
+            # phone app's updater (which reads v* tags and dev-latest) can never pick the TV APK.
+            mkdir -p tv-out
+            cp tv/build/outputs/apk/release/*.apk "tv-out/HarborTV-${TAG}.apk"
+            cp tv/build/outputs/bundle/release/*.aab "tv-out/HarborTV-${TAG}.aab"
           else
-            ./gradlew assembleLawnWithQuickstepHarborDebug
+            ./gradlew assembleLawnWithQuickstepHarborDebug :tv:assembleDebug
+            mkdir -p tv-out
+            cp tv/build/outputs/apk/debug/*.apk "tv-out/HarborTV-dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
             src=build/outputs/apk/lawnWithQuickstepHarbor/debug
             name="Harbor-dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
           fi
@@ -144,6 +152,11 @@ jobs:
           gh release create dev-latest "out/$APK_NAME" --prerelease --target "$GITHUB_SHA" \
             --title "Harbor dev build ${GITHUB_RUN_NUMBER}" \
             --notes "Latest debug build of \`dev\` at ${GITHUB_SHA::7}. Installs as com.ilieinc.harborlauncher.debug next to a release build."
+          # [Harbor] Harbor for TV's debug build, in its own release (see the Build APK step).
+          gh release delete tv-dev-latest -y --cleanup-tag || true
+          gh release create tv-dev-latest tv-out/*.apk --prerelease --target "$GITHUB_SHA" \
+            --title "Harbor for TV dev build ${GITHUB_RUN_NUMBER}" \
+            --notes "Latest debug build of Harbor for TV from \`dev\` at ${GITHUB_SHA::7}. Install it on an Android TV or Google TV device."
       - name: Publish release
         if: env.IS_TAG == 'true'
         env:
@@ -156,6 +169,13 @@ jobs:
           else
             # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
             gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
+          fi
+          # [Harbor] Harbor for TV, in its own release (see the Build APK step).
+          if gh release view "tv-$TAG" >/dev/null 2>&1; then
+            gh release upload "tv-$TAG" tv-out/* --clobber
+          else
+            gh release create "tv-$TAG" tv-out/* $pre --target "$GITHUB_SHA" --title "Harbor for TV $TAG" \
+              --notes "Harbor for TV, built from the same commit as [Harbor $TAG](../../releases/tag/$TAG). Install the APK on an Android TV or Google TV device; the .aab is for the Play Console's Android TV track."
           fi
       # [Harbor] Upload the Play bundle to the internal testing track. Runs after the GitHub release exists, so a
       # Play failure never holds back the GitHub release.

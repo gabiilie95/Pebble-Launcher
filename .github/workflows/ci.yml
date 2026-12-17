@@ -40,6 +40,26 @@ jobs:
             build/outputs/apk/**/*.apk
             build/outputs/bundle/**/*.aab
 
+  # [Harbor] Harbor for TV (tv/), release build with R8.
+  build-tv-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Build TV APK
+        run: ./gradlew :tv:assembleRelease
+      - name: Upload artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: harbor-tv-release
+          path: tv/build/outputs/apk/**/*.apk
+
   check-style:
     runs-on: ubuntu-latest
     steps:
@@ -57,6 +77,7 @@ jobs:
   final-status:
     needs:
       - build-debug-apk
+      - build-tv-apk
       - check-style
     runs-on: ubuntu-slim
     if: always()

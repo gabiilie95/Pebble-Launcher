@@ -222,7 +222,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
 
     // ------------------------------------------------------------------ cleanup
 
-    /** Removes a group's synced layout and wallpaper (metadata and chunks). The group document itself is removed via [persist]. */
+    /** Removes a group's synced layout, wallpaper (metadata and chunks) and TV state. The group document itself is removed via [persist]. */
     suspend fun deleteGroupData(uid: String, groupId: String) {
         val chunkDocs = chunks(uid, groupId).get().await().documents
         for (part in chunkDocs.chunked(400)) {
@@ -233,6 +233,9 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         stateDoc(uid, groupId).delete().await()
         // The group's shared wallpaper lives next to its layout.
         WallpaperStore(db).deleteGroupData(uid, groupId)
+        // So do the favorites and settings of Harbor for TV, when TVs used the group. Best effort: rules published
+        // before Harbor for TV deny any access to it.
+        runCatching { groups(uid).document(groupId).collection(TV).document(CURRENT).delete().await() }
     }
 
     /** Deletes everything this account has in the cloud: all groups' layouts and wallpapers, groups, and device records. */
@@ -247,6 +250,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         const val GROUPS = "groups"
         const val DEVICES = "devices"
         const val STATE = "state"
+        const val TV = "tv"
         const val CURRENT = "current"
         const val CHUNKS = "chunks"
         const val INDEX = "i"

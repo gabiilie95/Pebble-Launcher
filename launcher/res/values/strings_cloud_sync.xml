@@ -133,6 +133,7 @@
     <string name="cloud_sync_form_factor_phone">Phone</string>
     <string name="cloud_sync_form_factor_foldable">Foldable</string>
     <string name="cloud_sync_form_factor_tablet">Tablet</string>
+    <string name="cloud_sync_form_factor_tv">TV</string>
     <string name="cloud_sync_form_factor_unknown">Device</string>
 
     <!-- Choosing a group -->
@@ -149,6 +150,7 @@
     <string name="cloud_sync_form_factor_phones">phones</string>
     <string name="cloud_sync_form_factor_foldables">foldables</string>
     <string name="cloud_sync_form_factor_tablets">tablets</string>
+    <string name="cloud_sync_form_factor_tvs">TVs</string>
     <string name="cloud_sync_and">%1$s and %2$s</string>
 
     <!-- Group list and group page -->

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.SyncProblem
 import androidx.compose.material.icons.rounded.TabletAndroid
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -101,6 +102,7 @@ internal fun formFactorLabel(formFactor: FormFactor): String = stringResource(
         FormFactor.PHONE -> R.string.cloud_sync_form_factor_phone
         FormFactor.FOLDABLE -> R.string.cloud_sync_form_factor_foldable
         FormFactor.TABLET -> R.string.cloud_sync_form_factor_tablet
+        FormFactor.TV -> R.string.cloud_sync_form_factor_tv
         FormFactor.UNKNOWN -> R.string.cloud_sync_form_factor_unknown
     },
 )
@@ -110,6 +112,7 @@ private fun formFactorPlural(formFactor: FormFactor): String = when (formFactor)
     FormFactor.PHONE -> stringResource(R.string.cloud_sync_form_factor_phones)
     FormFactor.FOLDABLE -> stringResource(R.string.cloud_sync_form_factor_foldables)
     FormFactor.TABLET -> stringResource(R.string.cloud_sync_form_factor_tablets)
+    FormFactor.TV -> stringResource(R.string.cloud_sync_form_factor_tvs)
     FormFactor.UNKNOWN -> ""
 }
 
@@ -128,6 +131,7 @@ internal fun formFactorIcon(formFactor: FormFactor): ImageVector = when (formFac
     FormFactor.PHONE -> Icons.Rounded.Smartphone
     FormFactor.FOLDABLE -> Icons.Rounded.DevicesFold
     FormFactor.TABLET -> Icons.Rounded.TabletAndroid
+    FormFactor.TV -> Icons.Rounded.Tv
     FormFactor.UNKNOWN -> Icons.Rounded.Devices
 }
 
