@@ -48,7 +48,7 @@ fun ChoiceDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit, ke
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.width(460.dp),
+            modifier = Modifier.width(460.dp).freshSelect(),
             shape = RoundedCornerShape(24.dp),
             colors = androidx.tv.material3.SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
         ) {

@@ -111,6 +111,7 @@ fun SettingsScreen(
 
                 TvAuthState.SignedOut -> {
                     item { Row(stringResource(R.string.tv_sign_in_google), modifier = Modifier.focusRequester(first), onClick = actions::signInWithGoogle) }
+                    status.error?.let { reason -> item { Note(reason) } }
                     item { Row(stringResource(R.string.tv_sign_in_email), onClick = actions::signInWithEmail) }
                 }
 

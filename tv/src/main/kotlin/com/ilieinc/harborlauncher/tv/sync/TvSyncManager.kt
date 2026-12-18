@@ -1,6 +1,5 @@
 package com.ilieinc.harborlauncher.tv.sync
 
-import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -17,11 +16,13 @@ import com.ilieinc.harborlauncher.sync.core.GroupResult
 import com.ilieinc.harborlauncher.sync.core.GroupRules
 import com.ilieinc.harborlauncher.sync.core.WallpaperContent
 import com.ilieinc.harborlauncher.tv.apps.InstalledApps
+import com.ilieinc.harborlauncher.tv.core.ServerUrl
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvCatalog
 import com.ilieinc.harborlauncher.tv.core.TvMerge
 import com.ilieinc.harborlauncher.tv.core.TvSettings
 import com.ilieinc.harborlauncher.tv.core.TvState
+import com.ilieinc.harborlauncher.tv.media.MediaServers
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -56,7 +57,7 @@ data class TvSyncStatus(
  *
  * Everything works signed out too: the state is then just kept on this TV.
  */
-class TvSyncManager(context: Context, private val apps: InstalledApps) {
+class TvSyncManager(context: Context, private val apps: InstalledApps, private val media: MediaServers) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val local = TvLocalStore(appContext)
@@ -132,6 +133,13 @@ class TvSyncManager(context: Context, private val apps: InstalledApps) {
         }
     }
 
+    fun rememberServer(jellyfin: Boolean, address: String) {
+        val link = ServerUrl.shareable(address) ?: return
+        val group = _account.value?.groupOf(deviceId) ?: return
+        if (uid == null || local.baseOwner != "$uid/${group.id}") return
+        editSettings { if (jellyfin) it.copy(jellyfinUrl = link) else it.copy(seerrUrl = link) }
+    }
+
     fun editSettings(transform: (TvSettings) -> TvSettings) = edit { it.copy(settings = transform(it.settings)) }
 
     // ------------------------------------------------------------------ account and groups
@@ -154,10 +162,6 @@ class TvSyncManager(context: Context, private val apps: InstalledApps) {
         }
     }
 
-    fun signInWithGoogle(activity: Activity, onError: (String) -> Unit) {
-        scope.launch { auth.signInWithGoogle(activity).onFailure { e -> TvAuth.describe(e)?.let(onError) } }
-    }
-
     fun signInWithEmail(email: String, password: String, create: Boolean, onDone: (String?) -> Unit) {
         scope.launch {
             val result = if (create) auth.createAccount(email, password) else auth.signInWithEmail(email, password)
@@ -166,7 +170,7 @@ class TvSyncManager(context: Context, private val apps: InstalledApps) {
     }
 
     fun signOut() {
-        auth.signOut()
+        scope.launch { auth.signOut() }
         _account.value = null
         resetGroup()
     }
@@ -175,7 +179,8 @@ class TvSyncManager(context: Context, private val apps: InstalledApps) {
         stopListening()
         local.base = null
         local.baseOwner = null
-        val layout = _state.value.copy(appLabels = emptyMap())
+        val settings = _state.value.settings.copy(jellyfinUrl = null, seerrUrl = null)
+        val layout = _state.value.copy(appLabels = emptyMap(), settings = settings)
         local.state = layout
         _state.value = layout
     }
@@ -236,7 +241,13 @@ class TvSyncManager(context: Context, private val apps: InstalledApps) {
             val mine = _state.value
             val layout = if (remote == null) mine else TvMerge.merge(local.base, mine, remote)
             val installed = TvCatalog.read(apps.apps.value.associate { it.packageName to it.label })
-            val merged = layout.copy(appLabels = TvCatalog.combine(layout.appLabels, installed))
+            // Seed missing links from an existing local connection. A remote change must never
+            // retarget an authenticated session or get overwritten by the old session on refresh.
+            val suggestions = layout.settings.copy(
+                jellyfinUrl = layout.settings.jellyfinUrl ?: ServerUrl.shareable(media.jellyfin.value?.baseUrl),
+                seerrUrl = layout.settings.seerrUrl ?: ServerUrl.shareable(media.seerr.value?.baseUrl),
+            )
+            val merged = layout.copy(settings = suggestions, appLabels = TvCatalog.combine(layout.appLabels, installed))
             if (remote != null && merged.content == remote.content) {
                 adopt(remote, sent = mine)
                 return

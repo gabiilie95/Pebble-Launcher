@@ -38,6 +38,7 @@ import com.ilieinc.harborlauncher.tv.core.WatchNextRules
 import com.ilieinc.harborlauncher.tv.home.HomeButtonService
 import com.ilieinc.harborlauncher.tv.media.JellyfinItem
 import com.ilieinc.harborlauncher.tv.media.SeerrLists
+import com.ilieinc.harborlauncher.tv.sync.TvAuth
 import com.ilieinc.harborlauncher.tv.sync.TvAuthState
 import kotlinx.coroutines.launch
 
@@ -118,6 +119,16 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
     var popup by remember { mutableStateOf<Popup?>(null) }
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
+    var signingIn by remember { mutableStateOf(false) }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        scope.launch {
+            try {
+                result.data?.let { data -> sync.auth.finishChooser(data).onFailure { message = TvAuth.describe(it) } }
+            } finally {
+                signingIn = false
+            }
+        }
+    }
     val listState = rememberLazyListState()
     val noPicker = stringResource(R.string.tv_background_no_picker)
     val askWatchNext = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.watchNext.refresh() }
@@ -131,10 +142,15 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
         moving = null
         listState.animateScrollToItem(0)
     }
-    LaunchedEffect(auth) { if (auth is TvAuthState.SignedIn && popup == Popup.EmailSignIn) popup = null }
+    LaunchedEffect(auth) {
+        if (auth is TvAuthState.SignedIn) {
+            message = null
+            if (popup == Popup.EmailSignIn) popup = null
+        }
+    }
 
     val byPackage = remember(installed) { installed.associateBy { it.packageName } }
-    val rows = remember(installed, state) { TvArrangement.arrange(installed.map { it.tvApp }, state) }
+    val rows = remember(installed, state.favorites, state.order, state.hidden, state.appLabels) { TvArrangement.arrange(installed.map { it.tvApp }, state) }
     fun tile(item: TvApp) = byPackage[item.packageName]
         ?: LaunchableApp(item.packageName, item.label, component = null, isTvApp = false, banner = null, icon = null)
     val favorites = remember(rows, byPackage) { rows.favorites.map(::tile) }
@@ -164,13 +180,15 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
     val continueTitle = stringResource(R.string.tv_row_jellyfin_continue)
     val nextUpTitle = stringResource(R.string.tv_row_next_up)
     val trendingTitle = stringResource(R.string.tv_row_trending)
-    val rowsAbove = buildList {
-        val cards = (if (settings.continueWatching) resume.map { jellyfinCard(it, true) } else emptyList()) +
-            continueWatching.map { entry ->
-                MediaCardModel("wn-${entry.id}", entry.posterUri, entry.title, entry.subtitle, entry.progress, onClick = { app.watchNext.open(activity, entry) })
-            }
-        if (cards.isNotEmpty()) add(MediaRow(CONTINUE_ROW, continueTitle, cards))
-        if (nextUp.isNotEmpty()) add(MediaRow("next-up", nextUpTitle, nextUp.map { jellyfinCard(it, false) }))
+    val rowsAbove = remember(settings.continueWatching, resume, continueWatching, nextUp, jellyfin, continueTitle, nextUpTitle) {
+        buildList {
+            val cards = (if (settings.continueWatching) resume.map { jellyfinCard(it, true) } else emptyList()) +
+                continueWatching.map { entry ->
+                    MediaCardModel("wn-${entry.id}", entry.posterUri, entry.title, entry.subtitle, entry.progress, onClick = { app.watchNext.open(activity, entry) })
+                }
+            if (cards.isNotEmpty()) add(MediaRow(CONTINUE_ROW, continueTitle, cards))
+            if (nextUp.isNotEmpty()) add(MediaRow("next-up", nextUpTitle, nextUp.map { jellyfinCard(it, false) }))
+        }
     }
     val latestTitle = stringResource(R.string.tv_row_latest)
     val seerrTitles = mapOf(
@@ -194,13 +212,15 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
             )
         },
     )
-    val rowsBelow = buildList {
-        if (latest.isNotEmpty()) add(MediaRow("latest", latestTitle, latest.map { jellyfinCard(it, false) }))
-        if (seerr != null) {
-            if (trending.isNotEmpty()) add(seerrRow("trending", trendingTitle, trending))
-            for ((list, title) in seerrTitles) {
-                val titles = discover[list].orEmpty()
-                if (titles.isNotEmpty()) add(seerrRow("discover-$list", title, titles))
+    val rowsBelow = remember(latest, latestTitle, jellyfin, seerr, trending, trendingTitle, discover, seerrTitles, statusLabels) {
+        buildList {
+            if (latest.isNotEmpty()) add(MediaRow("latest", latestTitle, latest.map { jellyfinCard(it, false) }))
+            if (seerr != null) {
+                if (trending.isNotEmpty()) add(seerrRow("trending", trendingTitle, trending))
+                for ((list, title) in seerrTitles) {
+                    val titles = discover[list].orEmpty()
+                    if (titles.isNotEmpty()) add(seerrRow("discover-$list", title, titles))
+                }
             }
         }
     }
@@ -267,8 +287,20 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                 homeButtonCommand = HomeButtonService.adbCommand(activity),
                 actions = object : SettingsActions {
                     override fun signInWithGoogle() {
+                        if (signingIn) return
+                        signingIn = true
                         message = null
-                        sync.signInWithGoogle(activity) { message = it }
+                        scope.launch {
+                            var waitingForChooser = false
+                            try {
+                                sync.auth.signInWithGoogle(activity) { intent ->
+                                    chooser.launch(intent)
+                                    waitingForChooser = true
+                                }.onFailure { message = TvAuth.describe(it) }
+                            } finally {
+                                if (!waitingForChooser) signingIn = false
+                            }
+                        }
                     }
 
                     override fun signInWithEmail() {
@@ -392,9 +424,15 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                 onDismiss = { popup = null },
             )
 
-            Popup.JellyfinConnect -> JellyfinConnectDialog(media, quickConnect) { popup = null }
+            Popup.JellyfinConnect -> JellyfinConnectDialog(media, quickConnect, settings.jellyfinUrl) {
+                media.jellyfin.value?.let { sync.rememberServer(true, it.baseUrl) }
+                popup = null
+            }
 
-            Popup.SeerrConnect -> SeerrConnectDialog(media) { popup = null }
+            Popup.SeerrConnect -> SeerrConnectDialog(media, settings.seerrUrl) {
+                media.seerr.value?.let { sync.rememberServer(false, it.baseUrl) }
+                popup = null
+            }
 
             Popup.PlayerPicker -> {
                 val pm = activity.packageManager

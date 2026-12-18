@@ -134,6 +134,9 @@ data class TvSettings(
     val background: String = TvBackgrounds.DEFAULT,
     /** Show the Continue watching row read from the TV's Watch Next list. */
     val continueWatching: Boolean = true,
+    /** Sign-in suggestions only. Neither setting changes a connected session. */
+    val jellyfinUrl: String? = null,
+    val seerrUrl: String? = null,
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         SHOW_APP_NAMES to showAppNames,
@@ -144,7 +147,10 @@ data class TvSettings(
         WALLPAPER_BLUR to wallpaperBlur,
         BACKGROUND to background,
         CONTINUE_WATCHING to continueWatching,
-    )
+    ) + buildMap {
+        ServerUrl.shareable(jellyfinUrl)?.let { put(JELLYFIN_URL, it) }
+        ServerUrl.shareable(seerrUrl)?.let { put(SEERR_URL, it) }
+    }
 
     companion object {
         const val DEFAULT_ACCENT = "default"
@@ -158,6 +164,8 @@ data class TvSettings(
         const val WALLPAPER_BLUR = "wallpaperBlur"
         const val BACKGROUND = "background"
         const val CONTINUE_WATCHING = "continueWatching"
+        const val JELLYFIN_URL = "jellyfinUrl"
+        const val SEERR_URL = "seerrUrl"
 
         /** Reads stored settings; anything missing or invalid keeps its default. */
         fun fromMap(map: Map<*, *>?): TvSettings {
@@ -172,6 +180,8 @@ data class TvSettings(
                 wallpaperBlur = map[WALLPAPER_BLUR] as? Boolean ?: d.wallpaperBlur,
                 background = (map[BACKGROUND] as? String)?.takeIf { it in TvBackgrounds.ALL } ?: d.background,
                 continueWatching = map[CONTINUE_WATCHING] as? Boolean ?: d.continueWatching,
+                jellyfinUrl = ServerUrl.shareable(map[JELLYFIN_URL] as? String),
+                seerrUrl = ServerUrl.shareable(map[SEERR_URL] as? String),
             )
         }
     }

@@ -4,9 +4,28 @@ import java.net.URLEncoder
 
 /**
  * Small pure helpers for Harbor for TV's optional Jellyfin and Seerr integrations. Both are off until the user
- * connects a server on that TV; nothing about them syncs through Harbor's cloud.
+ * connects a server on that TV. Only validated base addresses may be suggested to other TVs.
  */
 object ServerUrl {
+    /** Never sync a login URL, arbitrary path (which may carry a secret), query, or fragment. */
+    fun shareable(value: String?): String? {
+        val raw = value?.trim()?.trimEnd('/') ?: return null
+        if (raw.length !in 1..512 || "://" !in raw) return null
+        val uri = runCatching { java.net.URI(raw) }.getOrNull() ?: return null
+        if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrBlank()) return null
+        if (uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null || '%' in raw) return null
+        if (uri.port != -1 && uri.port !in 1..65535 || uri.rawAuthority.endsWith(':')) return null
+        if (uri.rawPath.lowercase() !in setOf("", "/jellyfin", "/seerr", "/jellyseerr", "/overseerr")) return null
+        return raw
+    }
+
+    fun sameOrigin(from: String, to: String): Boolean = runCatching {
+        val a = java.net.URI(from)
+        val b = java.net.URI(to)
+        fun port(uri: java.net.URI) = if (uri.port != -1) uri.port else if (uri.scheme.equals("https", true)) 443 else 80
+        a.host != null && a.host.equals(b.host, true) && a.scheme.equals(b.scheme, true) && port(a) == port(b) && b.rawUserInfo == null
+    }.getOrDefault(false)
+
     /**
      * Turns what someone typed with a remote ("192.168.1.5:8096", "https://media.example.com/") into a base URL
      * without a trailing slash. Null when it cannot be a server address.

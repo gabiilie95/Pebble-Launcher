@@ -102,4 +102,6 @@ dependencies {
     implementation libs.androidx.credentials
     implementation libs.androidx.credentials.play.services.auth
     implementation libs.google.googleid
+    // Older Android TV Play services do not implement Credential Manager.
+    implementation 'com.google.android.gms:play-services-auth:21.1.1'
 }

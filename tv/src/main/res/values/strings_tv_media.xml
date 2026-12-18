@@ -2,7 +2,7 @@
 <!-- [Harbor] Harbor for TV: optional Jellyfin and Seerr. -->
 <resources>
     <string name="tv_section_media">Media servers (optional)</string>
-    <string name="tv_media_note">Sign-ins stay on this TV. They are never sent to Harbor\'s cloud.</string>
+    <string name="tv_media_note">Your TV group shares server addresses. Sign in separately on each TV. Passwords, tokens and API keys stay on this TV.</string>
     <string name="tv_jellyfin">Jellyfin</string>
     <string name="tv_jellyfin_off">Not connected. Shows what you were watching and what is next.</string>
     <string name="tv_jellyfin_on">%1$s on %2$s. Select to disconnect.</string>
@@ -41,4 +41,7 @@
     <string name="tv_search">Search</string>
     <string name="tv_search_hint">Movie or show</string>
     <string name="tv_looking_for_servers">Looking for servers on your network…</string>
+    <string name="tv_discovery_allow">Allow local network discovery</string>
+    <string name="tv_discovery_none">No servers found. Search again</string>
+    <string name="tv_discovery_retry">Search again</string>
 </resources>

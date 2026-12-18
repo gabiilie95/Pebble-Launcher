@@ -25,13 +25,13 @@ internal object Http {
      * Calls [url]. Redirects are followed by hand, up to 5, keeping the method and body: HttpURLConnection never
      * follows one from http to https (a reverse proxy's usual 301), and never re-sends a POST.
      */
-    suspend fun call(url: String, method: String = "GET", headers: Map<String, String> = emptyMap(), body: JSONObject? = null): HttpReply = withContext(Dispatchers.IO) {
+    suspend fun call(url: String, method: String = "GET", headers: Map<String, String> = emptyMap(), body: JSONObject? = null, timeoutMs: Int? = null): HttpReply = withContext(Dispatchers.IO) {
         var current = url
         repeat(MAX_REDIRECTS + 1) {
             val connection = (URL(current).openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 8_000
-                readTimeout = 15_000
+                connectTimeout = timeoutMs ?: 8_000
+                readTimeout = timeoutMs ?: 15_000
                 instanceFollowRedirects = false
                 setRequestProperty("Accept", "application/json")
                 headers.forEach { (k, v) -> setRequestProperty(k, v) }
@@ -45,7 +45,12 @@ internal object Http {
                 val code = connection.responseCode
                 val location = connection.getHeaderField("Location")
                 if (code in REDIRECTS && !location.isNullOrBlank()) {
-                    current = ServerUrl.resolveRedirect(current, location)
+                    val next = ServerUrl.resolveRedirect(current, location)
+                    // Resolve public probes first. Never forward a password, cookie or token across origins.
+                    if ((body != null || headers.isNotEmpty()) && !ServerUrl.sameOrigin(current, next)) {
+                        throw ServerException("The server address changed. Check the address and reconnect.")
+                    }
+                    current = next
                     return@repeat
                 }
                 val text = (if (code in 200..299) connection.inputStream else connection.errorStream)?.use { it.readBytes().decodeToString() }.orEmpty()

@@ -1,6 +1,7 @@
 package com.ilieinc.harborlauncher.tv.media
 
 import android.util.Log
+import com.ilieinc.harborlauncher.tv.core.ServerUrl
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
@@ -13,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -44,6 +46,7 @@ object ServerDiscovery {
                 val end = System.currentTimeMillis() + timeoutMs
                 val buffer = ByteArray(4096)
                 while (System.currentTimeMillis() < end) {
+                    ensureActive()
                     val packet = DatagramPacket(buffer, buffer.size)
                     try {
                         socket.receive(packet)
@@ -51,32 +54,60 @@ object ServerDiscovery {
                         continue
                     }
                     val json = runCatching { JSONObject(String(packet.data, 0, packet.length)) }.getOrNull() ?: continue
-                    val address = json.optString("Address").trimEnd('/').ifEmpty { "http://${packet.address.hostAddress}:8096" }
+                    if (!json.has("Id") && !json.has("Address")) continue
+                    val address = ServerUrl.shareable(json.optString("Address")) ?: "http://${packet.address.hostAddress}:8096"
                     val id = json.optString("Id").ifEmpty { address }
                     found[id] = FoundServer(json.optString("Name").ifEmpty { "Jellyfin" }, address)
                 }
             }
-        }.onFailure { Log.w(TAG, "jellyfin discovery", it) }
+        }.onFailure {
+            ensureActive()
+            Log.w(TAG, "jellyfin discovery", it)
+        }
         found.values.toList()
     }
 
-    /** Looks for Seerr on [likelyHosts] first, then on every address of the TV's /24 networks. */
-    suspend fun seerr(likelyHosts: List<String> = emptyList()): List<FoundServer> = withContext(Dispatchers.IO) {
+    /** The optional Wholphin Jellyfin plugin returns the configured Seerr URL, never a Seerr login. */
+    suspend fun wholphin(media: MediaServers): FoundServer? {
+        val session = media.jellyfin.value ?: return null
+        val reply = runCatching {
+            Http.call(
+                session.baseUrl + "/wholphin/settings",
+                headers = media.jellyfinClient.authHeader(session),
+                timeoutMs = 2_500,
+            ).json()
+        }.getOrNull() ?: return null
+        if (session != media.jellyfin.value) return null
+        val address = ServerUrl.shareable(reply.optString("seerrUrl")) ?: return null
+        return FoundServer("Wholphin", address)
+    }
+
+    /** Try the connected or advertised Jellyfin host before looking for standalone LAN servers. */
+    suspend fun seerr(jellyfinUrl: String?): List<FoundServer> = withContext(Dispatchers.IO) {
+        val known = listOfNotNull(jellyfinUrl).ifEmpty { jellyfin(1_000).map { it.address } }
+            .mapNotNull { runCatching { java.net.URI(it).host }.getOrNull() }.toSet()
+        val nearby = findSeerr(known)
+        if (nearby.isNotEmpty()) return@withContext nearby
         val hosts = LinkedHashSet<String>()
-        hosts += likelyHosts
         for (local in localAddresses()) {
             val prefix = local.hostAddress!!.substringBeforeLast('.')
             for (i in 1..254) hosts += "$prefix.$i"
         }
-        val gate = Semaphore(48)
-        val open = coroutineScope {
-            hosts.map { host -> async { gate.withPermit { host.takeIf { portOpen(it, SEERR_PORT) } } } }.awaitAll().filterNotNull()
-        }
-        open.mapNotNull { host ->
-            val base = "http://$host:$SEERR_PORT"
-            val status = runCatching { Http.call("$base/api/v1/status").json() }.getOrNull()
-            if (status?.has("version") == true) FoundServer("Seerr on $host", base) else null
-        }
+        findSeerr(hosts - known)
+    }
+
+    private suspend fun findSeerr(hosts: Set<String>): List<FoundServer> = coroutineScope {
+        val gate = Semaphore(24)
+        hosts.map { host ->
+            async {
+                gate.withPermit {
+                    if (!portOpen(host, SEERR_PORT)) return@withPermit null
+                    val base = "http://$host:$SEERR_PORT"
+                    val status = runCatching { Http.call("$base/api/v1/status", timeoutMs = 1_500).json() }.getOrNull()
+                    if (status?.has("version") == true) FoundServer("Seerr on $host", base) else null
+                }
+            }
+        }.awaitAll().filterNotNull()
     }
 
     private fun portOpen(host: String, port: Int): Boolean = runCatching {

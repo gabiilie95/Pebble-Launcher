@@ -10,12 +10,14 @@
         android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- The Continue watching row: other apps' entries in the TV's Watch Next list. Asked for at runtime. -->
     <uses-permission android:name="android.permission.READ_TV_LISTINGS" />
 
     <!-- The apps the home screen can list: TV apps and, for sideloaded phone apps, ordinary launcher entries. -->
     <queries>
+        <package android:name="com.google.android.gms" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LEANBACK_LAUNCHER" />

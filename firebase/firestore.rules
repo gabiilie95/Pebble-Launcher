@@ -99,6 +99,10 @@ service cloud.firestore {
         // Harbor for TV. TV groups share favorites, the order of the app list, hidden apps and the TV
         // settings in one small document. Every write must build on the revision it read.
         match /tv/{docId} {
+          function validServer(settings, key) {
+            return !(key in settings) || (settings[key] is string && settings[key].size() <= 512
+              && settings[key].matches('(?i)https?://([a-z0-9.-]+|\\[[:a-f0-9.]+\\])(:[0-9]{1,5})?(/(jellyfin|seerr|jellyseerr|overseerr))?'));
+          }
           allow read, delete: if isOwner(uid);
           allow create, update: if isOwner(uid)
             && docId == 'current'
@@ -119,6 +123,8 @@ service cloud.firestore {
             && request.resource.data.hidden.size() <= 500
             && request.resource.data.settings is map
             && request.resource.data.settings.size() <= 20
+            && validServer(request.resource.data.settings, 'jellyfinUrl')
+            && validServer(request.resource.data.settings, 'seerrUrl')
             && (!('appLabels' in request.resource.data.settings)
               || (request.resource.data.settings.appLabels is map
                 && request.resource.data.settings.appLabels.size() <= 500));
