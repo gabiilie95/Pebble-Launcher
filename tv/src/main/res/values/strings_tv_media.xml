@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Harbor for TV: optional Jellyfin and Seerr. -->
+<resources>
+    <string name="tv_section_media">Media servers (optional)</string>
+    <string name="tv_media_note">Sign-ins stay on this TV. They are never sent to Harbor\'s cloud.</string>
+    <string name="tv_jellyfin">Jellyfin</string>
+    <string name="tv_jellyfin_off">Not connected. Shows what you were watching and what is next.</string>
+    <string name="tv_jellyfin_on">%1$s on %2$s. Select to disconnect.</string>
+    <string name="tv_jellyfin_connect">Connect Jellyfin</string>
+    <string name="tv_jellyfin_quick">Use Quick Connect</string>
+    <string name="tv_jellyfin_quick_code_hint">Enter this code in Jellyfin on your phone or computer (Settings, Quick Connect).</string>
+    <string name="tv_or_password">Or sign in with your password</string>
+    <string name="tv_server_address">Server address, like 192.168.1.10:8096</string>
+    <string name="tv_user_name">User name</string>
+    <string name="tv_player">Play with</string>
+    <string name="tv_player_wholphin">Wholphin</string>
+    <string name="tv_player_jellyfin">Jellyfin for Android TV (opens the app)</string>
+    <string name="tv_player_any">Any video player</string>
+    <string name="tv_player_missing">%1$s is not installed on this TV.</string>
+    <string name="tv_seerr">Seerr</string>
+    <string name="tv_seerr_off">Not connected. Adds trending titles, search and requests.</string>
+    <string name="tv_seerr_on">%1$s on %2$s. Select to disconnect.</string>
+    <string name="tv_seerr_connect">Connect Seerr</string>
+    <string name="tv_seerr_user">Jellyfin user name (leave empty with an API key)</string>
+    <string name="tv_seerr_api_key">API key (optional)</string>
+    <string name="tv_disconnect">Disconnect</string>
+    <string name="tv_row_jellyfin_continue">Continue watching</string>
+    <string name="tv_row_next_up">Next up</string>
+    <string name="tv_row_trending">Trending</string>
+    <string name="tv_play">Play</string>
+    <string name="tv_play_failed">Could not start the player.</string>
+    <string name="tv_request_show">Request this show</string>
+    <string name="tv_request_movie">Request this movie</string>
+    <string name="tv_status_requested">Requested</string>
+    <string name="tv_status_available">Available</string>
+    <string name="tv_status_partial">Partly available</string>
+    <string name="tv_search">Search</string>
+    <string name="tv_search_hint">Movie or show</string>
+</resources>

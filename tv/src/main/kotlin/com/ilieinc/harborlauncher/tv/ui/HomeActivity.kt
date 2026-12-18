@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -20,15 +21,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import coil.request.ImageRequest
 import com.ilieinc.harborlauncher.tv.BuildConfig
 import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.TvApplication
 import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.apps.WatchNextSource
+import com.ilieinc.harborlauncher.tv.core.JellyfinPlayer
+import com.ilieinc.harborlauncher.tv.core.SeerrTitle
 import com.ilieinc.harborlauncher.tv.core.TvArrangement
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvSettings
 import com.ilieinc.harborlauncher.tv.core.WatchNextRules
+import com.ilieinc.harborlauncher.tv.media.JellyfinItem
 import com.ilieinc.harborlauncher.tv.sync.TvAuthState
 
 /** The TV home screen. It is the HOME activity, so Back never leaves it; Home brings it back to the top. */
@@ -51,10 +56,11 @@ class HomeActivity : ComponentActivity() {
         super.onResume()
         (application as TvApplication).sync.refresh()
         (application as TvApplication).watchNext.refresh()
+        (application as TvApplication).media.refresh()
     }
 }
 
-private enum class Panel { NONE, SETTINGS }
+private enum class Panel { NONE, SETTINGS, SEARCH }
 
 private sealed interface Popup {
     data class AppOptions(val app: LaunchableApp, val row: HomeRow) : Popup
@@ -64,6 +70,14 @@ private sealed interface Popup {
     data object BackgroundPicker : Popup
 
     data object EmailSignIn : Popup
+
+    data object JellyfinConnect : Popup
+
+    data object SeerrConnect : Popup
+
+    data object PlayerPicker : Popup
+
+    data class SeerrDetails(val title: SeerrTitle) : Popup
 }
 
 @Composable
@@ -81,6 +95,14 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     val status by sync.status.collectAsState()
     val watchNextEntries by app.watchNext.entries.collectAsState()
     val watchNextAllowed by app.watchNext.allowed.collectAsState()
+    val media = app.media
+    val jellyfin by media.jellyfin.collectAsState()
+    val seerr by media.seerr.collectAsState()
+    val player by media.player.collectAsState()
+    val resume by media.resume.collectAsState()
+    val nextUp by media.nextUp.collectAsState()
+    val trending by media.trending.collectAsState()
+    val quickConnect by media.quickConnect.collectAsState()
 
     var panel by remember { mutableStateOf(Panel.NONE) }
     var popup by remember { mutableStateOf<Popup?>(null) }
@@ -105,9 +127,60 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     val rows = remember(installed, state) { TvArrangement.arrange(installed.map { it.tvApp }, state) }
     val favorites = remember(rows, byPackage) { rows.favorites.mapNotNull { byPackage[it.packageName] } }
     val apps = remember(rows, byPackage) { rows.apps.mapNotNull { byPackage[it.packageName] } }
-    val continueWatching = remember(watchNextEntries, installed, state.hidden, settings.continueWatching) {
-        if (!settings.continueWatching) emptyList() else WatchNextRules.arrange(watchNextEntries, byPackage.keys, state.hidden.toSet())
+    val continueWatching = remember(watchNextEntries, installed, state.hidden, settings.continueWatching, jellyfin) {
+        if (!settings.continueWatching) {
+            emptyList()
+        } else {
+            // With Jellyfin connected its own row is better (it plays the item), so its players' entries would repeat it.
+            val players = if (jellyfin != null) JellyfinPlayer.entries.mapNotNull { it.packageName }.toSet() else emptySet()
+            WatchNextRules.arrange(watchNextEntries, byPackage.keys, state.hidden.toSet()).filter { it.packageName !in players }
+        }
     }
+    val playFailed = stringResource(R.string.tv_play_failed)
+    fun play(item: JellyfinItem) {
+        if (!media.play(activity, item.id, item.positionMs)) Toast.makeText(activity, playFailed, Toast.LENGTH_SHORT).show()
+    }
+    fun jellyfinCard(item: JellyfinItem, showProgress: Boolean): MediaCardModel {
+        val session = jellyfin
+        val image = if (item.imageUrl != null && session != null) {
+            ImageRequest.Builder(activity).data(item.imageUrl).apply { media.jellyfinClient.authHeader(session).forEach { (k, v) -> addHeader(k, v) } }.build()
+        } else {
+            item.imageUrl
+        }
+        return MediaCardModel("jf-${item.id}", image, item.title, item.subtitle, if (showProgress) item.progress else null, onClick = { play(item) })
+    }
+    val continueTitle = stringResource(R.string.tv_row_jellyfin_continue)
+    val nextUpTitle = stringResource(R.string.tv_row_next_up)
+    val trendingTitle = stringResource(R.string.tv_row_trending)
+    val rowsAbove = buildList {
+        val cards = (if (settings.continueWatching) resume.map { jellyfinCard(it, true) } else emptyList()) +
+            continueWatching.map { entry ->
+                MediaCardModel("wn-${entry.id}", entry.posterUri, entry.title, entry.subtitle, entry.progress, onClick = { app.watchNext.open(activity, entry) })
+            }
+        if (cards.isNotEmpty()) add(MediaRow(CONTINUE_ROW, continueTitle, cards))
+        if (nextUp.isNotEmpty()) add(MediaRow("next-up", nextUpTitle, nextUp.map { jellyfinCard(it, false) }))
+    }
+    val rowsBelow = buildList {
+        if (seerr != null && trending.isNotEmpty()) {
+            val cards = trending.map { t ->
+                MediaCardModel(
+                    key = "sr-${t.mediaType}-${t.tmdbId}",
+                    image = t.posterUrl,
+                    title = t.title,
+                    subtitle = t.year,
+                    badge = seerrStatusLabel(t),
+                    poster = true,
+                    onClick = { popup = Popup.SeerrDetails(t) },
+                )
+            }
+            add(MediaRow("trending", trendingTitle, cards))
+        }
+    }
+    val playerLabels = mapOf(
+        JellyfinPlayer.WHOLPHIN to stringResource(R.string.tv_player_wholphin),
+        JellyfinPlayer.JELLYFIN to stringResource(R.string.tv_player_jellyfin),
+        JellyfinPlayer.ANY to stringResource(R.string.tv_player_any),
+    )
 
     BackHandler(enabled = panel != Panel.NONE || moving != null) {
         if (moving != null) moving = null else panel = Panel.NONE
@@ -117,7 +190,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
         Backdrop(wallpaper, settings)
         when (panel) {
             Panel.NONE -> HomeScreen(
-                continueWatching = continueWatching,
+                rowsAboveFavorites = rowsAbove,
+                rowsBelowFavorites = rowsBelow,
                 askForWatchNext = settings.continueWatching && !watchNextAllowed,
                 favorites = favorites,
                 apps = apps,
@@ -125,8 +199,12 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                 moving = moving,
                 listState = listState,
                 onOpen = { app.apps.launch(activity, it) },
-                onOpenWatchNext = { app.watchNext.open(activity, it) },
                 onAllowWatchNext = { allowWatchNext() },
+                onSearch = if (seerr != null) {
+                    { panel = Panel.SEARCH }
+                } else {
+                    null
+                },
                 onOptions = { a, row -> popup = Popup.AppOptions(a, row) },
                 onMove = { target, delta ->
                     sync.edit { s ->
@@ -149,6 +227,13 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                 hiddenApps = state.hidden.map { it to byPackage[it] },
                 watchNextAllowed = watchNextAllowed,
                 grantCommand = "adb shell pm grant ${activity.packageName} ${WatchNextSource.PERMISSION}",
+                media = MediaSettingsInfo(
+                    jellyfin = jellyfin?.userName,
+                    jellyfinServer = jellyfin?.baseUrl,
+                    player = playerLabels.getValue(player),
+                    seerr = seerr?.userName?.ifEmpty { seerr?.baseUrl },
+                    seerrServer = seerr?.baseUrl,
+                ),
                 versionName = BuildConfig.VERSION_NAME,
                 actions = object : SettingsActions {
                     override fun signInWithGoogle() {
@@ -186,12 +271,26 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                         if (turningOn && !watchNextAllowed) allowWatchNext()
                     }
 
+                    override fun jellyfin() {
+                        if (jellyfin != null) media.disconnectJellyfin() else popup = Popup.JellyfinConnect
+                    }
+
+                    override fun pickPlayer() {
+                        popup = Popup.PlayerPicker
+                    }
+
+                    override fun seerr() {
+                        if (seerr != null) media.disconnectSeerr() else popup = Popup.SeerrConnect
+                    }
+
                     override fun openHomeSettings() {
                         val intents = listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_SETTINGS))
                         intents.firstOrNull { runCatching { activity.startActivity(it) }.isSuccess }
                     }
                 },
             )
+
+            Panel.SEARCH -> SeerrSearchScreen(media, onPick = { popup = Popup.SeerrDetails(it) })
         }
 
         when (val p = popup) {
@@ -224,7 +323,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                     val choices = groupChoices(acc, current) { sync.joinGroup(it) } +
                         Choice(stringResource(R.string.tv_group_new)) { sync.createTvGroup() } +
                         listOfNotNull(current?.let { Choice(stringResource(R.string.tv_group_leave)) { sync.leaveGroup() } })
-                    ChoiceDialog(stringResource(R.string.tv_group_pick), choices) { popup = null }
+                    ChoiceDialog(stringResource(R.string.tv_group_pick), choices, onDismiss = { popup = null })
                 }
             }
 
@@ -242,7 +341,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                         if (!opened) message = noPicker
                     },
                 )
-                ChoiceDialog(stringResource(R.string.tv_background), choices) { popup = null }
+                ChoiceDialog(stringResource(R.string.tv_background), choices, onDismiss = { popup = null })
             }
 
             Popup.EmailSignIn -> EmailSignInDialog(
@@ -252,6 +351,31 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                     message = null
                     sync.signInWithEmail(email, password, create) { error -> if (!error.isNullOrEmpty()) message = error }
                 },
+                onDismiss = { popup = null },
+            )
+
+            Popup.JellyfinConnect -> JellyfinConnectDialog(media, quickConnect) { popup = null }
+
+            Popup.SeerrConnect -> SeerrConnectDialog(media) { popup = null }
+
+            Popup.PlayerPicker -> {
+                val pm = activity.packageManager
+                val choices = JellyfinPlayer.entries.map { option ->
+                    val installedPlayer = option.packageName == null || runCatching { pm.getPackageInfo(option.packageName!!, 0) }.isSuccess
+                    val label = playerLabels.getValue(option)
+                    Choice(label, if (installedPlayer) null else stringResource(R.string.tv_player_missing, label), selected = option == player) { media.setPlayer(option) }
+                }
+                ChoiceDialog(stringResource(R.string.tv_player), choices, onDismiss = { popup = null })
+            }
+
+            is Popup.SeerrDetails -> SeerrTitleDialog(
+                title = p.title,
+                canPlay = jellyfin != null,
+                onPlay = {
+                    popup = null
+                    if (!media.play(activity, p.title.jellyfinItemId!!, 0)) Toast.makeText(activity, playFailed, Toast.LENGTH_SHORT).show()
+                },
+                onRequest = { media.request(p.title) },
                 onDismiss = { popup = null },
             )
         }

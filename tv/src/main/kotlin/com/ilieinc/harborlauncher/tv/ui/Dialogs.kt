@@ -43,7 +43,7 @@ data class Choice(val label: String, val summary: String? = null, val selected: 
 
 /** A short list of choices, used for app options and the group pickers. */
 @Composable
-fun ChoiceDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit) {
+fun ChoiceDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit, keepOpen: Boolean = false) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
     Dialog(onDismissRequest = onDismiss) {
@@ -60,7 +60,7 @@ fun ChoiceDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit) {
                         ListItem(
                             selected = false,
                             onClick = {
-                                onDismiss()
+                                if (!keepOpen) onDismiss()
                                 choice.onPick()
                             },
                             headlineContent = { Text(choice.label) },
@@ -125,7 +125,7 @@ fun EmailSignInDialog(error: String?, busy: Boolean, onSubmit: (email: String, p
 }
 
 @Composable
-private fun Field(
+internal fun Field(
     label: String,
     value: String,
     onChange: (String) -> Unit,

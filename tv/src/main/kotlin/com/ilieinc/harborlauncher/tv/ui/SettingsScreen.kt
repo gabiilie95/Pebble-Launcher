@@ -61,7 +61,18 @@ interface SettingsActions {
     fun toggleContinueWatching()
 
     fun openHomeSettings()
+
+    /** Connects Jellyfin, or disconnects it when connected. */
+    fun jellyfin()
+
+    fun pickPlayer()
+
+    /** Connects Seerr, or disconnects it when connected. */
+    fun seerr()
 }
+
+/** What the optional media servers section shows. */
+data class MediaSettingsInfo(val jellyfin: String?, val jellyfinServer: String?, val player: String, val seerr: String?, val seerrServer: String?)
 
 /** A side panel over the home screen, like a TV's own quick settings. */
 @Composable
@@ -75,6 +86,7 @@ fun SettingsScreen(
     versionName: String,
     watchNextAllowed: Boolean,
     grantCommand: String,
+    media: MediaSettingsInfo,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
@@ -179,6 +191,28 @@ fun SettingsScreen(
                 }
             }
             item { Row(stringResource(R.string.tv_default_home), summary = stringResource(R.string.tv_default_home_summary), onClick = actions::openHomeSettings) }
+
+            item { Header(stringResource(R.string.tv_section_media)) }
+            item {
+                val summary = if (media.jellyfin == null) {
+                    stringResource(R.string.tv_jellyfin_off)
+                } else {
+                    stringResource(R.string.tv_jellyfin_on, media.jellyfin, media.jellyfinServer.orEmpty())
+                }
+                Row(stringResource(R.string.tv_jellyfin), summary = summary, onClick = actions::jellyfin)
+            }
+            if (media.jellyfin != null) {
+                item { Row(stringResource(R.string.tv_player), summary = media.player, onClick = actions::pickPlayer) }
+            }
+            item {
+                val summary = if (media.seerr == null) {
+                    stringResource(R.string.tv_seerr_off)
+                } else {
+                    stringResource(R.string.tv_seerr_on, media.seerr, media.seerrServer.orEmpty())
+                }
+                Row(stringResource(R.string.tv_seerr), summary = summary, onClick = actions::seerr)
+            }
+            item { Note(stringResource(R.string.tv_media_note)) }
 
             item { Header(stringResource(R.string.tv_section_hidden)) }
             if (hiddenApps.isEmpty()) {
