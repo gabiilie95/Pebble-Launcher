@@ -2,8 +2,8 @@
 <!-- [Harbor] Harbor for TV: Home button. -->
 <resources>
     <string name="tv_home_button_service_label">Harbor Home button</string>
-    <string name="tv_home_button_service_description">Opens Harbor when you press Home on the remote. Google TV otherwise always opens its own home screen. Harbor only looks at the Home key and reads nothing on the screen. Hold Home to open the system panel.</string>
+    <string name="tv_home_button_service_description">Opens Harbor when you press Home on the remote. Google TV otherwise always opens its own home screen. Harbor only looks at the Home key and reads nothing on the screen. Holding Home still opens Google TV\'s panel.</string>
     <string name="tv_home_button">Home button opens Harbor</string>
-    <string name="tv_home_button_on">On. Hold Home for the system panel.</string>
+    <string name="tv_home_button_on">On. Holding Home still opens Google TV\'s panel.</string>
     <string name="tv_home_button_off">Off. Google TV may still open its own home. Select to turn on \"Harbor Home button\" in Accessibility. If your TV hides it, run: %1$s</string>
 </resources>
