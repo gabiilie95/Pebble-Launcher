@@ -91,8 +91,9 @@ cookie or API key) are kept only in the TV's private prefs (`harbor_tv_media`) a
 ## Home button on Google TV
 
 Google TV opens its own home screen on Home even when Harbor is the default launcher. The optional accessibility
-service `home/HomeButtonService` (Settings, "Home button opens Harbor") filters key events: a short Home press
-opens Harbor, a long press opens the system panel. It reads no window content. If the TV hides third-party
+service `home/HomeButtonService` (Settings, "Home button opens Harbor") watches the Home key without consuming it, so
+holding Home still opens Google TV's panel. After a short press it opens Harbor, and for 2 s answers Google TV's
+home screen coming to the front with Harbor again. It reads no window content. If the TV hides third-party
 accessibility services, the settings row shows the adb commands. A Play release with this service needs the
 Accessibility API declaration in Play Console.
 

@@ -53,6 +53,9 @@ android {
 
     buildTypes {
         debug {
+            // Like the phone's debug builds: signed with Harbor's key when CI has it, so each dev build installs
+            // over the last one instead of needing an uninstall (which wipes the TV's settings).
+            if (keystoreFile.exists()) signingConfig signingConfigs.release
             applicationIdSuffix ".debug"
             resValue("string", "tv_app_name", "Harbor TV (Debug)")
             if (firebaseValue('appIdDebug')) {
