@@ -1,0 +1,3 @@
+• Harbor rechecks your layout before applying a sync so edits made while syncing are less likely to be overwritten.
+• Switching sync groups now clears the previous group’s sync state in one step.
+• Backups check that the home screen database is ready before copying it.
