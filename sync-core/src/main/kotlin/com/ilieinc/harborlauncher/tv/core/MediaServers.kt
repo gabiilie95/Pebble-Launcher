@@ -21,6 +21,39 @@ object ServerUrl {
         if (host.isEmpty()) return null
         return scheme + "://" + withScheme.substringAfter("://")
     }
+
+    /**
+     * The base URLs to try, best first. A typed scheme is kept. Without one, a public name ("jellyfin.example.net")
+     * tries https first, since such servers usually redirect http to https; a LAN address tries http first.
+     */
+    fun candidates(input: String): List<String> {
+        val base = normalize(input) ?: return emptyList()
+        if ("://" in input.trim()) return listOf(base)
+        val rest = base.substringAfter("://")
+        val host = rest.substringBefore('/').substringBefore(':').lowercase()
+        val https = "https://$rest"
+        val http = "http://$rest"
+        return if (isLocal(host)) listOf(http, https) else listOf(https, http)
+    }
+
+    private fun isLocal(host: String): Boolean = '.' !in host ||
+        host.all { it.isDigit() || it == '.' } ||
+        LOCAL_SUFFIXES.any { host.endsWith(it) }
+
+    private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home", ".internal", ".localdomain", ".home.arpa")
+
+    /** Where a redirect's Location header points, resolved against the URL that answered with it. */
+    fun resolveRedirect(current: String, location: String): String = java.net.URI(current).resolve(location.trim()).toString()
+
+    /**
+     * The server's base URL after redirects: the final URL of a request to [path], with [path] (and any query) taken
+     * off. Null when the final URL does not end with [path].
+     */
+    fun baseFromFinal(finalUrl: String, path: String): String? {
+        val noQuery = finalUrl.substringBefore('?')
+        if (!noQuery.endsWith(path, ignoreCase = true)) return null
+        return noQuery.dropLast(path.length).trimEnd('/').takeIf { "://" in it && it.substringAfter("://").isNotEmpty() }
+    }
 }
 
 object JellyfinIds {

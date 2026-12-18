@@ -17,6 +17,8 @@ data class JellyfinItem(
     val imageUrl: String?,
     val positionMs: Long,
     val durationMs: Long,
+    /** True for a whole show (from Recently added); playing it plays its next episode. */
+    val isSeries: Boolean = false,
 ) {
     val progress: Float? get() = if (durationMs > 0 && positionMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else null
 }
@@ -35,11 +37,12 @@ class JellyfinClient(private val deviceId: String) {
 
     fun authHeader(session: JellyfinSession): Map<String, String> = header(session.token)
 
-    /** Checks the address answers like a Jellyfin server; returns its name. */
-    suspend fun ping(baseUrl: String): String {
-        val info = Http.call("$baseUrl/System/Info/Public").json()
-        if (!info.has("Id")) throw ServerException("That address does not look like a Jellyfin server.")
-        return info.optString("ServerName", "Jellyfin")
+    /** Finds the Jellyfin server behind [address] (following redirects); returns its base URL and name. */
+    suspend fun find(address: String): Pair<String, String> {
+        val (base, reply) = Http.discoverBase(address, "/System/Info/Public")
+        val info = runCatching { reply.json() }.getOrNull()
+        if (info == null || !info.has("Id")) throw ServerException("That address does not look like a Jellyfin server.")
+        return base to info.optString("ServerName", "Jellyfin")
     }
 
     suspend fun signIn(baseUrl: String, user: String, password: String): JellyfinSession {
@@ -54,7 +57,13 @@ class JellyfinClient(private val deviceId: String) {
 
     /** Starts Quick Connect: returns the secret to poll with and the code to show. */
     suspend fun quickConnectStart(baseUrl: String): Pair<String, String> {
-        val reply = Http.call("$baseUrl/QuickConnect/Initiate", "POST", header()).json()
+        // Jellyfin 10.9 and later take a POST; older servers a GET.
+        val reply = try {
+            Http.call("$baseUrl/QuickConnect/Initiate", "POST", header())
+        } catch (e: ServerException) {
+            if (e.code != 404 && e.code != 405) throw e
+            Http.call("$baseUrl/QuickConnect/Initiate", headers = header())
+        }.json()
         return reply.getString("Secret") to reply.getString("Code")
     }
 
@@ -76,6 +85,26 @@ class JellyfinClient(private val deviceId: String) {
         session,
         "${session.baseUrl}/Shows/NextUp?UserId=${enc(session.userId)}&Limit=20&EnableImageTypes=Thumb,Backdrop,Primary",
     )
+
+    /** Recently added movies and shows (episodes are grouped into their show). */
+    suspend fun latest(session: JellyfinSession): List<JellyfinItem> {
+        val query = "Limit=20&IncludeItemTypes=Movie,Series,Episode&GroupItems=true&EnableImageTypes=Thumb,Backdrop,Primary"
+        val array = try {
+            Http.call("${session.baseUrl}/Items/Latest?userId=${enc(session.userId)}&$query", headers = header(session.token)).jsonArray()
+        } catch (e: ServerException) {
+            // Servers before 10.10 only have the per-user route.
+            if (e.code != 404) throw e
+            Http.call("${session.baseUrl}/Users/${enc(session.userId)}/Items/Latest?$query", headers = header(session.token)).jsonArray()
+        }
+        return (0 until array.length()).mapNotNull { i -> array.optJSONObject(i)?.toItem(session) }
+    }
+
+    /** The episode to play for a show: its next up, else its first episode. */
+    suspend fun episodeToPlay(session: JellyfinSession, seriesId: String): JellyfinItem? {
+        val user = enc(session.userId)
+        return items(session, "${session.baseUrl}/Shows/NextUp?UserId=$user&SeriesId=${enc(seriesId)}&Limit=1").firstOrNull()
+            ?: items(session, "${session.baseUrl}/Shows/${enc(seriesId)}/Episodes?UserId=$user&Limit=1").firstOrNull()
+    }
 
     private suspend fun items(session: JellyfinSession, url: String): List<JellyfinItem> {
         val array = Http.call(url, headers = header(session.token)).json().optJSONArray("Items") ?: return emptyList()
@@ -101,6 +130,7 @@ class JellyfinClient(private val deviceId: String) {
             imageUrl = imageUrl(session, this, id),
             positionMs = JellyfinIds.ticksToMs(user?.optLong("PlaybackPositionTicks") ?: 0L),
             durationMs = JellyfinIds.ticksToMs(optLong("RunTimeTicks")),
+            isSeries = optString("Type") == "Series",
         )
     }
 

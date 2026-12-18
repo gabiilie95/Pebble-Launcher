@@ -7,7 +7,6 @@ import android.util.Log
 import com.ilieinc.harborlauncher.tv.core.JellyfinPlayer
 import com.ilieinc.harborlauncher.tv.core.PlayerLinks
 import com.ilieinc.harborlauncher.tv.core.SeerrTitle
-import com.ilieinc.harborlauncher.tv.core.ServerUrl
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +16,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+
+/** Seerr Discover lists shown as rows on the home screen. */
+object SeerrLists {
+    const val POPULAR_MOVIES = "movies"
+    const val POPULAR_SHOWS = "tv"
+    const val UPCOMING = "movies/upcoming"
+    val ALL = listOf(POPULAR_MOVIES, POPULAR_SHOWS, UPCOMING)
+}
 
 /** What the Jellyfin sign-in dialog shows while Quick Connect waits. */
 data class QuickConnectState(val code: String)
@@ -50,6 +57,13 @@ class MediaServers(context: Context) {
     private val _nextUp = MutableStateFlow<List<JellyfinItem>>(emptyList())
     val nextUp: StateFlow<List<JellyfinItem>> = _nextUp
 
+    private val _latest = MutableStateFlow<List<JellyfinItem>>(emptyList())
+    val latest: StateFlow<List<JellyfinItem>> = _latest
+
+    /** Seerr's Discover lists, by [SeerrLists] key. */
+    private val _discover = MutableStateFlow<Map<String, List<SeerrTitle>>>(emptyMap())
+    val discover: StateFlow<Map<String, List<SeerrTitle>>> = _discover
+
     private val _trending = MutableStateFlow<List<SeerrTitle>>(emptyList())
     val trending: StateFlow<List<SeerrTitle>> = _trending
 
@@ -67,9 +81,14 @@ class MediaServers(context: Context) {
             _jellyfin.value?.let { s ->
                 runCatching { jellyfinClient.resume(s) }.onSuccess { _resume.value = it }.onFailure { Log.w(TAG, "resume", it) }
                 runCatching { jellyfinClient.nextUp(s) }.onSuccess { _nextUp.value = it }.onFailure { Log.w(TAG, "next up", it) }
+                runCatching { jellyfinClient.latest(s) }.onSuccess { _latest.value = it }.onFailure { Log.w(TAG, "latest", it) }
             }
             _seerr.value?.let { s ->
                 runCatching { seerrClient.trending(s) }.onSuccess { _trending.value = it }.onFailure { Log.w(TAG, "trending", it) }
+                val lists = SeerrLists.ALL.associateWith { list ->
+                    runCatching { seerrClient.discover(s, list) }.onFailure { Log.w(TAG, "discover $list", it) }.getOrDefault(emptyList())
+                }
+                _discover.value = lists
             }
         }
     }
@@ -78,16 +97,14 @@ class MediaServers(context: Context) {
 
     /** Signs in with a user name and password. Returns an error message, or null when signed in. */
     suspend fun connectJellyfin(address: String, user: String, password: String): String? = attempt {
-        val base = ServerUrl.normalize(address) ?: return@attempt "That does not look like a server address."
-        jellyfinClient.ping(base)
+        val (base, _) = jellyfinClient.find(address)
         saveJellyfin(jellyfinClient.signIn(base, user, password))
         null
     }
 
     /** Shows a Quick Connect code and waits (up to 5 minutes) until it is approved in another Jellyfin app. */
     suspend fun connectJellyfinQuick(address: String): String? = attempt {
-        val base = ServerUrl.normalize(address) ?: return@attempt "That does not look like a server address."
-        jellyfinClient.ping(base)
+        val (base, _) = jellyfinClient.find(address)
         val (secret, code) = try {
             jellyfinClient.quickConnectStart(base)
         } catch (e: ServerException) {
@@ -115,6 +132,7 @@ class MediaServers(context: Context) {
         _jellyfin.value = null
         _resume.value = emptyList()
         _nextUp.value = emptyList()
+        _latest.value = emptyList()
     }
 
     fun setPlayer(player: JellyfinPlayer) {
@@ -134,6 +152,14 @@ class MediaServers(context: Context) {
         if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
         val app = player.packageName?.let { context.packageManager.getLeanbackLaunchIntentForPackage(it) ?: context.packageManager.getLaunchIntentForPackage(it) }
         return app != null && runCatching { context.startActivity(app.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    }
+
+    /** Plays a row item; a whole show plays its next episode. */
+    suspend fun play(context: Context, item: JellyfinItem): Boolean {
+        if (!item.isSeries) return play(context, item.id, item.positionMs)
+        val session = _jellyfin.value ?: return false
+        val episode = runCatching { jellyfinClient.episodeToPlay(session, item.id) }.getOrNull() ?: return false
+        return play(context, episode.id, episode.positionMs)
     }
 
     private fun saveJellyfin(session: JellyfinSession) {
@@ -157,7 +183,7 @@ class MediaServers(context: Context) {
 
     /** Signs in with a Jellyfin account, or with an API key when [apiKey] is set. Returns an error message or null. */
     suspend fun connectSeerr(address: String, user: String, password: String, apiKey: String?): String? = attempt {
-        val base = ServerUrl.normalize(address) ?: return@attempt "That does not look like a server address."
+        val base = seerrClient.find(address)
         val session = if (!apiKey.isNullOrBlank()) seerrClient.signInWithApiKey(base, apiKey) else seerrClient.signInWithJellyfin(base, user, password)
         prefs.edit()
             .putString(KEY_SR_URL, session.baseUrl)
@@ -176,6 +202,7 @@ class MediaServers(context: Context) {
         prefs.edit().remove(KEY_SR_URL).remove(KEY_SR_COOKIE).remove(KEY_SR_KEY).remove(KEY_SR_NAME).apply()
         _seerr.value = null
         _trending.value = emptyList()
+        _discover.value = emptyMap()
     }
 
     suspend fun search(query: String): Result<List<SeerrTitle>> {

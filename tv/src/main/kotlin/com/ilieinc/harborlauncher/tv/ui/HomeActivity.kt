@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -33,17 +34,21 @@ import com.ilieinc.harborlauncher.tv.core.TvArrangement
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvSettings
 import com.ilieinc.harborlauncher.tv.core.WatchNextRules
+import com.ilieinc.harborlauncher.tv.home.HomeButtonService
 import com.ilieinc.harborlauncher.tv.media.JellyfinItem
+import com.ilieinc.harborlauncher.tv.media.SeerrLists
 import com.ilieinc.harborlauncher.tv.sync.TvAuthState
+import kotlinx.coroutines.launch
 
 /** The TV home screen. It is the HOME activity, so Back never leaves it; Home brings it back to the top. */
 class HomeActivity : ComponentActivity() {
     private var homePresses by mutableIntStateOf(0)
+    private var homeButtonOn by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val app = application as TvApplication
-        setContent { HarborTv(app, homePresses) }
+        setContent { HarborTv(app, homePresses, homeButtonOn) }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -57,6 +62,7 @@ class HomeActivity : ComponentActivity() {
         (application as TvApplication).sync.refresh()
         (application as TvApplication).watchNext.refresh()
         (application as TvApplication).media.refresh()
+        homeButtonOn = HomeButtonService.isOn(this)
     }
 }
 
@@ -81,7 +87,7 @@ private sealed interface Popup {
 }
 
 @Composable
-private fun HarborTv(app: TvApplication, homePresses: Int) {
+private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean) {
     val sync = app.sync
     val activity = LocalContext.current as Activity
     val installed by app.apps.apps.collectAsState()
@@ -102,6 +108,9 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     val resume by media.resume.collectAsState()
     val nextUp by media.nextUp.collectAsState()
     val trending by media.trending.collectAsState()
+    val latest by media.latest.collectAsState()
+    val discover by media.discover.collectAsState()
+    val scope = rememberCoroutineScope()
     val quickConnect by media.quickConnect.collectAsState()
 
     var panel by remember { mutableStateOf(Panel.NONE) }
@@ -138,7 +147,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     }
     val playFailed = stringResource(R.string.tv_play_failed)
     fun play(item: JellyfinItem) {
-        if (!media.play(activity, item.id, item.positionMs)) Toast.makeText(activity, playFailed, Toast.LENGTH_SHORT).show()
+        scope.launch { if (!media.play(activity, item)) Toast.makeText(activity, playFailed, Toast.LENGTH_SHORT).show() }
     }
     fun jellyfinCard(item: JellyfinItem, showProgress: Boolean): MediaCardModel {
         val session = jellyfin
@@ -160,20 +169,36 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
         if (cards.isNotEmpty()) add(MediaRow(CONTINUE_ROW, continueTitle, cards))
         if (nextUp.isNotEmpty()) add(MediaRow("next-up", nextUpTitle, nextUp.map { jellyfinCard(it, false) }))
     }
+    val latestTitle = stringResource(R.string.tv_row_latest)
+    val seerrTitles = mapOf(
+        SeerrLists.POPULAR_MOVIES to stringResource(R.string.tv_row_popular_movies),
+        SeerrLists.POPULAR_SHOWS to stringResource(R.string.tv_row_popular_shows),
+        SeerrLists.UPCOMING to stringResource(R.string.tv_row_upcoming),
+    )
+    val statusLabels = SeerrStatusLabels.current()
+    fun seerrRow(key: String, title: String, titles: List<SeerrTitle>) = MediaRow(
+        key,
+        title,
+        titles.map { t ->
+            MediaCardModel(
+                key = "sr-${t.mediaType}-${t.tmdbId}",
+                image = t.posterUrl,
+                title = t.title,
+                subtitle = t.year,
+                badge = statusLabels.of(t),
+                poster = true,
+                onClick = { popup = Popup.SeerrDetails(t) },
+            )
+        },
+    )
     val rowsBelow = buildList {
-        if (seerr != null && trending.isNotEmpty()) {
-            val cards = trending.map { t ->
-                MediaCardModel(
-                    key = "sr-${t.mediaType}-${t.tmdbId}",
-                    image = t.posterUrl,
-                    title = t.title,
-                    subtitle = t.year,
-                    badge = seerrStatusLabel(t),
-                    poster = true,
-                    onClick = { popup = Popup.SeerrDetails(t) },
-                )
+        if (latest.isNotEmpty()) add(MediaRow("latest", latestTitle, latest.map { jellyfinCard(it, false) }))
+        if (seerr != null) {
+            if (trending.isNotEmpty()) add(seerrRow("trending", trendingTitle, trending))
+            for ((list, title) in seerrTitles) {
+                val titles = discover[list].orEmpty()
+                if (titles.isNotEmpty()) add(seerrRow("discover-$list", title, titles))
             }
-            add(MediaRow("trending", trendingTitle, cards))
         }
     }
     val playerLabels = mapOf(
@@ -235,6 +260,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                     seerrServer = seerr?.baseUrl,
                 ),
                 versionName = BuildConfig.VERSION_NAME,
+                homeButtonOn = homeButtonOn,
+                homeButtonCommand = HomeButtonService.adbCommand(activity),
                 actions = object : SettingsActions {
                     override fun signInWithGoogle() {
                         message = null
@@ -281,6 +308,10 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
 
                     override fun seerr() {
                         if (seerr != null) media.disconnectSeerr() else popup = Popup.SeerrConnect
+                    }
+
+                    override fun openHomeButton() {
+                        runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
                     }
 
                     override fun openHomeSettings() {
