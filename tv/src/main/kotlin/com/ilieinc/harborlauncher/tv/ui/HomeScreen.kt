@@ -63,10 +63,12 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import coil.compose.AsyncImage
 import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.core.TvClock
 import com.ilieinc.harborlauncher.tv.core.TvSettings
+import com.ilieinc.harborlauncher.tv.core.WatchNextEntry
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -81,11 +83,15 @@ data class MoveTarget(val row: HomeRow, val packageName: String)
  */
 @Composable
 fun HomeScreen(
+    continueWatching: List<WatchNextEntry>,
+    askForWatchNext: Boolean,
     favorites: List<LaunchableApp>,
     apps: List<LaunchableApp>,
     settings: TvSettings,
     moving: MoveTarget?,
     onOpen: (LaunchableApp) -> Unit,
+    onOpenWatchNext: (WatchNextEntry) -> Unit,
+    onAllowWatchNext: () -> Unit,
     onOptions: (LaunchableApp, HomeRow) -> Unit,
     onMove: (MoveTarget, Int) -> Unit,
     onFinishMove: () -> Unit,
@@ -127,6 +133,22 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             item(key = "top") { TopBar(settings, onOpenSettings) }
+            if (continueWatching.isNotEmpty() || askForWatchNext) {
+                item(key = "continue-title") { SectionTitle(stringResource(R.string.tv_continue_watching)) }
+                item(key = "continue") {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+                    ) {
+                        if (askForWatchNext) {
+                            item(key = "allow") { AllowWatchNextCard(onAllowWatchNext) }
+                        }
+                        items(continueWatching, key = { "wn-" + it.id }) { entry ->
+                            WatchNextCard(entry, onClick = { onOpenWatchNext(entry) })
+                        }
+                    }
+                }
+            }
             item(key = "favorites-title") { SectionTitle(stringResource(R.string.tv_favorites)) }
             item(key = "favorites") {
                 if (favorites.isEmpty()) {
@@ -339,6 +361,74 @@ fun AppCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(horizontal = 2.dp),
             )
+        }
+    }
+}
+
+/** One item of the Continue watching row: the app's artwork, its title and how far in you are. */
+@Composable
+private fun WatchNextCard(entry: WatchNextEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = MaterialTheme.colorScheme.primary
+    val shape = RoundedCornerShape(14.dp)
+    Column(modifier.width(280.dp)) {
+        Surface(
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            shape = ClickableSurfaceDefaults.shape(shape = shape),
+            colors = ClickableSurfaceDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            ),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
+            border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, accent), shape = shape)),
+        ) {
+            AsyncImage(
+                model = entry.posterUri,
+                contentDescription = entry.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            val progress = entry.progress
+            if (progress != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .height(5.dp)
+                        .background(Color.Black.copy(alpha = 0.5f)),
+                ) {
+                    Box(Modifier.fillMaxWidth(progress).height(5.dp).background(accent))
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(entry.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        entry.subtitle?.let {
+            Text(it, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Shown in place of the row until Harbor may read the Watch Next list. */
+@Composable
+private fun AllowWatchNextCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Surface(
+        onClick = onClick,
+        modifier = modifier.width(380.dp).aspectRatio(16f / 9f),
+        shape = ClickableSurfaceDefaults.shape(shape = shape),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = Color.Black.copy(alpha = 0.35f),
+            contentColor = Color.White,
+            focusedContainerColor = MaterialTheme.colorScheme.primary,
+            focusedContentColor = MaterialTheme.colorScheme.onPrimary,
+        ),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f),
+    ) {
+        Column(Modifier.align(Alignment.CenterStart).padding(24.dp)) {
+            Text(stringResource(R.string.tv_continue_allow_title), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(6.dp))
+            Text(stringResource(R.string.tv_continue_allow_summary), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

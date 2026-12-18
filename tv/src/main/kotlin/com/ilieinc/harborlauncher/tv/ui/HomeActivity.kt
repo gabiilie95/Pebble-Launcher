@@ -24,9 +24,11 @@ import com.ilieinc.harborlauncher.tv.BuildConfig
 import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.TvApplication
 import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
+import com.ilieinc.harborlauncher.tv.apps.WatchNextSource
 import com.ilieinc.harborlauncher.tv.core.TvArrangement
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvSettings
+import com.ilieinc.harborlauncher.tv.core.WatchNextRules
 import com.ilieinc.harborlauncher.tv.sync.TvAuthState
 
 /** The TV home screen. It is the HOME activity, so Back never leaves it; Home brings it back to the top. */
@@ -48,6 +50,7 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         (application as TvApplication).sync.refresh()
+        (application as TvApplication).watchNext.refresh()
     }
 }
 
@@ -76,6 +79,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     val auth by sync.auth.state.collectAsState()
     val account by sync.account.collectAsState()
     val status by sync.status.collectAsState()
+    val watchNextEntries by app.watchNext.entries.collectAsState()
+    val watchNextAllowed by app.watchNext.allowed.collectAsState()
 
     var panel by remember { mutableStateOf(Panel.NONE) }
     var popup by remember { mutableStateOf<Popup?>(null) }
@@ -83,6 +88,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     var message by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
     val noPicker = stringResource(R.string.tv_background_no_picker)
+    val askWatchNext = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.watchNext.refresh() }
+    val allowWatchNext = { runCatching { askWatchNext.launch(WatchNextSource.PERMISSION) } }
     val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) sync.setPhoto(uri) }
 
     LaunchedEffect(homePresses) {
@@ -98,6 +105,9 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
     val rows = remember(installed, state) { TvArrangement.arrange(installed.map { it.tvApp }, state) }
     val favorites = remember(rows, byPackage) { rows.favorites.mapNotNull { byPackage[it.packageName] } }
     val apps = remember(rows, byPackage) { rows.apps.mapNotNull { byPackage[it.packageName] } }
+    val continueWatching = remember(watchNextEntries, installed, state.hidden, settings.continueWatching) {
+        if (!settings.continueWatching) emptyList() else WatchNextRules.arrange(watchNextEntries, byPackage.keys, state.hidden.toSet())
+    }
 
     BackHandler(enabled = panel != Panel.NONE || moving != null) {
         if (moving != null) moving = null else panel = Panel.NONE
@@ -107,12 +117,16 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
         Backdrop(wallpaper, settings)
         when (panel) {
             Panel.NONE -> HomeScreen(
+                continueWatching = continueWatching,
+                askForWatchNext = settings.continueWatching && !watchNextAllowed,
                 favorites = favorites,
                 apps = apps,
                 settings = settings,
                 moving = moving,
                 listState = listState,
                 onOpen = { app.apps.launch(activity, it) },
+                onOpenWatchNext = { app.watchNext.open(activity, it) },
+                onAllowWatchNext = { allowWatchNext() },
                 onOptions = { a, row -> popup = Popup.AppOptions(a, row) },
                 onMove = { target, delta ->
                     sync.edit { s ->
@@ -133,6 +147,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                 status = status.copy(error = message ?: status.error),
                 own = state.settings,
                 hiddenApps = state.hidden.map { it to byPackage[it] },
+                watchNextAllowed = watchNextAllowed,
+                grantCommand = "adb shell pm grant ${activity.packageName} ${WatchNextSource.PERMISSION}",
                 versionName = BuildConfig.VERSION_NAME,
                 actions = object : SettingsActions {
                     override fun signInWithGoogle() {
@@ -163,6 +179,12 @@ private fun HarborTv(app: TvApplication, homePresses: Int) {
                     override fun editSettings(transform: (TvSettings) -> TvSettings) = sync.editSettings(transform)
 
                     override fun unhide(packageName: String) = sync.edit { TvArrangement.setHidden(it, packageName, false) }
+
+                    override fun toggleContinueWatching() {
+                        val turningOn = !state.settings.continueWatching
+                        sync.editSettings { it.copy(continueWatching = turningOn) }
+                        if (turningOn && !watchNextAllowed) allowWatchNext()
+                    }
 
                     override fun openHomeSettings() {
                         val intents = listOf(Intent(Settings.ACTION_HOME_SETTINGS), Intent(Settings.ACTION_SETTINGS))

@@ -12,6 +12,13 @@ grid, and it shares the phone app's account, sync groups and Firebase project.
   and press OK or Back when done.
 - **Settings** (gear in the top right): cloud sync, show app names, clock (system, 12 hour, 24 hour, hidden), theme,
   accent colour, darken and blur the wallpaper, hidden apps, and a shortcut to the TV's home app setting.
+- **Continue watching:** a row above favorites with what you are in the middle of, read from the TV's Watch Next
+  list (`TvContract.WatchNextPrograms`), where apps such as Wholphin publish. Google TV's own home screen only shows
+  apps Google certified; Harbor shows every app that publishes. Needs the runtime permission `READ_TV_LISTINGS`
+  (Harbor asks; if a TV shows no prompt: `adb shell pm grant com.ilieinc.harborlauncher android.permission.READ_TV_LISTINGS`).
+  Read-only: a launcher cannot change other apps' entries. Opening an item uses the app's own intent, pinned to that
+  app. Can be turned off in settings (synced). Google plans to retire this API in the second half of 2027 in favour
+  of its Engage SDK; whether launchers can still read entries after that is unknown.
 - **Apps listed:** apps with a TV launcher entry, plus sideloaded phone apps that only have an ordinary launcher entry.
 
 ## Sync
@@ -62,4 +69,4 @@ every TV that has the app. A TV group is an ordinary group: phones list it, with
 - Some Google TV devices always return to their own home screen when Home is pressed. Harbor then still works as an
   app (it is listed among the TV's apps), but taking over the Home button there needs an accessibility service, which
   is not built.
-- No Live TV channels, watch-next rows or app recommendations yet.
+- No Live TV channels or app preview channels yet.

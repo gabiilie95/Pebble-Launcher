@@ -28,6 +28,7 @@ object TvMerge {
             wallpaperDim = pick { it.wallpaperDim },
             wallpaperBlur = pick { it.wallpaperBlur },
             background = pick { it.background },
+            continueWatching = pick { it.continueWatching },
         )
     }
 }
