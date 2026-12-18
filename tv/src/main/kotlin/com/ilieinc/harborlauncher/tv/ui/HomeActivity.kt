@@ -1,6 +1,7 @@
 package com.ilieinc.harborlauncher.tv.ui
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
@@ -69,6 +70,28 @@ class HomeActivity : ComponentActivity() {
 }
 
 private enum class Panel { NONE, SETTINGS, SEARCH }
+
+private fun Activity.openTvSettings(cast: Boolean = false) {
+    val targets = buildList {
+        if (cast) {
+            // Google TV exposes receiver preferences separately from Android's screen mirroring UI.
+            add(Intent("com.google.android.settings.CAST_RECEIVER_SETTINGS").setPackage("com.google.android.apps.mediashell"))
+            add(Intent(Settings.ACTION_CAST_SETTINGS))
+        }
+        add(Intent(Settings.ACTION_SETTINGS))
+    }
+    for (intent in targets) {
+        try {
+            startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Some TV manufacturers only expose the main settings screen.
+        } catch (_: SecurityException) {
+            // The receiver settings may be restricted to system callers.
+        }
+    }
+    Toast.makeText(this, R.string.tv_settings_unavailable, Toast.LENGTH_SHORT).show()
+}
 
 private sealed interface Popup {
     data class AppOptions(val app: LaunchableApp, val row: HomeRow) : Popup
@@ -263,6 +286,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                     }
                 },
                 onFinishMove = { moving = null },
+                onOpenCast = { activity.openTvSettings(cast = true) },
                 onOpenSettings = { panel = Panel.SETTINGS },
             )
 
@@ -344,6 +368,8 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                     override fun seerr() {
                         if (seerr != null) media.disconnectSeerr() else popup = Popup.SeerrConnect
                     }
+
+                    override fun openDeviceSettings() = activity.openTvSettings()
 
                     override fun openHomeButton() {
                         runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }

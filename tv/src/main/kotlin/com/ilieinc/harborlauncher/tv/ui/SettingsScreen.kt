@@ -61,6 +61,8 @@ interface SettingsActions {
 
     fun openHomeSettings()
 
+    fun openDeviceSettings()
+
     fun openHomeButton()
 
     /** Connects Jellyfin, or disconnects it when connected. */
@@ -145,6 +147,7 @@ fun SettingsScreen(
             }
 
             item { Header(stringResource(R.string.tv_section_home)) }
+            item { Row(stringResource(R.string.tv_device_settings), onClick = actions::openDeviceSettings) }
             item {
                 Row(stringResource(R.string.tv_background), summary = backgroundLabel(own.background), onClick = actions::pickBackground)
             }
