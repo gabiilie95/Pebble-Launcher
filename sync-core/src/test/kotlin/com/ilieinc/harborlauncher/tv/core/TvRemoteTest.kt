@@ -37,6 +37,14 @@ class TvRemoteTest {
     }
 
     @Test
+    fun visibleTilesStayPutAndOnlyOverflowScrolls() {
+        assertEquals(0f, TvGrid.reveal(600f, 150f, 1000f))
+        assertEquals(60f, TvGrid.reveal(800f, 150f, 1000f))
+        assertEquals(-80f, TvGrid.reveal(30f, 150f, 1000f))
+        assertEquals(0f, TvGrid.reveal(0f, 1100f, 1000f))
+    }
+
+    @Test
     fun gridMovesOneRowIncludingShortFinalRows() {
         for (count in 1..100) for (index in 0 until count) {
             val down = TvGrid.adjacent(index, count, 6, true)

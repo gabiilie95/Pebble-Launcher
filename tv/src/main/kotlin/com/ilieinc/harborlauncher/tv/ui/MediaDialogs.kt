@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,7 +73,7 @@ private fun FoundServers(
     val permission = "android.permission.ACCESS_LOCAL_NETWORK"
     var granted by remember { mutableStateOf(Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
-    var attempt by remember { mutableStateOf(0) }
+    var attempt by remember { mutableIntStateOf(0) }
     var found by remember { mutableStateOf<List<FoundServer>?>(null) }
     val currentSearch by rememberUpdatedState(search)
     val suggest by rememberUpdatedState(onSuggestion)
@@ -146,7 +147,10 @@ fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?,
                     edited = true
                     address = it
                 }
-                Field(stringResource(R.string.tv_server_address), address, { edited = true; address = it }, KeyboardType.Uri, false, focusRequester = first)
+                Field(stringResource(R.string.tv_server_address), address, {
+                    edited = true
+                    address = it
+                }, KeyboardType.Uri, false, focusRequester = first)
                 Button(onClick = { run { media.connectJellyfinQuick(address) } }) { Text(stringResource(R.string.tv_jellyfin_quick)) }
                 Text(stringResource(R.string.tv_or_password), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Field(stringResource(R.string.tv_user_name), user, { user = it }, KeyboardType.Text, false)
@@ -190,7 +194,10 @@ fun SeerrConnectDialog(media: MediaServers, suggestion: String?, onDismiss: () -
                 edited = true
                 address = it
             }
-            Field(stringResource(R.string.tv_server_address), address, { edited = true; address = it }, KeyboardType.Uri, false, focusRequester = first)
+            Field(stringResource(R.string.tv_server_address), address, {
+                edited = true
+                address = it
+            }, KeyboardType.Uri, false, focusRequester = first)
             Field(stringResource(R.string.tv_seerr_user), user, { user = it }, KeyboardType.Text, false)
             Field(stringResource(R.string.tv_password), password, { password = it }, KeyboardType.Password, true)
             Field(stringResource(R.string.tv_seerr_api_key), apiKey, { apiKey = it }, KeyboardType.Password, true)

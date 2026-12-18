@@ -4,9 +4,12 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +35,7 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,6 +94,7 @@ data class MoveTarget(val row: HomeRow, val packageName: String)
  * Its own design for the couch, not the phone's grid: big focus targets, one press to open, hold OK for options.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun HomeScreen(
     rowsAboveFavorites: List<MediaRow>,
     rowsBelowFavorites: List<MediaRow>,
@@ -135,7 +140,7 @@ fun HomeScreen(
             val item = info.totalItemsCount - gridRows.size + row
             if (item !in 0 until info.totalItemsCount) return@launch
             // Reveal only enough of the grid for the requested row, leaving context above it.
-            listState.scrollToItem(item, if (down) -info.viewportSize.height * 3 / 5 else 0)
+            listState.scrollToItem(item, if (down) -info.viewportSize.height * 2 / 3 else 0)
             withFrameNanos { }
             runCatching { target.requestFocus() }
         }
@@ -158,10 +163,10 @@ fun HomeScreen(
         runCatching { requester(target.row, target.packageName).requestFocus() }
     }
 
-    Box(modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeReveal) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
@@ -248,6 +253,11 @@ fun HomeScreen(
             }
         }
     }
+}
+
+/** Only scroll when the tile or its label would reach a screen edge. */
+private object EdgeReveal : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = TvGrid.reveal(offset, size, containerSize)
 }
 
 private class VerticalKeys {

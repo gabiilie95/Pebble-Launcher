@@ -72,13 +72,13 @@ jobs:
             echo "::error::Harbor signing key missing"
             exit 1
           fi
-      - name: Build signed TV debug update
+      - name: Build signed optimized TV update
         run: |
-          ./gradlew :sync-core:test :tv:assembleDebug
-          cp tv/build/outputs/apk/debug/*.apk HarborTV-dev-${{ github.run_number }}-debug.apk
+          ./gradlew :sync-core:test :tv:assembleOptimized
+          cp tv/build/outputs/apk/optimized/*.apk HarborTV-dev-${{ github.run_number }}-optimized.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: HarborTV-debug-update
-          path: HarborTV-dev-*-debug.apk
+          name: HarborTV-optimized-update
+          path: HarborTV-dev-*-optimized.apk
           if-no-files-found: error
           retention-days: 7

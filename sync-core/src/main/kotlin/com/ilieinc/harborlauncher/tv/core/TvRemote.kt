@@ -23,6 +23,13 @@ class TvSelect {
 }
 
 object TvGrid {
+    /** Allow room for the title and focus border, but never scroll a whole screen for one row. */
+    fun reveal(offset: Float, size: Float, viewport: Float): Float {
+        val room = (viewport - size).coerceAtLeast(0f)
+        val margin = minOf(viewport * 0.11f, room / 2)
+        return offset - offset.coerceIn(margin, room - margin)
+    }
+
     /** One row at a time, clamping the column on a short last row. */
     fun adjacent(index: Int, count: Int, columns: Int, down: Boolean): Int? {
         if (index !in 0 until count || columns < 1) return null
