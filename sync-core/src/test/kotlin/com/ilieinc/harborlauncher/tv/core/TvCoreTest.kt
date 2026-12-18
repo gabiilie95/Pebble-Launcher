@@ -193,6 +193,25 @@ class MediaServersTest {
     }
 
     @Test
+    fun triesHttpsFirstForPublicNames() {
+        assertEquals(listOf("https://jellyfin.example.net", "http://jellyfin.example.net"), ServerUrl.candidates("jellyfin.example.net"))
+        assertEquals(listOf("http://192.168.1.5:8096", "https://192.168.1.5:8096"), ServerUrl.candidates("192.168.1.5:8096"))
+        assertEquals(listOf("http://nas.local:5055", "https://nas.local:5055"), ServerUrl.candidates("nas.local:5055"))
+        assertEquals(listOf("http://media", "https://media"), ServerUrl.candidates("media"))
+        assertEquals(listOf("http://jellyfin.example.net"), ServerUrl.candidates("http://jellyfin.example.net"))
+        assertEquals(emptyList<String>(), ServerUrl.candidates(""))
+    }
+
+    @Test
+    fun followsRedirectsToTheServerBase() {
+        assertEquals("https://jf.example.net/System/Info/Public", ServerUrl.resolveRedirect("http://jf.example.net/System/Info/Public", "https://jf.example.net/System/Info/Public"))
+        assertEquals("http://host/web/x", ServerUrl.resolveRedirect("http://host/a/b", "/web/x"))
+        assertEquals("https://jf.example.net", ServerUrl.baseFromFinal("https://jf.example.net/System/Info/Public", "/System/Info/Public"))
+        assertEquals("https://example.net/jellyfin", ServerUrl.baseFromFinal("https://example.net/jellyfin/System/Info/Public?x=1", "/System/Info/Public"))
+        assertNull(ServerUrl.baseFromFinal("https://example.net/login", "/System/Info/Public"))
+    }
+
+    @Test
     fun formatsJellyfinIds() {
         assertEquals("0123abcd-4567-89ef-0123-456789abcdef", JellyfinIds.toUuid("0123ABCD456789EF0123456789ABCDEF"))
         assertEquals("not-an-id", JellyfinIds.toUuid("not-an-id"))

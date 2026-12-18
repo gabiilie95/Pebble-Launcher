@@ -27,6 +27,10 @@
     <string name="tv_row_jellyfin_continue">Continue watching</string>
     <string name="tv_row_next_up">Next up</string>
     <string name="tv_row_trending">Trending</string>
+    <string name="tv_row_latest">Recently added</string>
+    <string name="tv_row_popular_movies">Popular movies</string>
+    <string name="tv_row_popular_shows">Popular shows</string>
+    <string name="tv_row_upcoming">Coming soon</string>
     <string name="tv_play">Play</string>
     <string name="tv_play_failed">Could not start the player.</string>
     <string name="tv_request_show">Request this show</string>
@@ -36,4 +40,5 @@
     <string name="tv_status_partial">Partly available</string>
     <string name="tv_search">Search</string>
     <string name="tv_search_hint">Movie or show</string>
+    <string name="tv_looking_for_servers">Looking for servers on your network…</string>
 </resources>

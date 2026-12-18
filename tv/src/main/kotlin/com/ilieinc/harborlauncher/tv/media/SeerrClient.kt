@@ -19,6 +19,14 @@ class SeerrClient {
         session.apiKey?.let { put("X-Api-Key", it) }
     }
 
+    /** Finds the Seerr server behind [address] (following redirects); returns its base URL. */
+    suspend fun find(address: String): String {
+        val (base, reply) = Http.discoverBase(address, "/api/v1/status")
+        val status = runCatching { reply.json() }.getOrNull()
+        if (status == null || !status.has("version")) throw ServerException("That address does not look like a Seerr server.")
+        return base
+    }
+
     /** Signs in with a Jellyfin user name and password, as Seerr's own sign-in page does. */
     suspend fun signInWithJellyfin(baseUrl: String, user: String, password: String): SeerrSession {
         val reply = Http.call("$baseUrl/api/v1/auth/jellyfin", "POST", body = JSONObject().put("username", user).put("password", password))
@@ -40,6 +48,9 @@ class SeerrClient {
 
     suspend fun trending(session: SeerrSession): List<SeerrTitle> = titles(Http.call("${session.baseUrl}/api/v1/discover/trending?page=1", headers = headers(session)).json())
 
+    /** A Discover list: "movies", "tv" or "movies/upcoming". */
+    suspend fun discover(session: SeerrSession, list: String): List<SeerrTitle> = titles(Http.call("${session.baseUrl}/api/v1/discover/$list?page=1", headers = headers(session)).json(), defaultType(list))
+
     suspend fun search(session: SeerrSession, query: String): List<SeerrTitle> = titles(
         Http.call("${session.baseUrl}/api/v1/search?query=${URLEncoder.encode(query, "UTF-8").replace("+", "%20")}&page=1", headers = headers(session)).json(),
     )
@@ -51,11 +62,14 @@ class SeerrClient {
         Http.call("${session.baseUrl}/api/v1/request", "POST", headers(session), body)
     }
 
-    private fun titles(page: JSONObject): List<SeerrTitle> {
+    private fun defaultType(list: String) = if (list.startsWith("tv")) SeerrTitle.TV else SeerrTitle.MOVIE
+
+    private fun titles(page: JSONObject, defaultType: String? = null): List<SeerrTitle> {
         val results: JSONArray = page.optJSONArray("results") ?: return emptyList()
         return (0 until results.length()).mapNotNull { i ->
             val r = results.optJSONObject(i) ?: return@mapNotNull null
-            val type = r.optString("mediaType")
+            // The movies and tv lists leave mediaType out.
+            val type = r.optString("mediaType").ifEmpty { defaultType.orEmpty() }
             if (type != SeerrTitle.MOVIE && type != SeerrTitle.TV) return@mapNotNull null
             val info = r.optJSONObject("mediaInfo")
             SeerrTitle(

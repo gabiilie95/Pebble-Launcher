@@ -81,6 +81,21 @@ cookie or API key) are kept only in the TV's private prefs (`harbor_tv_media`) a
 - Pure helpers (URL normalising, Jellyfin ids and ticks, player links, Seerr status) are in sync-core
   `tv/core/MediaServers.kt` with tests.
 
+- Connecting: Harbor follows redirects itself (http to https included) and stores the address that finally
+  answered. An address typed without a scheme tries https first for public names, http first for LAN ones.
+- Finding servers: Jellyfin answers a UDP broadcast on 7359 ("Who is JellyfinServer?"). Seerr has no discovery,
+  so the connect dialog probes port 5055 on the Jellyfin host, then the TV's /24 network (`/api/v1/status`).
+- Extra rows: Jellyfin Recently added (a show plays its next episode), Seerr Popular movies, Popular shows and
+  Coming soon.
+
+## Home button on Google TV
+
+Google TV opens its own home screen on Home even when Harbor is the default launcher. The optional accessibility
+service `home/HomeButtonService` (Settings, "Home button opens Harbor") filters key events: a short Home press
+opens Harbor, a long press opens the system panel. It reads no window content. If the TV hides third-party
+accessibility services, the settings row shows the adb commands. A Play release with this service needs the
+Accessibility API declaration in Play Console.
+
 ## Known limits
 
 - Not run on a TV yet: it compiles and its sync-core logic is unit-tested.

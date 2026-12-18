@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -36,8 +37,10 @@ import androidx.tv.material3.SurfaceDefaults
 import androidx.tv.material3.Text
 import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.core.SeerrTitle
+import com.ilieinc.harborlauncher.tv.media.FoundServer
 import com.ilieinc.harborlauncher.tv.media.MediaServers
 import com.ilieinc.harborlauncher.tv.media.QuickConnectState
+import com.ilieinc.harborlauncher.tv.media.ServerDiscovery
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -49,6 +52,24 @@ private fun DialogSurface(width: Int = 560, content: @Composable () -> Unit) {
         colors = SurfaceDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) { content() }
+    }
+}
+
+/** Servers found on the network, as buttons that fill in the address. Shows nothing once the search finds none. */
+@Composable
+private fun FoundServers(search: suspend () -> List<FoundServer>, onPick: (FoundServer) -> Unit) {
+    var found by remember { mutableStateOf<List<FoundServer>?>(null) }
+    val currentSearch by rememberUpdatedState(search)
+    LaunchedEffect(Unit) { found = runCatching { currentSearch() }.getOrDefault(emptyList()) }
+    val list = found
+    when {
+        list == null -> Text(stringResource(R.string.tv_looking_for_servers), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        list.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            list.take(3).forEach { server ->
+                OutlinedButton(onClick = { onPick(server) }) { Text(server.name, maxLines = 1) }
+            }
+        }
     }
 }
 
@@ -85,6 +106,7 @@ fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?,
                     onDismiss()
                 }) { Text(stringResource(R.string.tv_cancel)) }
             } else {
+                FoundServers({ ServerDiscovery.jellyfin() }) { address = it.address }
                 Field(stringResource(R.string.tv_server_address), address, { address = it }, KeyboardType.Uri, false, focusRequester = first)
                 Button(onClick = { run { media.connectJellyfinQuick(address) } }) { Text(stringResource(R.string.tv_jellyfin_quick)) }
                 Text(stringResource(R.string.tv_or_password), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -115,6 +137,7 @@ fun SeerrConnectDialog(media: MediaServers, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         DialogSurface {
             Text(stringResource(R.string.tv_seerr_connect), style = MaterialTheme.typography.titleLarge)
+            FoundServers({ ServerDiscovery.seerr(listOfNotNull(media.jellyfin.value?.baseUrl?.let(::hostOf))) }) { address = it.address }
             Field(stringResource(R.string.tv_server_address), address, { address = it }, KeyboardType.Uri, false, focusRequester = first)
             Field(stringResource(R.string.tv_seerr_user), user, { user = it }, KeyboardType.Text, false)
             Field(stringResource(R.string.tv_password), password, { password = it }, KeyboardType.Password, true)
@@ -168,6 +191,25 @@ fun SeerrTitleDialog(title: SeerrTitle, canPlay: Boolean, onPlay: () -> Unit, on
     } else {
         // Requests keep the dialog open, so the answer can be shown.
         ChoiceDialog(heading, choices, onDismiss = onDismiss, keepOpen = true)
+    }
+}
+
+/** Seerr status labels read once, for building cards outside composition. */
+class SeerrStatusLabels(private val requested: String, private val available: String, private val partial: String) {
+    fun of(title: SeerrTitle): String? = when (title.status) {
+        com.ilieinc.harborlauncher.tv.core.SeerrStatus.AVAILABLE -> available
+        com.ilieinc.harborlauncher.tv.core.SeerrStatus.PARTIALLY_AVAILABLE -> partial
+        com.ilieinc.harborlauncher.tv.core.SeerrStatus.PENDING, com.ilieinc.harborlauncher.tv.core.SeerrStatus.PROCESSING -> requested
+        com.ilieinc.harborlauncher.tv.core.SeerrStatus.UNKNOWN -> null
+    }
+
+    companion object {
+        @Composable
+        fun current() = SeerrStatusLabels(
+            stringResource(R.string.tv_status_requested),
+            stringResource(R.string.tv_status_available),
+            stringResource(R.string.tv_status_partial),
+        )
     }
 }
 
@@ -230,3 +272,5 @@ fun SeerrSearchScreen(media: MediaServers, onPick: (SeerrTitle) -> Unit, modifie
         }
     }
 }
+
+private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')

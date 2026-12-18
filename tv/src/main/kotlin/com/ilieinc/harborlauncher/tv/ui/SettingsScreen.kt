@@ -62,6 +62,8 @@ interface SettingsActions {
 
     fun openHomeSettings()
 
+    fun openHomeButton()
+
     /** Connects Jellyfin, or disconnects it when connected. */
     fun jellyfin()
 
@@ -87,6 +89,8 @@ fun SettingsScreen(
     watchNextAllowed: Boolean,
     grantCommand: String,
     media: MediaSettingsInfo,
+    homeButtonOn: Boolean,
+    homeButtonCommand: String,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
@@ -191,6 +195,10 @@ fun SettingsScreen(
                 }
             }
             item { Row(stringResource(R.string.tv_default_home), summary = stringResource(R.string.tv_default_home_summary), onClick = actions::openHomeSettings) }
+            item {
+                val summary = if (homeButtonOn) stringResource(R.string.tv_home_button_on) else stringResource(R.string.tv_home_button_off, homeButtonCommand)
+                Toggle(stringResource(R.string.tv_home_button), summary, homeButtonOn) { actions.openHomeButton() }
+            }
 
             item { Header(stringResource(R.string.tv_section_media)) }
             item {
