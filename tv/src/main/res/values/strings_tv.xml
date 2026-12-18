@@ -2,6 +2,11 @@
 <resources>
     <!-- tv_app_name is set per build type in tv/build.gradle. -->
     <string name="tv_favorites">Favorites</string>
+    <string name="tv_continue_watching">Continue watching</string>
+    <string name="tv_continue_allow_title">Show what you\'re watching</string>
+    <string name="tv_continue_allow_summary">Select to let Harbor read the TV\'s Continue watching list, from apps like Wholphin.</string>
+    <string name="tv_continue_summary">From apps that publish to the TV\'s Watch Next list, like Wholphin</string>
+    <string name="tv_continue_needs_permission">Needs permission. Select to allow. If no prompt appears, run: %1$s</string>
     <string name="tv_apps">Apps</string>
     <string name="tv_settings">Settings</string>
     <string name="tv_favorites_empty">Hold OK on any app to add it to your favorites.</string>

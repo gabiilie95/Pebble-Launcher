@@ -127,6 +127,8 @@ data class TvSettings(
     val wallpaperBlur: Boolean = false,
     /** One of [TvBackgrounds.ALL]: a built-in background, or [TvBackgrounds.PHOTO] for the group's wallpaper photo. */
     val background: String = TvBackgrounds.DEFAULT,
+    /** Show the Continue watching row read from the TV's Watch Next list. */
+    val continueWatching: Boolean = true,
 ) {
     fun toMap(): Map<String, Any> = mapOf(
         SHOW_APP_NAMES to showAppNames,
@@ -136,6 +138,7 @@ data class TvSettings(
         WALLPAPER_DIM to wallpaperDim.toLong(),
         WALLPAPER_BLUR to wallpaperBlur,
         BACKGROUND to background,
+        CONTINUE_WATCHING to continueWatching,
     )
 
     companion object {
@@ -149,6 +152,7 @@ data class TvSettings(
         const val WALLPAPER_DIM = "wallpaperDim"
         const val WALLPAPER_BLUR = "wallpaperBlur"
         const val BACKGROUND = "background"
+        const val CONTINUE_WATCHING = "continueWatching"
 
         /** Reads stored settings; anything missing or invalid keeps its default. */
         fun fromMap(map: Map<*, *>?): TvSettings {
@@ -162,6 +166,7 @@ data class TvSettings(
                 wallpaperDim = ((map[WALLPAPER_DIM] as? Number)?.toInt() ?: d.wallpaperDim).coerceIn(0, MAX_DIM),
                 wallpaperBlur = map[WALLPAPER_BLUR] as? Boolean ?: d.wallpaperBlur,
                 background = (map[BACKGROUND] as? String)?.takeIf { it in TvBackgrounds.ALL } ?: d.background,
+                continueWatching = map[CONTINUE_WATCHING] as? Boolean ?: d.continueWatching,
             )
         }
     }

@@ -58,6 +58,8 @@ interface SettingsActions {
 
     fun unhide(packageName: String)
 
+    fun toggleContinueWatching()
+
     fun openHomeSettings()
 }
 
@@ -71,6 +73,8 @@ fun SettingsScreen(
     own: TvSettings,
     hiddenApps: List<Pair<String, LaunchableApp?>>,
     versionName: String,
+    watchNextAllowed: Boolean,
+    grantCommand: String,
     actions: SettingsActions,
     modifier: Modifier = Modifier,
 ) {
@@ -127,6 +131,17 @@ fun SettingsScreen(
             item { Header(stringResource(R.string.tv_section_home)) }
             item {
                 Row(stringResource(R.string.tv_background), summary = backgroundLabel(own.background), onClick = actions::pickBackground)
+            }
+            item {
+                Toggle(
+                    stringResource(R.string.tv_continue_watching),
+                    when {
+                        !own.continueWatching -> stringResource(R.string.tv_continue_summary)
+                        watchNextAllowed -> stringResource(R.string.tv_continue_summary)
+                        else -> stringResource(R.string.tv_continue_needs_permission, grantCommand)
+                    },
+                    own.continueWatching,
+                ) { actions.toggleContinueWatching() }
             }
             item {
                 Toggle(

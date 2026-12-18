@@ -144,3 +144,39 @@ class TvArrangementTest {
         assertEquals(emptyList(), hidden.favorites)
     }
 }
+
+class WatchNextTest {
+    private fun entry(id: Long, pkg: String = "org.wholphin", title: String = "Show $id", at: Long = id, pos: Long = 0, dur: Long = 0, type: Int = 0, browsable: Boolean = true) =
+        WatchNextEntry(id, pkg, title, lastEngagementMs = at, positionMs = pos, durationMs = dur, type = type, browsable = browsable)
+
+    @Test
+    fun keepsNewestPlayableEntriesOfInstalledVisibleApps() {
+        val entries = listOf(
+            entry(1, at = 10),
+            entry(2, at = 30),
+            entry(3, pkg = "gone.app", at = 50),
+            entry(4, pkg = "hidden.app", at = 60),
+            entry(5, at = 70, type = WatchNextEntry.TYPE_WATCHLIST),
+            entry(6, at = 80, pos = 99, dur = 100),
+            entry(7, at = 90, browsable = false),
+            entry(8, title = "Show 2", at = 20),
+        )
+        val shown = WatchNextRules.arrange(entries, installed = setOf("org.wholphin", "hidden.app"), hidden = setOf("hidden.app"))
+        assertEquals(listOf(2L, 1L), shown.map { it.id })
+    }
+
+    @Test
+    fun capsTheRow() {
+        val many = (1L..50L).map { entry(it) }
+        assertEquals(WatchNextRules.MAX_ITEMS, WatchNextRules.arrange(many, setOf("org.wholphin"), emptySet()).size)
+    }
+
+    @Test
+    fun progressAndSubtitle() {
+        val e = WatchNextEntry(1, "a.b", "Show", episodeTitle = "Pilot", season = "1", episode = "2", positionMs = 30, durationMs = 120)
+        assertEquals(0.25f, e.progress)
+        assertEquals("S1 E2 · Pilot", e.subtitle)
+        assertNull(WatchNextEntry(1, "a.b", "Movie").subtitle)
+        assertNull(WatchNextEntry(1, "a.b", "Movie").progress)
+    }
+}
