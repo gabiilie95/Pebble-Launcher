@@ -123,7 +123,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         scope.launch {
             try {
-                result.data?.let { data -> sync.auth.finishChooser(data).onFailure { message = TvAuth.describe(it) } }
+                result.data?.let { data -> sync.auth.finishChooser(data).onFailure { message = TvAuth.describe(activity, it) } }
             } finally {
                 signingIn = false
             }
@@ -296,7 +296,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                                 sync.auth.signInWithGoogle(activity) { intent ->
                                     chooser.launch(intent)
                                     waitingForChooser = true
-                                }.onFailure { message = TvAuth.describe(it) }
+                                }.onFailure { message = TvAuth.describe(activity, it) }
                             } finally {
                                 if (!waitingForChooser) signingIn = false
                             }

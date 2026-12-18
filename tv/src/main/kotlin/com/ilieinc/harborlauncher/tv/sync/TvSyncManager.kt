@@ -165,7 +165,7 @@ class TvSyncManager(context: Context, private val apps: InstalledApps, private v
     fun signInWithEmail(email: String, password: String, create: Boolean, onDone: (String?) -> Unit) {
         scope.launch {
             val result = if (create) auth.createAccount(email, password) else auth.signInWithEmail(email, password)
-            onDone(result.exceptionOrNull()?.let { TvAuth.describe(it) ?: "" })
+            onDone(result.exceptionOrNull()?.let { TvAuth.describe(appContext, it) ?: "" })
         }
     }
 
@@ -362,7 +362,7 @@ class TvSyncManager(context: Context, private val apps: InstalledApps, private v
                 throw e
             } catch (e: Throwable) {
                 Log.w(TAG, "sync failed", e)
-                _status.value = _status.value.copy(busy = false, error = TvAuth.describe(e) ?: e.message)
+                _status.value = _status.value.copy(busy = false, error = TvAuth.describe(appContext, e) ?: e.message)
             }
         }
     }

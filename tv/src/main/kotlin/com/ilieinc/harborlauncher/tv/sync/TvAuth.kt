@@ -26,6 +26,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.ilieinc.harborlauncher.tv.R
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -88,7 +89,7 @@ class TvAuth(private val context: Context) {
 
     suspend fun finishChooser(data: Intent): Result<Unit> = attempt {
         val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
-        completeGoogle(checkNotNull(account.idToken) { "Google did not return an ID token. Check the OAuth configuration." })
+        completeGoogle(checkNotNull(account.idToken) { context.getString(R.string.tv_google_missing_token) })
     }
 
     private suspend fun completeGoogle(idToken: String) {
@@ -123,14 +124,14 @@ class TvAuth(private val context: Context) {
 
     companion object {
         /** A message for the user, or null when they backed out. */
-        fun describe(error: Throwable): String? = when (error) {
+        fun describe(context: Context, error: Throwable): String? = when (error) {
             is GetCredentialCancellationException -> null
 
             is ApiException -> when (error.statusCode) {
                 GoogleSignInStatusCodes.SIGN_IN_CANCELLED, 16 -> null
-                10 -> "Google sign-in is not configured for this app’s package and signing key (10)."
-                7 -> "Google could not connect. Check the TV’s internet connection."
-                else -> "Google sign-in failed (${error.statusCode}). Check Google Play services or use email."
+                10 -> context.getString(R.string.tv_google_configuration)
+                7 -> context.getString(R.string.tv_google_network)
+                else -> context.getString(R.string.tv_google_failed, error.statusCode)
             }
 
             is NoCredentialException -> "No Google account on this TV can sign in. Add one in the TV's settings, or use email."

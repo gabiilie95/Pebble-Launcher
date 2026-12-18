@@ -70,16 +70,21 @@ object ServerDiscovery {
     /** The optional Wholphin Jellyfin plugin returns the configured Seerr URL, never a Seerr login. */
     suspend fun wholphin(media: MediaServers): FoundServer? {
         val session = media.jellyfin.value ?: return null
-        val reply = runCatching {
-            Http.call(
-                session.baseUrl + "/wholphin/settings",
-                headers = media.jellyfinClient.authHeader(session),
-                timeoutMs = 2_500,
-            ).json()
-        }.getOrNull() ?: return null
-        if (session != media.jellyfin.value) return null
-        val address = ServerUrl.shareable(reply.optString("seerrUrl")) ?: return null
-        return FoundServer("Wholphin", address)
+        // The current companion plugin may return a login object. Never import or store it.
+        for ((path, field) in listOf("seerrsettings" to "serverUrl", "settings" to "seerrUrl")) {
+            if (session != media.jellyfin.value) return null
+            val link = runCatching {
+                Http.call(
+                    session.baseUrl + "/wholphin/" + path,
+                    headers = media.jellyfinClient.authHeader(session),
+                    timeoutMs = 2_500,
+                ).json().optString(field)
+            }.getOrNull()
+            val address = ServerUrl.shareable(link) ?: continue
+            if (session != media.jellyfin.value) return null
+            return FoundServer("Wholphin", address)
+        }
+        return null
     }
 
     /** Try the connected or advertised Jellyfin host before looking for standalone LAN servers. */

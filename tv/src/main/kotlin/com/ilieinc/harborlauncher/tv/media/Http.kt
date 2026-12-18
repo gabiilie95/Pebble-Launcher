@@ -48,7 +48,7 @@ internal object Http {
                     val next = ServerUrl.resolveRedirect(current, location)
                     // Resolve public probes first. Never forward a password, cookie or token across origins.
                     if ((body != null || headers.isNotEmpty()) && !ServerUrl.sameOrigin(current, next)) {
-                        throw ServerException("The server address changed. Check the address and reconnect.")
+                        throw ServerException(describe(code, ""), code)
                     }
                     current = next
                     return@repeat

@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.core.JellyfinPlayer
 import com.ilieinc.harborlauncher.tv.core.PlayerLinks
 import com.ilieinc.harborlauncher.tv.core.SeerrTitle
@@ -250,7 +251,7 @@ class MediaServers(context: Context) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: ServerException) {
-        e.message
+        if (e.code in 300..399) appContext.getString(R.string.tv_changed_server) else e.message
     } catch (e: Exception) {
         Log.w(TAG, "media server call failed", e)
         e.message ?: "Something went wrong."

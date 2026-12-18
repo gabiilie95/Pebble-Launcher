@@ -101,7 +101,7 @@ service cloud.firestore {
         match /tv/{docId} {
           function validServer(settings, key) {
             return !(key in settings) || (settings[key] is string && settings[key].size() <= 512
-              && settings[key].matches('(?i)https?://([a-z0-9.-]+|\\[[:a-f0-9.]+\\])(:[0-9]{1,5})?(/(jellyfin|seerr|jellyseerr|overseerr))?'));
+              && settings[key].matches('(?i)https?://([a-z0-9.-]+|\\[[0-9a-f:.]+\\])(:[0-9]{1,5})?(/(jellyfin|seerr|jellyseerr|overseerr))?'));
           }
           allow read, delete: if isOwner(uid);
           allow create, update: if isOwner(uid)
