@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +70,6 @@ import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.core.TvClock
 import com.ilieinc.harborlauncher.tv.core.TvSettings
-import com.ilieinc.harborlauncher.tv.core.WatchNextEntry
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -83,15 +84,16 @@ data class MoveTarget(val row: HomeRow, val packageName: String)
  */
 @Composable
 fun HomeScreen(
-    continueWatching: List<WatchNextEntry>,
+    rowsAboveFavorites: List<MediaRow>,
+    rowsBelowFavorites: List<MediaRow>,
     askForWatchNext: Boolean,
     favorites: List<LaunchableApp>,
     apps: List<LaunchableApp>,
     settings: TvSettings,
     moving: MoveTarget?,
     onOpen: (LaunchableApp) -> Unit,
-    onOpenWatchNext: (WatchNextEntry) -> Unit,
     onAllowWatchNext: () -> Unit,
+    onSearch: (() -> Unit)?,
     onOptions: (LaunchableApp, HomeRow) -> Unit,
     onMove: (MoveTarget, Int) -> Unit,
     onFinishMove: () -> Unit,
@@ -132,22 +134,15 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 36.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "top") { TopBar(settings, onOpenSettings) }
-            if (continueWatching.isNotEmpty() || askForWatchNext) {
-                item(key = "continue-title") { SectionTitle(stringResource(R.string.tv_continue_watching)) }
-                item(key = "continue") {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
-                    ) {
-                        if (askForWatchNext) {
-                            item(key = "allow") { AllowWatchNextCard(onAllowWatchNext) }
-                        }
-                        items(continueWatching, key = { "wn-" + it.id }) { entry ->
-                            WatchNextCard(entry, onClick = { onOpenWatchNext(entry) })
-                        }
-                    }
-                }
+            item(key = "top") { TopBar(settings, onSearch, onOpenSettings) }
+            // The Continue watching row also carries the card that asks to read the TV's Watch Next list.
+            val above = if (askForWatchNext && rowsAboveFavorites.none { it.key == CONTINUE_ROW }) {
+                listOf(MediaRow(CONTINUE_ROW, "", emptyList())) + rowsAboveFavorites
+            } else {
+                rowsAboveFavorites
+            }
+            for (row in above) {
+                mediaRow(row, extra = if (row.key == CONTINUE_ROW && askForWatchNext) ({ AllowWatchNextCard(onAllowWatchNext) }) else null)
             }
             item(key = "favorites-title") { SectionTitle(stringResource(R.string.tv_favorites)) }
             item(key = "favorites") {
@@ -177,6 +172,7 @@ fun HomeScreen(
                     }
                 }
             }
+            for (row in rowsBelowFavorites) mediaRow(row, extra = null)
             item(key = "apps-title") { SectionTitle(stringResource(R.string.tv_apps)) }
             val rows = apps.chunked(GRID_COLUMNS)
             items(rows, key = { row -> "apps-" + row.first().packageName }) { row ->
@@ -246,11 +242,12 @@ fun Backdrop(wallpaper: Bitmap?, settings: TvSettings, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TopBar(settings: TvSettings, onOpenSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun TopBar(settings: TvSettings, onSearch: (() -> Unit)?, onOpenSettings: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             if (settings.clock != TvClock.HIDDEN) Clock(settings.clock)
         }
+        if (onSearch != null) IconSurface(Icons.Rounded.Search, stringResource(R.string.tv_search), onSearch)
         IconSurface(Icons.Rounded.Settings, stringResource(R.string.tv_settings), onOpenSettings)
     }
 }
@@ -365,15 +362,47 @@ fun AppCard(
     }
 }
 
-/** One item of the Continue watching row: the app's artwork, its title and how far in you are. */
+/** A card of a media row: Continue watching, Next up or Seerr's trending titles. */
+data class MediaCardModel(
+    val key: String,
+    /** Anything Coil loads: a URL string, a content URI or an ImageRequest (for images that need a sign-in header). */
+    val image: Any?,
+    val title: String,
+    val subtitle: String?,
+    val progress: Float? = null,
+    /** A short label on the picture, such as "Requested" or "Available". */
+    val badge: String? = null,
+    /** 2:3 poster instead of a 16:9 picture. */
+    val poster: Boolean = false,
+    val onClick: () -> Unit,
+)
+
+data class MediaRow(val key: String, val title: String, val cards: List<MediaCardModel>)
+
+const val CONTINUE_ROW = "continue"
+
+private fun LazyListScope.mediaRow(row: MediaRow, extra: (@Composable () -> Unit)?) {
+    if (row.cards.isEmpty() && extra == null) return
+    item(key = "${row.key}-title") { SectionTitle(row.title.ifEmpty { stringResource(R.string.tv_continue_watching) }) }
+    item(key = row.key) {
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(20.dp),
+            contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
+        ) {
+            if (extra != null) item(key = "extra") { extra() }
+            items(row.cards, key = { it.key }) { card -> MediaCardView(card) }
+        }
+    }
+}
+
 @Composable
-private fun WatchNextCard(entry: WatchNextEntry, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun MediaCardView(card: MediaCardModel, modifier: Modifier = Modifier) {
     val accent = MaterialTheme.colorScheme.primary
     val shape = RoundedCornerShape(14.dp)
-    Column(modifier.width(280.dp)) {
+    Column(modifier.width(if (card.poster) 150.dp else 280.dp)) {
         Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            onClick = card.onClick,
+            modifier = Modifier.fillMaxWidth().aspectRatio(if (card.poster) 2f / 3f else 16f / 9f),
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -382,13 +411,20 @@ private fun WatchNextCard(entry: WatchNextEntry, onClick: () -> Unit, modifier: 
             scale = ClickableSurfaceDefaults.scale(focusedScale = 1.08f),
             border = ClickableSurfaceDefaults.border(focusedBorder = Border(BorderStroke(3.dp, accent), shape = shape)),
         ) {
-            AsyncImage(
-                model = entry.posterUri,
-                contentDescription = entry.title,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
-            )
-            val progress = entry.progress
+            AsyncImage(model = card.image, contentDescription = card.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            card.badge?.let {
+                Text(
+                    it,
+                    color = Color.White,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            val progress = card.progress
             if (progress != null) {
                 Box(
                     Modifier
@@ -402,8 +438,8 @@ private fun WatchNextCard(entry: WatchNextEntry, onClick: () -> Unit, modifier: 
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(entry.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        entry.subtitle?.let {
+        Text(card.title, color = Color.White, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        card.subtitle?.let {
             Text(it, color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

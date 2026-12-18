@@ -180,3 +180,40 @@ class WatchNextTest {
         assertNull(WatchNextEntry(1, "a.b", "Movie").progress)
     }
 }
+
+class MediaServersTest {
+    @Test
+    fun normalizesServerAddresses() {
+        assertEquals("http://192.168.1.5:8096", ServerUrl.normalize(" 192.168.1.5:8096/ "))
+        assertEquals("https://media.example.com/jellyfin", ServerUrl.normalize("https://media.example.com/jellyfin/"))
+        assertNull(ServerUrl.normalize(""))
+        assertNull(ServerUrl.normalize("ftp://x.y"))
+        assertNull(ServerUrl.normalize("http://"))
+        assertNull(ServerUrl.normalize("my server"))
+    }
+
+    @Test
+    fun formatsJellyfinIds() {
+        assertEquals("0123abcd-4567-89ef-0123-456789abcdef", JellyfinIds.toUuid("0123ABCD456789EF0123456789ABCDEF"))
+        assertEquals("not-an-id", JellyfinIds.toUuid("not-an-id"))
+        assertEquals(1_500L, JellyfinIds.ticksToMs(15_000_000L))
+    }
+
+    @Test
+    fun buildsPlayerLinks() {
+        assertEquals(
+            "wholphin://play?itemId=0123abcd-4567-89ef-0123-456789abcdef&position=90000",
+            PlayerLinks.wholphin("0123abcd456789ef0123456789abcdef", 90_000),
+        )
+        assertEquals("http://h:8096/Videos/abc/stream?static=true&api_key=t%26k", PlayerLinks.stream("http://h:8096", "abc", "t&k"))
+        assertEquals(JellyfinPlayer.WHOLPHIN, JellyfinPlayer.fromStorage(null))
+    }
+
+    @Test
+    fun seerrStatus() {
+        assertEquals(SeerrStatus.AVAILABLE, SeerrStatus.fromCode(5))
+        assertEquals(SeerrStatus.UNKNOWN, SeerrStatus.fromCode(null))
+        assertTrue(SeerrStatus.UNKNOWN.canRequest)
+        assertFalse(SeerrStatus.PENDING.canRequest)
+    }
+}

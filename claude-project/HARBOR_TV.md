@@ -63,6 +63,24 @@ every TV that has the app. A TV group is an ordinary group: phones list it, with
 3. **Google sign-in on TV** uses Credential Manager, which needs a Google account on the TV. Email sign-in works
    everywhere.
 
+## Jellyfin and Seerr (optional)
+
+Both are off until connected in Settings, Media servers. Sign-ins (server address, Jellyfin token, Seerr session
+cookie or API key) are kept only in the TV's private prefs (`harbor_tv_media`) and never go to Firestore.
+
+- Jellyfin (`tv/media/JellyfinClient.kt`): sign in with Quick Connect or user name and password. Home gets
+  Continue watching (`/Users/{id}/Items/Resume`, merged in front of the Watch Next entries) and Next up
+  (`/Shows/NextUp`). Selecting a card plays it in the chosen player: Wholphin (`wholphin://play?itemId=&position=`,
+  the default), the official Jellyfin app (opens the app only; it has no item link) or any video player (stream URL;
+  progress is not saved back). With Jellyfin connected, Watch Next entries from Wholphin and Jellyfin are dropped so
+  items do not show twice.
+- Seerr (`tv/media/SeerrClient.kt`): sign in with a Jellyfin account (`/api/v1/auth/jellyfin`) or an API key. Home
+  gets a Trending poster row, the top bar gets Search, and a title can be requested (TV shows: all seasons) or
+  played when it is already on Jellyfin.
+- The manifest allows cleartext HTTP, since home servers are usually `http://` on the LAN.
+- Pure helpers (URL normalising, Jellyfin ids and ticks, player links, Seerr status) are in sync-core
+  `tv/core/MediaServers.kt` with tests.
+
 ## Known limits
 
 - Not run on a TV yet: it compiles and its sync-core logic is unit-tested.
@@ -70,3 +88,4 @@ every TV that has the app. A TV group is an ordinary group: phones list it, with
   app (it is listed among the TV's apps), but taking over the Home button there needs an accessibility service, which
   is not built.
 - No Live TV channels or app preview channels yet.
+- Jellyfin and Seerr were written against their public API docs and have not been tried against a real server yet.

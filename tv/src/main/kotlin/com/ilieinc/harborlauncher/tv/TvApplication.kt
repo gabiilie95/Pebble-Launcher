@@ -3,6 +3,7 @@ package com.ilieinc.harborlauncher.tv
 import android.app.Application
 import com.ilieinc.harborlauncher.tv.apps.InstalledApps
 import com.ilieinc.harborlauncher.tv.apps.WatchNextSource
+import com.ilieinc.harborlauncher.tv.media.MediaServers
 import com.ilieinc.harborlauncher.tv.sync.TvSyncManager
 
 class TvApplication : Application() {
@@ -12,11 +13,14 @@ class TvApplication : Application() {
         private set
     lateinit var watchNext: WatchNextSource
         private set
+    lateinit var media: MediaServers
+        private set
 
     override fun onCreate() {
         super.onCreate()
         apps = InstalledApps(this).also { it.start() }
         sync = TvSyncManager(this).also { it.start() }
         watchNext = WatchNextSource(this)
+        media = MediaServers(this)
     }
 }
