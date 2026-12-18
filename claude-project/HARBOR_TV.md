@@ -35,8 +35,14 @@ TV syncs only with the other TVs of its group, and phones' layouts, wallpapers a
 Backgrounds: five built-in gradients (Harbor, Dusk, Forest, Ember, Graphite) or the group's photo. TVs without a
 photo picker app show only the built-in ones.
 
-Apps are matched by package name, so a favorite installed on only one TV stays in the group's list and shows up on
-every TV that has the app. A TV group is an ordinary group: phones list it, with a TV icon for its devices.
+Each TV in a sync group shares the package names and labels of its launchable apps in the optional
+`settings.appLabels` map (up to 500 entries). This includes apps that nobody has moved. Older layouts can
+still show a missing favorite or ordered app by package name until another TV supplies its label.
+
+A missing app keeps its spot with a cloud download icon. Press OK to open its Google Play page, or hold OK
+to move or hide the tile. Google Play handles installation and device compatibility. Harbor replaces the tile
+with local artwork when the package becomes launchable. The group keeps known apps until hidden or the group
+is deleted. Phone layouts and Watch Next entries do not use the TV catalog.
 
 ## Building
 

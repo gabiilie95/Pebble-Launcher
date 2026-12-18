@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
@@ -332,7 +333,28 @@ fun AppCard(
             ),
         ) {
             val banner = app.banner
-            if (banner != null) {
+            if (app.missing) {
+                Column(
+                    modifier = Modifier.fillMaxSize().background(Brush.linearGradient(listOf(accent.copy(alpha = 0.32f), MaterialTheme.colorScheme.surfaceVariant))),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Image(
+                        painter = rememberVectorPainter(Icons.Rounded.CloudDownload),
+                        contentDescription = stringResource(R.string.tv_install_play),
+                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
+                        modifier = Modifier.size(if (width == null) 26.dp else 44.dp),
+                    )
+                    Text(
+                        text = if (showName) stringResource(R.string.tv_install) else app.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp),
+                    )
+                }
+            } else if (banner != null) {
                 Image(bitmap = banner, contentDescription = app.label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Box(
@@ -341,7 +363,7 @@ fun AppCard(
                         .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.35f), MaterialTheme.colorScheme.surfaceVariant))),
                 ) {
                     Image(
-                        bitmap = app.icon,
+                        bitmap = requireNotNull(app.icon),
                         contentDescription = app.label,
                         modifier = Modifier.align(Alignment.Center).fillMaxSize(0.5f).aspectRatio(1f),
                     )

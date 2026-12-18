@@ -28,7 +28,8 @@ developer or stored anywhere else:
 |---|---|---|---|
 | Your email address, name and account ID | You sign in for cloud sync | Google Firebase Authentication | To create and sign in to your Harbor account |
 | Home screen layout, launcher settings, icon and folder customizations, the list of apps placed on it, and the names of your sync groups | Cloud sync is on | Google Cloud Firestore, in your account | To sync your layout between your devices and keep backups you can restore |
-| Device name, model and type (phone, foldable or tablet) | Cloud sync is on | Google Cloud Firestore, in your account | To show your devices and their sync groups |
+| Package names and display names of launchable TV apps | You join a TV sync group | Google Cloud Firestore, in your account | To show missing apps on other TVs and let you open their Google Play pages |
+| Device name, model and type (phone, foldable, tablet or TV) | Cloud sync is on | Google Cloud Firestore, in your account | To show your devices and their sync groups |
 | Home and lock screen wallpaper images | Wallpaper sync is on | Google Cloud Firestore, in your account | To use the same wallpaper on your other devices |
 | Screenshots you picked, with the names of apps they might show | You turned on the cloud Gemini check in "Import a layout" and the phone has no on-device Gemini | Google's Gemini API through Firebase AI Logic | To identify apps and widgets the on-device matcher was unsure of |
 | Approximate location (rounded to about 1 km) | You turned on the weather in At a Glance and allowed location | Open-Meteo (open-meteo.com) | To get the local weather forecast |

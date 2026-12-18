@@ -19,6 +19,10 @@ class TvLocalStore(context: Context) {
         prefs.edit().putString(KEY_DEVICE_ID, it).apply()
     }
 
+    var baseOwner: String?
+        get() = prefs.getString("base_owner", null)
+        set(value) = prefs.edit().putString("base_owner", value).apply()
+
     var state: TvState
         get() = readState(KEY_STATE) ?: TvState()
         set(value) = prefs.edit().putString(KEY_STATE, JSONObject(value.toMap()).toString()).apply()
@@ -30,9 +34,16 @@ class TvLocalStore(context: Context) {
             if (value == null) remove(KEY_BASE) else putString(KEY_BASE, JSONObject(value.toMap()).toString())
         }.apply()
 
-    var lastSyncedAtMs: Long
-        get() = prefs.getLong(KEY_LAST_SYNC, 0L)
-        set(value) = prefs.edit().putLong(KEY_LAST_SYNC, value).apply()
+    val lastSyncedAtMs: Long get() = prefs.getLong(KEY_LAST_SYNC, 0L)
+
+    /** A process restart must never pair a new base with an older working layout. */
+    fun saveSynced(base: TvState, state: TvState, now: Long) {
+        prefs.edit()
+            .putString(KEY_BASE, JSONObject(base.toMap()).toString())
+            .putString(KEY_STATE, JSONObject(state.toMap()).toString())
+            .putLong(KEY_LAST_SYNC, now)
+            .apply()
+    }
 
     /** The hash of the wallpaper photo on this TV, so an unchanged one is not downloaded or uploaded again. */
     var wallpaperSha: String?

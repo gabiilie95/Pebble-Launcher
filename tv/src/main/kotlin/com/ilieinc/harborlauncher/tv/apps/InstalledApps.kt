@@ -11,29 +11,35 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.provider.Settings
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.toBitmap
+import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.core.TvApp
+import com.ilieinc.harborlauncher.tv.core.TvState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** One app the TV can open, with the artwork the home screen shows for it. */
 data class LaunchableApp(
     val packageName: String,
     val label: String,
-    val component: ComponentName,
+    val component: ComponentName?,
     /** True when the app has a TV launcher entry; phone apps that were sideloaded do not. */
     val isTvApp: Boolean,
     /** The app's 16:9 TV banner, when it has one. */
     val banner: ImageBitmap?,
-    val icon: ImageBitmap,
+    val icon: ImageBitmap?,
 ) {
+    val missing: Boolean get() = component == null
     val tvApp: TvApp get() = TvApp(packageName, label)
 }
 
@@ -43,7 +49,8 @@ data class LaunchableApp(
  */
 class InstalledApps(context: Context) {
     private val appContext = context.applicationContext
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var reloadJob: Job? = null
     private val _apps = MutableStateFlow<List<LaunchableApp>>(emptyList())
     val apps: StateFlow<List<LaunchableApp>> = _apps
 
@@ -63,7 +70,9 @@ class InstalledApps(context: Context) {
     }
 
     fun reload() {
-        scope.launch { _apps.value = load() }
+        // A slower pre-install scan must not put the placeholder back after an install.
+        reloadJob?.cancel()
+        reloadJob = scope.launch { _apps.value = withContext(Dispatchers.Default) { load() } }
     }
 
     private fun load(): List<LaunchableApp> {
@@ -95,7 +104,20 @@ class InstalledApps(context: Context) {
 
     private fun Drawable.render(width: Int, height: Int): ImageBitmap = toBitmap(width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 
+    /** Use only a validated package ID. No URI or intent supplied by another TV is ever launched. */
+    private fun openStore(context: Context, pkg: String): Boolean {
+        if (!TvState.isPackageName(pkg)) return false
+        val play = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")).setPackage("com.android.vending")
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+        for (intent in listOf(play, web)) {
+            if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return true
+        }
+        Toast.makeText(context, context.getString(R.string.tv_store_unavailable, pkg), Toast.LENGTH_LONG).show()
+        return false
+    }
+
     fun launch(context: Context, app: LaunchableApp): Boolean {
+        if (app.missing) return openStore(context, app.packageName)
         val intent = (if (app.isTvApp) context.packageManager.getLeanbackLaunchIntentForPackage(app.packageName) else null)
             ?: Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setComponent(app.component)
         return try {

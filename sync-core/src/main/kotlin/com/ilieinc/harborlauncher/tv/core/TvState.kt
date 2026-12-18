@@ -24,6 +24,8 @@ data class TvState(
     val hidden: List<String> = emptyList(),
     val settings: TvSettings = TvSettings(),
     val schema: Int = SCHEMA_VERSION,
+    /** Display names shared by the TV group, including apps nobody has rearranged yet. */
+    val appLabels: Map<String, String> = emptyMap(),
 ) {
     /** Everything except the bookkeeping, so two states with the same content compare equal. */
     val content: TvState get() = copy(revision = 0, updatedAtMs = 0, deviceId = "", deviceName = "")
@@ -37,7 +39,8 @@ data class TvState(
         FAVORITES to favorites,
         ORDER to order,
         HIDDEN to hidden,
-        SETTINGS to settings.toMap(),
+        // Keep the optional catalog inside the existing TV settings map for older clients and rules.
+        SETTINGS to if (appLabels.isEmpty()) settings.toMap() else settings.toMap() + (APP_LABELS to appLabels),
     )
 
     companion object {
@@ -55,6 +58,7 @@ data class TvState(
         const val ORDER = "order"
         const val HIDDEN = "hidden"
         const val SETTINGS = "settings"
+        const val APP_LABELS = "appLabels"
 
         /** Parses a stored state. Null when it is missing, broken or written by a newer format. */
         fun fromMap(map: Map<String, Any?>?): TvState? {
@@ -72,6 +76,7 @@ data class TvState(
                 hidden = packages(map[HIDDEN]),
                 settings = TvSettings.fromMap(map[SETTINGS] as? Map<*, *>),
                 schema = schema,
+                appLabels = TvCatalog.read((map[SETTINGS] as? Map<*, *>)?.get(APP_LABELS)),
             )
         }
 

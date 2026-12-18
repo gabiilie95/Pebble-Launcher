@@ -30,6 +30,7 @@ import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.apps.WatchNextSource
 import com.ilieinc.harborlauncher.tv.core.JellyfinPlayer
 import com.ilieinc.harborlauncher.tv.core.SeerrTitle
+import com.ilieinc.harborlauncher.tv.core.TvApp
 import com.ilieinc.harborlauncher.tv.core.TvArrangement
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvSettings
@@ -134,8 +135,10 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
 
     val byPackage = remember(installed) { installed.associateBy { it.packageName } }
     val rows = remember(installed, state) { TvArrangement.arrange(installed.map { it.tvApp }, state) }
-    val favorites = remember(rows, byPackage) { rows.favorites.mapNotNull { byPackage[it.packageName] } }
-    val apps = remember(rows, byPackage) { rows.apps.mapNotNull { byPackage[it.packageName] } }
+    fun tile(item: TvApp) = byPackage[item.packageName]
+        ?: LaunchableApp(item.packageName, item.label, component = null, isTvApp = false, banner = null, icon = null)
+    val favorites = remember(rows, byPackage) { rows.favorites.map(::tile) }
+    val apps = remember(rows, byPackage) { rows.apps.map(::tile) }
     val continueWatching = remember(watchNextEntries, installed, state.hidden, settings.continueWatching, jellyfin) {
         if (!settings.continueWatching) {
             emptyList()
@@ -249,7 +252,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                 deviceId = sync.deviceId,
                 status = status.copy(error = message ?: status.error),
                 own = state.settings,
-                hiddenApps = state.hidden.map { it to byPackage[it] },
+                hiddenApps = state.hidden.map { it to (byPackage[it]?.label ?: state.appLabels[it] ?: it) },
                 watchNextAllowed = watchNextAllowed,
                 grantCommand = "adb shell pm grant ${activity.packageName} ${WatchNextSource.PERMISSION}",
                 media = MediaSettingsInfo(
@@ -329,17 +332,21 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
 
             is Popup.AppOptions -> {
                 val pkg = p.app.packageName
+                val item = byPackage[pkg] ?: p.app
                 val isFavorite = pkg in state.favorites
                 ChoiceDialog(
-                    title = p.app.label,
-                    choices = listOf(
-                        Choice(stringResource(R.string.tv_open)) { app.apps.launch(activity, p.app) },
+                    title = item.label,
+                    choices = listOfNotNull(
+                        Choice(
+                            stringResource(if (item.missing) R.string.tv_install_play else R.string.tv_open),
+                            if (item.missing) pkg else null,
+                        ) { app.apps.launch(activity, item) },
                         Choice(stringResource(if (isFavorite) R.string.tv_remove_favorite else R.string.tv_add_favorite)) {
                             sync.edit { TvArrangement.toggleFavorite(it, pkg) }
                         },
                         Choice(stringResource(R.string.tv_move), stringResource(R.string.tv_move_hint)) { moving = MoveTarget(p.row, pkg) },
                         Choice(stringResource(R.string.tv_hide)) { sync.edit { TvArrangement.setHidden(it, pkg, true) } },
-                        Choice(stringResource(R.string.tv_app_info)) { app.apps.openAppInfo(activity, pkg) },
+                        if (item.missing) null else Choice(stringResource(R.string.tv_app_info)) { app.apps.openAppInfo(activity, pkg) },
                     ),
                     onDismiss = { popup = null },
                 )

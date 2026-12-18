@@ -4,6 +4,8 @@ import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.SnapshotMetadata
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import com.ilieinc.harborlauncher.sync.core.AccountState
@@ -32,16 +34,21 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
 
     // ------------------------------------------------------------------ groups and devices
 
+    // Source.SERVER can still overlay pending writes from this client.
+    private fun requireConfirmed(metadata: SnapshotMetadata) {
+        check(!metadata.isFromCache && !metadata.hasPendingWrites()) { "Sync is waiting for confirmed cloud data. Try again shortly." }
+    }
+
     suspend fun loadAccount(uid: String): AccountState {
-        val groupDocs = groups(uid).get().await().documents
-        val deviceDocs = devices(uid).get().await().documents
+        val groupDocs = groups(uid).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.documents
+        val deviceDocs = devices(uid).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.documents
         return AccountState(
             groups = groupDocs.mapNotNull { doc -> doc.data?.let { SyncGroup.fromMap(doc.id, it) } },
             devices = deviceDocs.mapNotNull { doc -> doc.data?.let { DeviceRecord.fromMap(doc.id, it) } },
         )
     }
 
-    /** Writes what differs between [old] and [new] in one batch, like the phone app's `CloudStore.persist`. */
+    /** Writes what differs between [old] and [new] in one transaction, like the phone app's `CloudStore.persist`. */
     suspend fun persist(uid: String, old: AccountState, new: AccountState) {
         try {
             commit(uid, old, new, includeFormFactor = true)
@@ -53,28 +60,56 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
     }
 
     private suspend fun commit(uid: String, old: AccountState, new: AccountState, includeFormFactor: Boolean) {
-        val batch = db.batch()
-        var writes = 0
-        for (g in new.groups) {
-            if (old.group(g.id) != g) {
-                batch.set(groups(uid).document(g.id), g.toMap())
-                writes++
-            }
-        }
-        for (d in new.devices) {
-            if (old.device(d.id) != d) {
-                batch.set(devices(uid).document(d.id), d.toMap(includeFormFactor))
-                writes++
-            }
-        }
-        if (writes > 0) batch.commit().await()
+        val groupIds = (old.groups + new.groups).map { it.id }.distinct().filter { old.group(it) != new.group(it) }
+        val deviceIds = (old.devices + new.devices).map { it.id }.distinct().filter { old.device(it) != new.device(it) }
+        if (groupIds.isEmpty() && deviceIds.isEmpty()) return
+        db.runTransaction(
+            Transaction.Function<Unit> { tx ->
+                // A last-seen refresh must never undo a concurrent rename, removal or group change.
+                for (id in groupIds) {
+                    val snapshot = tx.get(groups(uid).document(id))
+                    val current = snapshot.data?.let { SyncGroup.fromMap(id, it) }
+                    check(snapshot.exists() == (old.group(id) != null) && current == old.group(id)) { "Groups changed. Try again." }
+                }
+                for (id in deviceIds) {
+                    val snapshot = tx.get(devices(uid).document(id))
+                    val current = snapshot.data?.let { DeviceRecord.fromMap(id, it) }
+                    check(snapshot.exists() == (old.device(id) != null) && current == old.device(id)) { "Devices changed. Try again." }
+                }
+                for (id in groupIds) {
+                    val ref = groups(uid).document(id)
+                    val group = new.group(id)
+                    if (group == null) tx.delete(ref) else tx.set(ref, group.toMap())
+                }
+                for (id in deviceIds) {
+                    val ref = devices(uid).document(id)
+                    val device = new.device(id)
+                    if (device == null) tx.delete(ref) else tx.set(ref, device.toMap(includeFormFactor))
+                }
+                Unit
+            },
+        ).await()
     }
 
     fun newGroupId(uid: String): String = groups(uid).document().id
 
     // ------------------------------------------------------------------ the TV group's state
 
-    suspend fun fetchTv(uid: String, groupId: String): TvState? = TvState.fromMap(tvDoc(uid, groupId).get(Source.SERVER).await().data)
+    private fun checkMembership(tx: Transaction, uid: String, groupId: String, deviceId: String) {
+        check(tx.get(devices(uid).document(deviceId)).getString(DeviceRecord.GROUP_ID) == groupId && tx.get(group(uid, groupId)).exists()) {
+            "This TV’s group changed. Sync again."
+        }
+    }
+
+    /** Read the layout and this TV's membership at the same server snapshot. */
+    suspend fun fetchTv(uid: String, groupId: String, deviceId: String): TvState? = db.runTransaction(
+        Transaction.Function<TvState?> { tx ->
+            checkMembership(tx, uid, groupId, deviceId)
+            val snapshot = tx.get(tvDoc(uid, groupId))
+            if (!snapshot.exists()) return@Function null
+            checkNotNull(TvState.fromMap(snapshot.data)) { "This TV layout is invalid or needs a newer Harbor version." }
+        },
+    ).await()
 
     /**
      * Stores [state] as the next revision, but only if the cloud copy is still [expectedRevision] (0: none).
@@ -84,8 +119,9 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
         val ref = tvDoc(uid, groupId)
         return db.runTransaction(
             Transaction.Function<TvState?> { tx ->
+                checkMembership(tx, uid, groupId, state.deviceId)
                 val snapshot = tx.get(ref)
-                val remoteRevision = if (snapshot.exists()) TvState.fromMap(snapshot.data)?.revision ?: 0L else 0L
+                val remoteRevision = if (snapshot.exists()) checkNotNull(TvState.fromMap(snapshot.data)).revision else 0L
                 if (remoteRevision != expectedRevision) return@Function null
                 val next = state.copy(revision = remoteRevision + 1)
                 tx.set(ref, next.toMap())
@@ -94,7 +130,7 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
         ).await()
     }
 
-    fun listenTv(uid: String, groupId: String, onState: (TvState?) -> Unit): ListenerRegistration = tvDoc(uid, groupId).addSnapshotListener { snapshot, error ->
+    fun listenTv(uid: String, groupId: String, onState: (TvState?) -> Unit): ListenerRegistration = tvDoc(uid, groupId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
         if (error == null && snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
             onState(TvState.fromMap(snapshot.data))
         }
@@ -106,7 +142,7 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
 
     // ------------------------------------------------------------------ the TV group's wallpaper photo
 
-    suspend fun fetchWallpaperMeta(uid: String, groupId: String): WallpaperMeta? = WallpaperMeta.fromMap(wallpaper(uid, groupId).get(Source.SERVER).await().data)
+    suspend fun fetchWallpaperMeta(uid: String, groupId: String): WallpaperMeta? = WallpaperMeta.fromMap(wallpaper(uid, groupId).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.data)
 
     /** Reads one wallpaper image, or null if its chunks are missing or do not add up to its hash. */
     suspend fun downloadWallpaper(uid: String, groupId: String, image: WallpaperContent.Image): ByteArray? {
@@ -143,7 +179,7 @@ class TvCloud(private val db: FirebaseFirestore = FirebaseFirestore.getInstance(
         ).await()
     }
 
-    fun listenWallpaper(uid: String, groupId: String, onMeta: (WallpaperMeta?) -> Unit): ListenerRegistration = wallpaper(uid, groupId).addSnapshotListener { snapshot, error ->
+    fun listenWallpaper(uid: String, groupId: String, onMeta: (WallpaperMeta?) -> Unit): ListenerRegistration = wallpaper(uid, groupId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
         if (error == null && snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
             onMeta(WallpaperMeta.fromMap(snapshot.data))
         }
