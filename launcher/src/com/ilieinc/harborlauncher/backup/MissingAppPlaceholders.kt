@@ -89,7 +89,8 @@ object MissingAppPlaceholders {
      */
     fun embedIcons(context: Context, source: File): File {
         if (!source.exists()) return source
-        val copy = File(context.cacheDir, "harbor-export-launcher.db")
+        // Manual backups and sync can run at the same time. Each owns its working copy.
+        val copy = File.createTempFile("harbor-export-launcher-", ".db", context.cacheDir)
         return try {
             source.copyTo(copy, overwrite = true)
             // The live database is checkpointed before export, so the main file is complete.

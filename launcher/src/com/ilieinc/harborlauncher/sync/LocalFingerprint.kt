@@ -50,23 +50,20 @@ object LocalFingerprint {
     private fun favorites(context: Context): String {
         val controller = LauncherAppState.getInstance(context).model.modelDbController
         val out = StringBuilder()
-        try {
-            controller.query(FAVORITES_COLUMNS, null, null, FAVORITES_ORDER).use { cursor ->
-                while (cursor.moveToNext()) {
-                    for (i in FAVORITES_COLUMNS.indices) {
-                        // An app swapped on this device only (see MatchSystemApps) is not a layout edit.
-                        val value = if (FAVORITES_COLUMNS[i] == Favorites.INTENT) {
-                            MatchSystemApps.originalIntentUri(cursor.getString(i))
-                        } else {
-                            cursor.getString(i)
-                        }
-                        out.append(if (cursor.isNull(i)) "\u0000" else value).append('\u0001')
+        // A failed query cannot stand in for an empty or partially read home screen.
+        controller.query(FAVORITES_COLUMNS, null, null, FAVORITES_ORDER).use { cursor ->
+            while (cursor.moveToNext()) {
+                for (i in FAVORITES_COLUMNS.indices) {
+                    // An app swapped on this device only (see MatchSystemApps) is not a layout edit.
+                    val value = if (FAVORITES_COLUMNS[i] == Favorites.INTENT) {
+                        MatchSystemApps.originalIntentUri(cursor.getString(i))
+                    } else {
+                        cursor.getString(i)
                     }
-                    out.append('\n')
+                    out.append(if (cursor.isNull(i)) "\u0000" else value).append('\u0001')
                 }
+                out.append('\n')
             }
-        } catch (_: Exception) {
-            // Database not available yet; an empty view means "unknown", which compares unequal later.
         }
         return out.toString()
     }

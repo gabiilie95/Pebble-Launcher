@@ -4,10 +4,13 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Log
+import androidx.sqlite.db.SimpleSQLiteQuery
 import com.android.launcher3.LauncherAppState
+import com.android.launcher3.LauncherFiles
 import com.ilieinc.harborlauncher.backup.HarborBackup
 import com.ilieinc.harborlauncher.data.AppDatabase
 import java.io.File
+import java.util.zip.ZipFile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -24,8 +27,6 @@ object CloudBackup {
     /** Bump when the payload layout changes in a way older builds cannot read. */
     const val SCHEMA = 1
 
-    private fun exportFile(context: Context) = File(context.cacheDir, "harbor-sync-export.zip")
-
     private fun importFile(context: Context) = File(context.cacheDir, "harbor-sync-import.zip")
 
     private fun conflictBackupFile(context: Context) = File(context.filesDir, "harbor-sync/conflict-backup.zip")
@@ -34,18 +35,30 @@ object CloudBackup {
 
     /** Makes sure recent writes are in the main database files before they are copied or hashed. */
     suspend fun checkpoint(context: Context) {
-        AppDatabase.INSTANCE.get(context).checkpoint()
+        // A FULL checkpoint can return SQLITE_BUSY without throwing. The first column
+        // is the busy flag. All three Room DAOs share the same preferences database.
+        val busy = AppDatabase.INSTANCE.get(context).iconOverrideDao().checkpoint(SimpleSQLiteQuery("PRAGMA wal_checkpoint(FULL)"))
+        check(busy == 0) { "Launcher preferences are busy. Try syncing again." }
         val db = LauncherAppState.getInstance(context).model.modelDbController.db
-        db.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { it.moveToFirst() }
+        db.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use {
+            check(it.moveToFirst() && it.getInt(0) == 0) { "The home screen is busy. Try syncing again." }
+        }
     }
 
     /** Layout and settings, without the wallpaper (it is large and not what "my launcher" means). */
     suspend fun export(context: Context): ByteArray = withContext(Dispatchers.IO) {
         checkpoint(context)
-        val file = exportFile(context)
+        // The fingerprint sees in-memory values, while the backup copies the XML.
+        // commit waits for any preceding asynchronous apply calls to reach disk.
+        val prefs = context.getSharedPreferences(LauncherFiles.SHARED_PREFERENCES_KEY, Context.MODE_PRIVATE)
+        check(prefs.edit().commit()) { "Could not save launcher preferences before sync." }
+        val file = File.createTempFile("harbor-sync-export-", ".zip", context.cacheDir)
         try {
             val placeholder = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
             HarborBackup.create(context, HarborBackup.INCLUDE_LAYOUT_AND_SETTINGS, placeholder, Uri.fromFile(file))
+            ZipFile(file).use { zip ->
+                check((zip.getEntry(HarborBackup.LAUNCHER_DB_FILE_NAME)?.size ?: 0) > 0) { "The backup is missing the home screen." }
+            }
             file.readBytes()
         } finally {
             file.delete()

@@ -30,7 +30,6 @@ import com.ilieinc.harborlauncher.sync.core.SyncAction
 import com.ilieinc.harborlauncher.sync.core.SyncDecider
 import com.ilieinc.harborlauncher.sync.core.SyncGroup
 import com.ilieinc.harborlauncher.sync.core.SyncStatus
-import com.ilieinc.harborlauncher.sync.core.forGroupChange
 import com.ilieinc.harborlauncher.util.MainThreadInitializedObject
 import com.ilieinc.harborlauncher.util.restartLauncher
 import java.util.UUID
@@ -57,7 +56,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** The first sync of a device that has its own layout while the group already has one: the user decides. */
-data class PendingChoice(val remote: PayloadMeta, val groupName: String)
+data class PendingChoice(val remote: PayloadMeta, val groupName: String, val groupId: String, val uid: String)
 
 data class SyncUiState(
     val configured: Boolean = false,
@@ -174,11 +173,13 @@ class CloudSyncManager private constructor(context: Context) {
         val reason: Reason,
         val resolution: Resolution? = null,
         val attempt: Int = 0,
+        val choice: PendingChoice? = null,
     ) {
         /** Requests queued close together run once, with the most urgent reason and any explicit choice. */
         fun mergedWith(other: Request): Request = Request(
             reason = if (other.reason.ordinal > reason.ordinal) other.reason else reason,
             resolution = other.resolution ?: resolution,
+            choice = other.choice ?: choice,
             attempt = minOf(attempt, other.attempt),
         )
     }
@@ -251,8 +252,9 @@ class CloudSyncManager private constructor(context: Context) {
             syncMutex.withLock {
                 val local = prefs.load()
                 if (local.settlePending) {
-                    prefs.save(local.copy(fingerprint = LocalFingerprint.compute(appContext), settlePending = false))
-                    saveLiveBase(local.baseRevision)
+                    val fingerprint = LocalFingerprint.compute(appContext)
+                    prefs.save(local.copy(fingerprint = fingerprint, settlePending = false))
+                    saveLiveBase(local.baseRevision, fingerprint)
                 }
             }
         }
@@ -283,8 +285,8 @@ class CloudSyncManager private constructor(context: Context) {
 
     private fun signedUid(): String? = (auth.state.value as? AuthState.SignedIn)?.uid
 
-    private fun send(reason: Reason, resolution: Resolution? = null) {
-        requests.trySend(Request(reason, resolution))
+    private fun send(reason: Reason) {
+        requests.trySend(Request(reason))
     }
 
     // ------------------------------------------------------------------ auth
@@ -301,7 +303,7 @@ class CloudSyncManager private constructor(context: Context) {
             if (store == null) store = CloudStore()
             if (backupStore == null) backupStore = BackupStore()
             guarded("loading your account", quiet = true) {
-                refreshAccount()
+                syncMutex.withLock { refreshAccount() }
                 if (startedActivities > 0) attachListener()
                 send(Reason.SIGNED_IN)
             }
@@ -314,14 +316,16 @@ class CloudSyncManager private constructor(context: Context) {
 
     fun signOut() {
         scope.launch {
-            detachListener()
-            auth.signOut()
-            prefs.clearAccountData()
-            SyncCache.clear(appContext)
-            store = null
-            backupStore = null
-            _ui.update {
-                it.copy(account = null, pendingChoice = null, pendingRemote = null, message = null, lastSyncedAtMs = 0, backups = null)
+            syncMutex.withLock {
+                detachListener()
+                auth.signOut()
+                prefs.clearAccountData()
+                SyncCache.clear(appContext)
+                store = null
+                backupStore = null
+                _ui.update {
+                    it.copy(account = null, pendingChoice = null, pendingRemote = null, message = null, lastSyncedAtMs = 0, backups = null)
+                }
             }
         }
     }
@@ -379,8 +383,7 @@ class CloudSyncManager private constructor(context: Context) {
 
     /** This device was moved to another group (or lost its group): forget what we tracked about the old one. */
     private fun onOwnGroupChanged(newGroupId: String?) {
-        prefs.groupId = newGroupId
-        prefs.save(prefs.load().forGroupChange())
+        prefs.changeGroup(newGroupId)
         _ui.update { it.copy(pendingChoice = null, pendingRemote = null, lastSyncedAtMs = 0) }
         detachListener()
         if (newGroupId != null) {
@@ -390,7 +393,11 @@ class CloudSyncManager private constructor(context: Context) {
     }
 
     /** Applies a group/device rule to a fresh copy of the account and writes the difference back. */
-    private suspend fun changeAccount(operation: (AccountState) -> GroupResult): Boolean {
+    private suspend fun changeAccount(operation: (AccountState) -> GroupResult): Boolean = syncMutex.withLock {
+        changeAccountLocked(operation)
+    }
+
+    private suspend fun changeAccountLocked(operation: (AccountState) -> GroupResult): Boolean {
         val uid = signedUid() ?: return false
         val store = store ?: return false
         val loaded = store.loadAccount(uid)
@@ -467,8 +474,9 @@ class CloudSyncManager private constructor(context: Context) {
 
     /** Answer to the first-sync question: take the group's layout, or make this device's layout the group's. */
     fun resolveChoice(useCloud: Boolean) {
+        val choice = _ui.value.pendingChoice ?: return
         _ui.update { it.copy(pendingChoice = null, message = null) }
-        send(Reason.USER, if (useCloud) Resolution.USE_CLOUD else Resolution.KEEP_THIS_DEVICE)
+        requests.trySend(Request(Reason.USER, if (useCloud) Resolution.USE_CLOUD else Resolution.KEEP_THIS_DEVICE, choice = choice))
     }
 
     /** Brings back the layout that a sync conflict overwrote on this device, and makes it the group's layout again. */
@@ -494,14 +502,15 @@ class CloudSyncManager private constructor(context: Context) {
     }
 
     fun deleteCloudData() = operation("deleting your cloud data") {
-        val uid = signedUid() ?: return@operation
-        store?.deleteEverything(uid)
-        backupStore?.deleteAll(uid)
-        _ui.update { it.copy(backups = emptyList()) }
-        prefs.groupId = null
-        prefs.save(prefs.load().forGroupChange())
-        refreshAccount()
-        _ui.update { it.copy(message = "Your cloud data was deleted.", pendingChoice = null, pendingRemote = null) }
+        syncMutex.withLock {
+            val uid = signedUid() ?: return@withLock
+            store?.deleteEverything(uid)
+            backupStore?.deleteAll(uid)
+            _ui.update { it.copy(backups = emptyList()) }
+            prefs.changeGroup(null)
+            refreshAccount()
+            _ui.update { it.copy(message = "Your cloud data was deleted.", pendingChoice = null, pendingRemote = null) }
+        }
     }
 
     /**
@@ -509,24 +518,26 @@ class CloudSyncManager private constructor(context: Context) {
      * The layout on this device stays. Google Play requires apps with accounts to offer this in the app.
      */
     fun deleteAccount() = operation("deleting your account") {
-        val uid = signedUid() ?: return@operation
-        store?.deleteEverything(uid)
-        backupStore?.deleteAll(uid)
-        detachListener()
-        auth.deleteAccount()
-        prefs.clearAccountData()
-        SyncCache.clear(appContext)
-        store = null
-        backupStore = null
-        _ui.update {
-            it.copy(
-                account = null,
-                pendingChoice = null,
-                pendingRemote = null,
-                lastSyncedAtMs = 0,
-                backups = null,
-                message = "Your account and cloud data were deleted.",
-            )
+        syncMutex.withLock {
+            val uid = signedUid() ?: return@withLock
+            store?.deleteEverything(uid)
+            backupStore?.deleteAll(uid)
+            detachListener()
+            auth.deleteAccount()
+            prefs.clearAccountData()
+            SyncCache.clear(appContext)
+            store = null
+            backupStore = null
+            _ui.update {
+                it.copy(
+                    account = null,
+                    pendingChoice = null,
+                    pendingRemote = null,
+                    lastSyncedAtMs = 0,
+                    backups = null,
+                    message = "Your account and cloud data were deleted.",
+                )
+            }
         }
     }
 
@@ -647,24 +658,34 @@ class CloudSyncManager private constructor(context: Context) {
 
     // ------------------------------------------------------------------ the sync itself
 
-    private suspend fun process(request: Request) {
-        if (firestoreStopped) return
-        if (signedUid() == null || store == null || !prefs.enabled) return
-        if (request.reason == Reason.FOREGROUND || request.reason == Reason.USER) {
-            guarded("refreshing your account", quiet = request.reason != Reason.USER) { refreshAccount() }
-        }
-        val group = _ui.value.currentGroup
-        if (group == null) {
-            // Without a group there is nothing to sync. Say so instead of doing nothing, which looked like a hang.
-            if (request.reason == Reason.USER && _ui.value.account != null) {
-                report("This device is not in a sync group. Create a group or join one below, then sync.")
+    private suspend fun process(request: Request) = syncMutex.withLock {
+        if (firestoreStopped || !prefs.enabled) return@withLock
+        val uid = signedUid() ?: return@withLock
+        val store = store ?: return@withLock
+        guarded("syncing", quiet = request.reason != Reason.USER) {
+            // A failed account refresh must abort the sync, not reuse yesterday's membership.
+            if (request.reason == Reason.FOREGROUND || request.reason == Reason.USER) refreshAccount()
+            val group = _ui.value.currentGroup
+            if (group == null) {
+                if (request.reason == Reason.USER && _ui.value.account != null) {
+                    report("This device is not in a sync group. Create a group or join one below, then sync.")
+                }
+                return@guarded
             }
-            return
+            if (!stillSyncing(uid, group.id)) return@guarded
+            if (request.choice != null && (request.choice.uid != uid || request.choice.groupId != group.id)) return@guarded
+            syncLocked(uid, store, group, request)
         }
-        val uid = signedUid() ?: return
-        val store = store ?: return
-        syncMutex.withLock {
-            guarded("syncing", quiet = request.reason != Reason.USER) { syncLocked(uid, store, group, request) }
+    }
+
+    private fun stillSyncing(uid: String, groupId: String): Boolean = !firestoreStopped && prefs.enabled && signedUid() == uid && prefs.groupId == groupId && _ui.value.currentGroup?.id == groupId
+
+    private fun retryChangedCloud(request: Request) {
+        // A decision to replace one specific copy is never permission to replace a different one.
+        if (request.attempt < MAX_ATTEMPTS) {
+            requests.trySend(request.copy(attempt = request.attempt + 1, resolution = null, choice = null))
+        } else {
+            report("The group layout changed during sync. Try again in a moment.")
         }
     }
 
@@ -683,6 +704,8 @@ class CloudSyncManager private constructor(context: Context) {
         val inputs = local.copy(dirty = dirty, localUpdatedAtMs = if (dirty) maxOf(local.localUpdatedAtMs, editedAt) else local.localUpdatedAtMs)
 
         val remote = store.fetchMeta(uid, group.id)
+        if (!stillSyncing(uid, group.id)) return
+        if (request.choice != null && request.choice.remote != remote) return retryChangedCloud(request)
         val action = when (request.resolution) {
             Resolution.USE_CLOUD -> if (remote != null) SyncAction.Pull(conflict = true) else SyncAction.Push
             Resolution.KEEP_THIS_DEVICE -> SyncAction.Push
@@ -693,7 +716,7 @@ class CloudSyncManager private constructor(context: Context) {
                 // Up to date with the group: that counts as a sync for the status line.
                 prefs.save(local.copy(lastSyncedAtMs = now))
                 // First sync after an update to the merging version: this layout is the merge base.
-                if (!dirty && SyncCache.readBase(appContext)?.takeIfFor(group.id, local.baseRevision) == null) saveLiveBase(local.baseRevision)
+                if (!dirty && SyncCache.readBase(appContext)?.takeIfFor(group.id, local.baseRevision) == null) saveLiveBase(local.baseRevision, fingerprint)
                 _ui.update { state ->
                     state.copy(
                         pendingChoice = null,
@@ -706,7 +729,7 @@ class CloudSyncManager private constructor(context: Context) {
 
             is SyncAction.AdoptBase -> prefs.save(inputs.copy(baseRevision = action.revision))
 
-            SyncAction.AskUser -> _ui.update { it.copy(pendingChoice = PendingChoice(remote!!, group.name)) }
+            SyncAction.AskUser -> _ui.update { it.copy(pendingChoice = PendingChoice(remote!!, group.name, group.id, uid)) }
 
             SyncAction.Push -> push(uid, store, group, inputs, fingerprint, request, now, remote, applyHere = false)
 
@@ -755,7 +778,7 @@ class CloudSyncManager private constructor(context: Context) {
             localBytes
         } else {
             val remoteBytes = SyncCache.readCloud(appContext, group.id, remote.revision, remote.sha256)
-                ?: store.download(uid, group.id)?.takeIf { it.meta.revision == remote.revision }?.bytes
+                ?: store.download(uid, group.id)?.takeIf { it.meta == remote }?.bytes
             if (remoteBytes == null) {
                 // The cloud copy changed while we read it: decide again from scratch.
                 if (request.attempt < MAX_ATTEMPTS) requests.trySend(request.copy(attempt = request.attempt + 1)) else report("Could not download the layout. Try again.")
@@ -766,7 +789,6 @@ class CloudSyncManager private constructor(context: Context) {
             changesLocal = applyHere && outcome.changesLocal
             outcome.bytes
         }
-        // Same check as for a pull: the merged layout replaces this one, so it must still be what was merged.
         if (changesLocal && editedSince(fingerprint, request, remote)) return
         if (changesLocal) {
             // Safety net: the layout as it was here before the merge.
@@ -774,6 +796,8 @@ class CloudSyncManager private constructor(context: Context) {
             prefs.conflictBackupAtMs = now
             if (prefs.autoBackupBeforePull) uploadBackupBestEffort(uid, localBytes, BackupKind.BEFORE_PULL, now)
         }
+        if (!stillSyncing(uid, group.id) || editedSince(fingerprint, request, remote)) return
+        if (changesLocal) prefs.save(inputs.copy(pendingMergeRevision = checkNotNull(remote).revision + 1))
         val result = store.upload(
             uid = uid,
             groupId = group.id,
@@ -783,17 +807,19 @@ class CloudSyncManager private constructor(context: Context) {
             appVersion = BuildConfig.VERSION_CODE.toLong(),
             schema = CloudBackup.SCHEMA,
             nowMs = now,
-            force = force,
-            expectedRevision = remote?.revision ?: 0L,
+            expected = remote,
         )
         when (result) {
             is UploadResult.Done -> {
+                if (!stillSyncing(uid, group.id)) return
                 prefs.forcePush = false
                 SyncCache.saveCloud(appContext, group.id, result.meta.revision, bytes)
                 if (changesLocal) {
+                    if (!store.stillCurrent(uid, group.id, inputs.deviceId, result.meta)) return retryChangedCloud(request)
+                    if (!stillSyncing(uid, group.id) || editedSince(fingerprint, request, result.meta)) return
                     if (!beforeApplyingLayout(localBytes, now)) return
                     if (!CloudBackup.apply(appContext, bytes)) return report("Could not apply the merged layout. Tap Sync now to try again.")
-                    prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now, dirty = false))
+                    prefs.save(inputs.copy(baseRevision = result.meta.revision, pendingMergeRevision = 0, fingerprint = null, settlePending = true, lastSyncedAtMs = now, dirty = false))
                     stopFirestore()
                     if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
                     return
@@ -802,7 +828,7 @@ class CloudSyncManager private constructor(context: Context) {
                 SyncMerge.itemsOf(appContext, localBytes)?.let { items ->
                     SyncCache.saveBase(appContext, LayoutSnapshot(group.id, result.meta.revision, SyncMerge.settingsHash(localBytes), items))
                 }
-                prefs.save(inputs.copy(baseRevision = result.meta.revision, fingerprint = fingerprint, lastSyncedAtMs = now, dirty = false))
+                prefs.save(inputs.copy(baseRevision = result.meta.revision, pendingMergeRevision = 0, fingerprint = fingerprint, lastSyncedAtMs = now, dirty = false))
                 _ui.update {
                     it.copy(
                         lastSyncedAtMs = now,
@@ -817,13 +843,11 @@ class CloudSyncManager private constructor(context: Context) {
             is UploadResult.Rejected -> when {
                 result.action == SyncAction.AskUser -> {
                     val remote = store.fetchMeta(uid, group.id)
-                    if (remote != null) _ui.update { it.copy(pendingChoice = PendingChoice(remote, group.name)) }
+                    if (remote != null) _ui.update { it.copy(pendingChoice = PendingChoice(remote, group.name, group.id, uid)) }
                 }
 
                 // Another device uploaded between our check and our write: decide again from scratch.
-                request.attempt < MAX_ATTEMPTS -> requests.trySend(request.copy(attempt = request.attempt + 1))
-
-                else -> report("Another device keeps changing this layout. Try again in a moment.")
+                else -> retryChangedCloud(request)
             }
         }
     }
@@ -851,9 +875,11 @@ class CloudSyncManager private constructor(context: Context) {
         }
 
         val downloaded = store.download(uid, group.id) ?: return report("Could not download the layout. Try again.")
+        if (downloaded.meta != meta) return retryChangedCloud(request)
         SyncCache.saveCloud(appContext, group.id, downloaded.meta.revision, downloaded.bytes)
         val localBytes = CloudBackup.export(appContext)
         if (action.conflict) {
+            if (editedSince(fingerprint, request, meta)) return
             CloudBackup.saveConflictBackup(appContext, localBytes)
             prefs.conflictBackupAtMs = now
             if (BackupRules.shouldBackUpBeforePull(action, prefs.autoBackupBeforePull)) {
@@ -863,13 +889,14 @@ class CloudSyncManager private constructor(context: Context) {
         }
         // The decision was made on this device's layout as it was before the download. If it changed
         // since (an icon just dropped on the home screen), replacing it now would lose that edit.
-        if (!action.conflict && editedSince(fingerprint, request, meta)) return
+        if (!store.stillCurrent(uid, group.id, inputs.deviceId, meta)) return retryChangedCloud(request)
+        if (!stillSyncing(uid, group.id) || editedSince(fingerprint, request, meta)) return
         if (!beforeApplyingLayout(localBytes, now)) return
         if (!CloudBackup.apply(appContext, downloaded.bytes)) return report("Could not apply the layout from the cloud.")
 
         // The restored files are only fully in place after the launcher restarts and re-binds, so the
         // baseline fingerprint is captured later (see onWorkspaceBound) rather than now.
-        prefs.save(inputs.copy(baseRevision = downloaded.meta.revision, fingerprint = null, settlePending = true, lastSyncedAtMs = now))
+        prefs.save(inputs.copy(baseRevision = downloaded.meta.revision, pendingMergeRevision = 0, fingerprint = null, settlePending = true, lastSyncedAtMs = now))
         stopFirestore()
         if (request.reason == Reason.BACKGROUND) exitProcess(0) else restartLauncher(appContext)
     }
@@ -917,7 +944,7 @@ class CloudSyncManager private constructor(context: Context) {
         if (LocalFingerprint.compute(appContext) == fingerprint) return false
         Log.i(TAG, "layout changed during the sync; deciding again")
         if (request.attempt < MAX_ATTEMPTS) {
-            requests.trySend(request.copy(attempt = request.attempt + 1))
+            requests.trySend(request.copy(attempt = request.attempt + 1, resolution = null, choice = null))
         } else {
             _ui.update { it.copy(pendingRemote = remote) }
         }
@@ -925,11 +952,16 @@ class CloudSyncManager private constructor(context: Context) {
     }
 
     /** Records this device's live layout as the merge base for [revision]. */
-    private suspend fun saveLiveBase(revision: Long) {
+    private suspend fun saveLiveBase(revision: Long, fingerprint: String) {
         val groupId = prefs.groupId ?: return
         if (revision <= 0) return
         val items = SyncMerge.liveItems(appContext) ?: return
-        SyncCache.saveBase(appContext, LayoutSnapshot(groupId, revision, SyncMerge.liveSettingsHash(appContext), items))
+        val settings = SyncMerge.liveSettingsHash(appContext)
+        if (LocalFingerprint.compute(appContext) != fingerprint) {
+            send(Reason.LAYOUT_CHANGED)
+            return
+        }
+        SyncCache.saveBase(appContext, LayoutSnapshot(groupId, revision, settings, items))
     }
 
     // ------------------------------------------------------------------ live updates
@@ -940,14 +972,13 @@ class CloudSyncManager private constructor(context: Context) {
         val uid = signedUid() ?: return
         val store = store ?: return
         val group = _ui.value.currentGroup ?: return
-        var first = true
         listener = try {
             store.listen(
                 uid = uid,
                 groupId = group.id,
-                onMeta = {
-                    // The first callback just reports the current state, which the foreground sync covers.
-                    if (first) first = false else send(Reason.LIVE)
+                onMeta = { meta ->
+                    // A cache event can arrive first. Never discard the first confirmed remote edit.
+                    if (stillSyncing(uid, group.id) && meta != null && meta.revision != prefs.load().baseRevision) send(Reason.LIVE)
                 },
                 onError = { Log.w(TAG, "cloud listener error", it) },
             )

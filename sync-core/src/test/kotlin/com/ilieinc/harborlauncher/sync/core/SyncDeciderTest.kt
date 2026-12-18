@@ -69,6 +69,15 @@ class SyncDeciderTest {
     }
 
     @Test
+    fun `own merge committed during an edit must still be reconciled on this device`() {
+        val pending = local(base = 3, dirty = true).copy(pendingMergeRevision = 4)
+        assertEquals(SyncAction.Merge, decide(pending, remote(4, by = me)))
+        assertEquals(SyncAction.Pull(false), decide(pending.copy(dirty = false), remote(4, by = me)))
+        assertEquals(SyncAction.Push, decide(pending.copy(baseRevision = 4), remote(4, by = me)))
+        assertEquals(0L, pending.forGroupChange().pendingMergeRevision)
+    }
+
+    @Test
     fun `a cloud copy older than our base means it was reset`() {
         assertEquals(SyncAction.Pull(conflict = false), decide(local(base = 9), remote(2)))
         assertEquals(SyncAction.Push, decide(local(base = 9, dirty = true), remote(2)))

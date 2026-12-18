@@ -215,5 +215,6 @@ fun SyncLocal.forGroupChange(): SyncLocal = copy(
     dirty = false,
     fingerprint = null,
     settlePending = false,
+    pendingMergeRevision = 0,
     lastSyncedAtMs = 0,
 )

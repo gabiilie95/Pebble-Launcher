@@ -5,6 +5,8 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.SnapshotMetadata
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import com.ilieinc.harborlauncher.sync.core.AccountState
@@ -47,9 +49,14 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
 
     // ------------------------------------------------------------------ groups and devices
 
+    // Source.SERVER can still overlay pending writes from this client.
+    private fun requireConfirmed(metadata: SnapshotMetadata) {
+        check(!metadata.isFromCache && !metadata.hasPendingWrites()) { "Sync is waiting for confirmed cloud data. Try again shortly." }
+    }
+
     suspend fun loadAccount(uid: String): AccountState {
-        val groupDocs = groups(uid).get().await().documents
-        val deviceDocs = devices(uid).get().await().documents
+        val groupDocs = groups(uid).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.documents
+        val deviceDocs = devices(uid).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.documents
         return AccountState(
             groups = groupDocs.mapNotNull { doc -> doc.data?.let { SyncGroup.fromMap(doc.id, it) } },
             devices = deviceDocs.mapNotNull { doc -> doc.data?.let { DeviceRecord.fromMap(doc.id, it) } },
@@ -63,7 +70,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
      */
     @Volatile private var formFactorRejected = false
 
-    /** Writes only what differs between [old] and [new], in one atomic batch. */
+    /** Writes only what differs between [old] and [new], in one transaction. */
     suspend fun persist(uid: String, old: AccountState, new: AccountState) {
         try {
             commit(uid, old, new, includeFormFactor = !formFactorRejected)
@@ -78,33 +85,35 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
     }
 
     private suspend fun commit(uid: String, old: AccountState, new: AccountState, includeFormFactor: Boolean) {
-        val batch = db.batch()
-        var writes = 0
-        for (group in new.groups) {
-            if (old.group(group.id) != group) {
-                batch.set(groups(uid).document(group.id), group.toMap())
-                writes++
-            }
-        }
-        for (group in old.groups) {
-            if (new.group(group.id) == null) {
-                batch.delete(groups(uid).document(group.id))
-                writes++
-            }
-        }
-        for (device in new.devices) {
-            if (old.device(device.id) != device) {
-                batch.set(devices(uid).document(device.id), device.toMap(includeFormFactor))
-                writes++
-            }
-        }
-        for (device in old.devices) {
-            if (new.device(device.id) == null) {
-                batch.delete(devices(uid).document(device.id))
-                writes++
-            }
-        }
-        if (writes > 0) batch.commit().await()
+        val groupIds = (old.groups + new.groups).map { it.id }.distinct().filter { old.group(it) != new.group(it) }
+        val deviceIds = (old.devices + new.devices).map { it.id }.distinct().filter { old.device(it) != new.device(it) }
+        if (groupIds.isEmpty() && deviceIds.isEmpty()) return
+        db.runTransaction(
+            Transaction.Function<Unit> { tx ->
+                // A last-seen refresh must never undo a concurrent rename, removal or group change.
+                for (id in groupIds) {
+                    val snapshot = tx.get(groups(uid).document(id))
+                    val current = snapshot.data?.let { SyncGroup.fromMap(id, it) }
+                    check(snapshot.exists() == (old.group(id) != null) && current == old.group(id)) { "Groups changed. Try again." }
+                }
+                for (id in deviceIds) {
+                    val snapshot = tx.get(devices(uid).document(id))
+                    val current = snapshot.data?.let { DeviceRecord.fromMap(id, it) }
+                    check(snapshot.exists() == (old.device(id) != null) && current == old.device(id)) { "Devices changed. Try again." }
+                }
+                for (id in groupIds) {
+                    val ref = groups(uid).document(id)
+                    val group = new.group(id)
+                    if (group == null) tx.delete(ref) else tx.set(ref, group.toMap())
+                }
+                for (id in deviceIds) {
+                    val ref = devices(uid).document(id)
+                    val device = new.device(id)
+                    if (device == null) tx.delete(ref) else tx.set(ref, device.toMap(includeFormFactor))
+                }
+                Unit
+            },
+        ).await()
     }
 
     /**
@@ -113,7 +122,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
      */
     suspend fun loadGroupStatus(uid: String, groupIds: List<String>): Map<String, PayloadMeta> = buildMap {
         for (id in groupIds) {
-            val meta = runCatching { stateDoc(uid, id).get().await().data?.let { PayloadMeta.fromMap(it) } }.getOrNull()
+            val meta = runCatching { fetchMeta(uid, id) }.getOrNull()
             if (meta != null) put(id, meta)
         }
     }
@@ -122,7 +131,23 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
 
     suspend fun fetchMeta(uid: String, groupId: String): PayloadMeta? {
         val snapshot = stateDoc(uid, groupId).get(Source.SERVER).await()
-        return snapshot.data?.let { PayloadMeta.fromMap(it) }
+        requireConfirmed(snapshot.metadata)
+        if (!snapshot.exists()) return null
+        return checkNotNull(snapshot.data?.let { PayloadMeta.fromMap(it) }) { "The cloud layout metadata is unreadable." }
+    }
+
+    /** A group change or deletion during a download must prevent the old group's restore. */
+    suspend fun stillCurrent(uid: String, groupId: String, deviceId: String, expected: PayloadMeta): Boolean = db.runTransaction(
+        Transaction.Function<Boolean> { tx ->
+            checkMembership(tx, uid, groupId, deviceId)
+            tx.get(stateDoc(uid, groupId)).data?.let { PayloadMeta.fromMap(it) } == expected
+        },
+    ).await()
+
+    private fun checkMembership(tx: Transaction, uid: String, groupId: String, deviceId: String) {
+        check(tx.get(devices(uid).document(deviceId)).getString(DeviceRecord.GROUP_ID) == groupId && tx.get(groups(uid).document(groupId)).exists()) {
+            "This device’s group changed. Sync again."
+        }
     }
 
     /**
@@ -132,7 +157,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
     suspend fun download(uid: String, groupId: String): Downloaded? {
         for (attempt in 1..3) {
             val meta = fetchMeta(uid, groupId) ?: return null
-            val docs = chunks(uid, groupId).get(Source.SERVER).await().documents
+            val docs = chunks(uid, groupId).get(Source.SERVER).await().also { requireConfirmed(it.metadata) }.documents
             val bytes = assemble(meta, docs)
             if (bytes != null && Chunker.matches(bytes, meta)) return Downloaded(meta, bytes)
             delay(400L * attempt)
@@ -152,8 +177,8 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
     }
 
     /**
-     * Uploads [data] as the group's next revision inside a transaction. Unless [force] is set, the
-     * upload only goes ahead if the cloud copy is still [expectedRevision] (0: none), the revision
+     * Uploads [data] as the group's next revision inside a transaction. The
+     * upload only goes ahead if the cloud copy is still [expected] (null for a first write), the revision
      * [data] was merged with. A push that raced with another device's push is rejected instead of
      * silently overwriting it; the caller merges again with the newer copy.
      */
@@ -166,8 +191,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         appVersion: Long,
         schema: Int,
         nowMs: Long,
-        force: Boolean,
-        expectedRevision: Long,
+        expected: PayloadMeta?,
     ): UploadResult {
         val stateRef = stateDoc(uid, groupId)
         val chunkRef = chunks(uid, groupId)
@@ -175,9 +199,10 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         val sha = Chunker.sha256Hex(data)
         return db.runTransaction(
             Transaction.Function<UploadResult> { tx ->
+                checkMembership(tx, uid, groupId, local.deviceId)
                 val snapshot = tx.get(stateRef)
                 val remote = if (snapshot.exists()) snapshot.data?.let { PayloadMeta.fromMap(it) } else null
-                if (!force && (remote?.revision ?: 0L) != expectedRevision) {
+                if (snapshot.exists() != (expected != null) || remote != expected) {
                     return@Function UploadResult.Rejected(SyncDecider.decide(local, remote?.toRemoteMeta(), localIsPristine = false))
                 }
                 val revision = (remote?.revision ?: 0L) + 1
@@ -211,7 +236,7 @@ class CloudStore(private val db: FirebaseFirestore = FirebaseFirestore.getInstan
         groupId: String,
         onMeta: (PayloadMeta?) -> Unit,
         onError: (Throwable) -> Unit,
-    ): ListenerRegistration = stateDoc(uid, groupId).addSnapshotListener { snapshot, error ->
+    ): ListenerRegistration = stateDoc(uid, groupId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
         when {
             error != null -> onError(error)
 

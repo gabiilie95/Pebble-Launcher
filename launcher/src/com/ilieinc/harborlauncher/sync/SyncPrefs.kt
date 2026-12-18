@@ -1,10 +1,12 @@
 package com.ilieinc.harborlauncher.sync
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Build
 import androidx.core.content.edit
 import com.ilieinc.harborlauncher.sync.core.CrashLoopRules
 import com.ilieinc.harborlauncher.sync.core.SyncLocal
+import com.ilieinc.harborlauncher.sync.core.forGroupChange
 import java.util.UUID
 
 /**
@@ -32,9 +34,18 @@ class SyncPrefs(context: Context) {
         set(value) = sp.edit { putBoolean(KEY_ENABLED, value) }
 
     /** The group this device last knew it belonged to; the cloud device record is the source of truth. */
-    var groupId: String?
+    val groupId: String?
         get() = sp.getString(KEY_GROUP_ID, null)
-        set(value) = sp.edit { putString(KEY_GROUP_ID, value) }
+
+    /** A restart must never pair the new group with the previous group's merge base. */
+    fun changeGroup(groupId: String?) {
+        val reset = load().forGroupChange()
+        sp.edit(commit = true) {
+            putString(KEY_GROUP_ID, groupId)
+            remove(KEY_FORCE_PUSH)
+            putSyncState(reset)
+        }
+    }
 
     fun load(): SyncLocal = SyncLocal(
         deviceId = deviceId,
@@ -45,17 +56,21 @@ class SyncPrefs(context: Context) {
         lastSyncedAtMs = sp.getLong(KEY_LAST_SYNCED_AT, 0),
         fingerprint = sp.getString(KEY_FINGERPRINT, null),
         settlePending = sp.getBoolean(KEY_SETTLE_PENDING, false),
+        pendingMergeRevision = sp.getLong(KEY_PENDING_MERGE, 0),
     )
 
     /** Written with commit() because a restore may kill the process right after. */
     fun save(local: SyncLocal) {
-        sp.edit(commit = true) {
-            putLong(KEY_BASE_REVISION, local.baseRevision)
-            putLong(KEY_LOCAL_UPDATED_AT, local.localUpdatedAtMs)
-            putLong(KEY_LAST_SYNCED_AT, local.lastSyncedAtMs)
-            putBoolean(KEY_SETTLE_PENDING, local.settlePending)
-            if (local.fingerprint == null) remove(KEY_FINGERPRINT) else putString(KEY_FINGERPRINT, local.fingerprint)
-        }
+        sp.edit(commit = true) { putSyncState(local) }
+    }
+
+    private fun SharedPreferences.Editor.putSyncState(local: SyncLocal) {
+        putLong(KEY_BASE_REVISION, local.baseRevision)
+        putLong(KEY_LOCAL_UPDATED_AT, local.localUpdatedAtMs)
+        putLong(KEY_LAST_SYNCED_AT, local.lastSyncedAtMs)
+        putBoolean(KEY_SETTLE_PENDING, local.settlePending)
+        putLong(KEY_PENDING_MERGE, local.pendingMergeRevision)
+        if (local.fingerprint == null) remove(KEY_FINGERPRINT) else putString(KEY_FINGERPRINT, local.fingerprint)
     }
 
     fun clearAccountData() {
@@ -65,6 +80,7 @@ class SyncPrefs(context: Context) {
             remove(KEY_LAST_SYNCED_AT)
             remove(KEY_FINGERPRINT)
             remove(KEY_SETTLE_PENDING)
+            remove(KEY_PENDING_MERGE)
             remove(KEY_FORCE_PUSH)
         }
     }
@@ -105,6 +121,7 @@ class SyncPrefs(context: Context) {
         const val KEY_LOCAL_UPDATED_AT = "localUpdatedAtMs"
         const val KEY_LAST_SYNCED_AT = "lastSyncedAtMs"
         const val KEY_FINGERPRINT = "fingerprint"
+        const val KEY_PENDING_MERGE = "pendingMergeRevision"
         const val KEY_SETTLE_PENDING = "settlePending"
         const val KEY_CONFLICT_BACKUP_AT = "conflictBackupAtMs"
         const val KEY_AUTO_BACKUP = "autoBackupBeforePull"

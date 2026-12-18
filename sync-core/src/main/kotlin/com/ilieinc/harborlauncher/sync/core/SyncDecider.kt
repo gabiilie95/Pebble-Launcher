@@ -17,6 +17,8 @@ data class SyncLocal(
     val fingerprint: String? = null,
     /** A pull just replaced local data and the launcher has not yet settled (e.g. grid migration). */
     val settlePending: Boolean = false,
+    /** An outgoing merge may reach Firestore before this device can safely apply it. */
+    val pendingMergeRevision: Long = 0,
 )
 
 sealed interface SyncAction {
@@ -59,7 +61,9 @@ object SyncDecider {
             return if (neverSynced && localIsPristine && !local.dirty) SyncAction.Noop else SyncAction.Push
         }
 
-        val ownWrite = remote.deviceId == local.deviceId
+        // Our own upload can contain edits from another device we have not applied yet.
+        val unapplied = remote.revision == local.pendingMergeRevision && remote.revision > local.baseRevision
+        val ownWrite = remote.deviceId == local.deviceId && !unapplied
         val base = if (ownWrite) maxOf(local.baseRevision, remote.revision) else local.baseRevision
 
         if (neverSynced && !ownWrite) {
