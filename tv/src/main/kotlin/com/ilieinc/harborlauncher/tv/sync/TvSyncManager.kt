@@ -16,7 +16,9 @@ import com.ilieinc.harborlauncher.sync.core.GroupAdvice
 import com.ilieinc.harborlauncher.sync.core.GroupResult
 import com.ilieinc.harborlauncher.sync.core.GroupRules
 import com.ilieinc.harborlauncher.sync.core.WallpaperContent
+import com.ilieinc.harborlauncher.tv.apps.InstalledApps
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
+import com.ilieinc.harborlauncher.tv.core.TvCatalog
 import com.ilieinc.harborlauncher.tv.core.TvMerge
 import com.ilieinc.harborlauncher.tv.core.TvSettings
 import com.ilieinc.harborlauncher.tv.core.TvState
@@ -30,6 +32,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -53,7 +56,7 @@ data class TvSyncStatus(
  *
  * Everything works signed out too: the state is then just kept on this TV.
  */
-class TvSyncManager(context: Context) {
+class TvSyncManager(context: Context, private val apps: InstalledApps) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val local = TvLocalStore(appContext)
@@ -89,6 +92,11 @@ class TvSyncManager(context: Context) {
         scope.launch(Dispatchers.IO) { _wallpaper.value = local.readWallpaper()?.let(::decodeWallpaper) }
         auth.start()
         scope.launch {
+            apps.apps.map { list -> list.map { it.packageName } }.distinctUntilChanged().collect {
+                if (it.isNotEmpty() && _account.value?.groupOf(deviceId) != null) sync()
+            }
+        }
+        scope.launch {
             auth.state.collect { s ->
                 when (s) {
                     is TvAuthState.SignedIn -> {
@@ -118,6 +126,8 @@ class TvSyncManager(context: Context) {
         pushJob?.cancel()
         pushJob = scope.launch {
             delay(PUSH_DELAY_MS)
+            // A new edit may cancel the debounce, never a Firestore write already in flight.
+            pushJob = null
             sync()
         }
     }
@@ -133,8 +143,10 @@ class TvSyncManager(context: Context) {
                 val uid = uid ?: return@guarded
                 val cloud = cloud ?: return@guarded
                 val loaded = withContext(Dispatchers.IO) { cloud.loadAccount(uid) }
+                if (uid != this@TvSyncManager.uid) return@guarded
                 val registered = GroupRules.registerDevice(loaded, deviceId, deviceName(), Build.MODEL ?: "", System.currentTimeMillis(), FormFactor.TV)
                 withContext(Dispatchers.IO) { cloud.persist(uid, loaded, registered) }
+                if (uid != this@TvSyncManager.uid) return@guarded
                 _account.value = registered
                 syncLocked()
                 refreshWallpaperLocked()
@@ -154,9 +166,18 @@ class TvSyncManager(context: Context) {
     }
 
     fun signOut() {
-        stopListening()
         auth.signOut()
+        _account.value = null
+        resetGroup()
+    }
+
+    private fun resetGroup() {
+        stopListening()
         local.base = null
+        local.baseOwner = null
+        val layout = _state.value.copy(appLabels = emptyMap())
+        local.state = layout
+        _state.value = layout
     }
 
     /** Creates a new TV group ("TVs", "TVs 2", ...) and moves this TV into it. */
@@ -173,16 +194,16 @@ class TvSyncManager(context: Context) {
             guarded {
                 val uid = uid ?: return@guarded
                 val cloud = cloud ?: return@guarded
-                val account = _account.value ?: withContext(Dispatchers.IO) { cloud.loadAccount(uid) }
+                val account = withContext(Dispatchers.IO) { cloud.loadAccount(uid) }
+                if (uid != this@TvSyncManager.uid) return@guarded
                 val result = operation(account, cloud, uid)
                 if (result !is GroupResult.Ok) {
                     _status.value = _status.value.copy(error = "That did not work (${(result as GroupResult.Failed).error.name.lowercase().replace('_', ' ')}).")
                     return@guarded
                 }
                 withContext(Dispatchers.IO) { cloud.persist(uid, account, result.state) }
+                if (uid != this@TvSyncManager.uid) return@guarded
                 _account.value = result.state
-                // A new group starts from a union of this TV's state and the group's.
-                local.base = null
                 syncLocked()
                 refreshWallpaperLocked()
             }
@@ -199,21 +220,30 @@ class TvSyncManager(context: Context) {
         val uid = uid ?: return
         val cloud = cloud ?: return
         val groupId = _account.value?.groupOf(deviceId)?.id
+        val owner = groupId?.let { "$uid/$it" }
+        if (local.baseOwner != owner) {
+            resetGroup()
+            local.baseOwner = owner
+        }
         if (groupId == null) {
             stopListening()
             return
         }
         listen(uid, groupId)
         repeat(3) {
-            val remote = withContext(Dispatchers.IO) { cloud.fetchTv(uid, groupId) }
+            val remote = withContext(Dispatchers.IO) { cloud.fetchTv(uid, groupId, deviceId) }
+            if (this.uid != uid || local.baseOwner != owner) return
             val mine = _state.value
-            val merged = if (remote == null) mine else TvMerge.merge(local.base, mine, remote)
+            val layout = if (remote == null) mine else TvMerge.merge(local.base, mine, remote)
+            val installed = TvCatalog.read(apps.apps.value.associate { it.packageName to it.label })
+            val merged = layout.copy(appLabels = TvCatalog.combine(layout.appLabels, installed))
             if (remote != null && merged.content == remote.content) {
                 adopt(remote, sent = mine)
                 return
             }
             val outgoing = merged.copy(updatedAtMs = System.currentTimeMillis(), deviceId = deviceId, deviceName = deviceName())
             val stored = withContext(Dispatchers.IO) { cloud.uploadTv(uid, groupId, outgoing, remote?.revision ?: 0L) }
+            if (this.uid != uid || local.baseOwner != owner) return
             if (stored != null) {
                 adopt(stored, sent = mine)
                 return
@@ -227,10 +257,8 @@ class TvSyncManager(context: Context) {
     private fun adopt(synced: TvState, sent: TvState) {
         val current = _state.value
         val result = if (current == sent) synced else TvMerge.merge(sent, current, synced)
-        local.base = synced
-        local.state = result
+        local.saveSynced(synced, result, System.currentTimeMillis())
         _state.value = result
-        local.lastSyncedAtMs = System.currentTimeMillis()
         _status.value = _status.value.copy(lastSyncedAtMs = local.lastSyncedAtMs, error = null)
     }
 
@@ -239,13 +267,13 @@ class TvSyncManager(context: Context) {
         stopListening()
         listenedGroup = groupId
         listener = cloud?.listenTv(uid, groupId) { remote ->
-            if (remote != null && remote.revision > (local.base?.revision ?: 0L) && remote.deviceId != deviceId) {
+            if (this.uid == uid && listenedGroup == groupId && remote != null && remote.revision > (local.base?.revision ?: 0L) && remote.deviceId != deviceId) {
                 scope.launch { sync() }
             }
         }
         wallpaperListener = cloud?.listenWallpaper(uid, groupId) { meta ->
             val image = meta?.home as? WallpaperContent.Image
-            if (image != null && image.sha256 != local.wallpaperSha) scope.launch { guarded { refreshWallpaperLocked() } }
+            if (this.uid == uid && listenedGroup == groupId && image != null && image.sha256 != local.wallpaperSha) scope.launch { guarded { refreshWallpaperLocked() } }
         }
     }
 
@@ -295,6 +323,7 @@ class TvSyncManager(context: Context) {
             if (image.sha256 == local.wallpaperSha) return@withContext
             val bytes = cloud.downloadWallpaper(uid, groupId, image) ?: return@withContext
             val bitmap = decodeWallpaper(bytes) ?: return@withContext
+            if (this@TvSyncManager.uid != uid || listenedGroup != groupId) return@withContext
             local.saveWallpaper(image.sha256, bytes)
             _wallpaper.value = bitmap
         }

@@ -118,7 +118,10 @@ service cloud.firestore {
             && request.resource.data.hidden is list
             && request.resource.data.hidden.size() <= 500
             && request.resource.data.settings is map
-            && request.resource.data.settings.size() <= 20;
+            && request.resource.data.settings.size() <= 20
+            && (!('appLabels' in request.resource.data.settings)
+              || (request.resource.data.settings.appLabels is map
+                && request.resource.data.settings.appLabels.size() <= 500));
         }
       }
 

@@ -14,6 +14,7 @@ object TvMerge {
             order = OrderedMerge.merge(b.order, local.order, remote.order),
             hidden = SetMerge.merge(b.hidden, local.hidden, remote.hidden),
             settings = mergeSettings(b.settings, local.settings, remote.settings),
+            appLabels = TvCatalog.combine(remote.appLabels, local.appLabels),
         )
     }
 
@@ -82,18 +83,18 @@ data class TvApp(val packageName: String, val label: String)
 data class TvRows(val favorites: List<TvApp>, val apps: List<TvApp>)
 
 object TvArrangement {
-    /**
-     * Favorites in their saved order (only installed ones), then every visible app: first those the user
-     * placed, in that order, then the rest by name. Hidden apps appear in neither row.
-     */
+    /** Keep a synced app's place even before this TV installs it. Only local packages can launch. */
     fun arrange(installed: List<TvApp>, state: TvState): TvRows {
-        val byPackage = installed.associateBy { it.packageName }
         val hidden = state.hidden.toSet()
-        val favorites = state.favorites.filter { it !in hidden }.mapNotNull { byPackage[it] }
-        val placed = state.order.filter { it !in hidden }.mapNotNull { byPackage[it] }
-        val placedSet = placed.map { it.packageName }.toSet()
-        val rest = installed.filter { it.packageName !in placedSet && it.packageName !in hidden }
-            .sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        val visible = installed.filterNot { it.packageName in hidden }.associateByTo(linkedMapOf()) { it.packageName }
+        for (pkg in state.order + state.favorites + state.appLabels.keys) {
+            if (pkg !in hidden && pkg !in visible && TvState.isPackageName(pkg)) {
+                visible[pkg] = TvApp(pkg, state.appLabels[pkg] ?: pkg)
+            }
+        }
+        val favorites = state.favorites.distinct().mapNotNull(visible::get)
+        val placed = state.order.distinct().mapNotNull(visible::remove)
+        val rest = visible.values.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
         return TvRows(favorites, placed + rest)
     }
 

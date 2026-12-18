@@ -124,8 +124,8 @@ class TvArrangementTest {
     fun arrangesFavoritesOrderAndHidden() {
         val state = TvState(favorites = listOf("m.plex", "gone.app", "z.tube"), order = listOf("z.tube"), hidden = listOf("h.hidden"))
         val rows = TvArrangement.arrange(apps, state)
-        assertEquals(listOf("m.plex", "z.tube"), rows.favorites.map { it.packageName })
-        assertEquals(listOf("z.tube", "a.flix", "m.plex"), rows.apps.map { it.packageName })
+        assertEquals(listOf("m.plex", "gone.app", "z.tube"), rows.favorites.map { it.packageName })
+        assertEquals(listOf("z.tube", "a.flix", "gone.app", "m.plex"), rows.apps.map { it.packageName })
     }
 
     @Test

@@ -31,7 +31,6 @@ import androidx.tv.material3.Text
 import com.ilieinc.harborlauncher.sync.core.AccountState
 import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.tv.R
-import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.core.AccentColor
 import com.ilieinc.harborlauncher.tv.core.TvBackgrounds
 import com.ilieinc.harborlauncher.tv.core.TvClock
@@ -84,7 +83,7 @@ fun SettingsScreen(
     deviceId: String,
     status: TvSyncStatus,
     own: TvSettings,
-    hiddenApps: List<Pair<String, LaunchableApp?>>,
+    hiddenApps: List<Pair<String, String>>,
     versionName: String,
     watchNextAllowed: Boolean,
     grantCommand: String,
@@ -226,8 +225,8 @@ fun SettingsScreen(
             if (hiddenApps.isEmpty()) {
                 item { Note(stringResource(R.string.tv_hidden_none)) }
             } else {
-                items(hiddenApps, key = { it.first }) { (pkg, app) ->
-                    Row(app?.label ?: pkg, summary = stringResource(R.string.tv_unhide)) { actions.unhide(pkg) }
+                items(hiddenApps, key = { it.first }) { (pkg, label) ->
+                    Row(label, summary = stringResource(R.string.tv_unhide)) { actions.unhide(pkg) }
                 }
             }
 

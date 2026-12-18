@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_install">Install</string>
+    <string name="tv_install_play">Install from Google Play</string>
+    <string name="tv_store_unavailable">Couldn’t open Google Play. Search for %1$s on this TV.</string>
+</resources>
