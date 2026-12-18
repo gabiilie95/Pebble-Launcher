@@ -1,5 +1,9 @@
 package com.ilieinc.harborlauncher.tv.ui
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -16,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -55,19 +62,44 @@ private fun DialogSurface(width: Int = 560, content: @Composable () -> Unit) {
     }
 }
 
-/** Servers found on the network, as buttons that fill in the address. Shows nothing once the search finds none. */
+/** Discovery runs only while connecting. Never replace a typed address or a synced suggestion. */
 @Composable
-private fun FoundServers(search: suspend () -> List<FoundServer>, onPick: (FoundServer) -> Unit) {
+private fun FoundServers(
+    search: suspend () -> List<FoundServer>,
+    onSuggestion: (String) -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+    var granted by remember { mutableStateOf(Build.VERSION.SDK_INT < 37 || context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var attempt by remember { mutableIntStateOf(0) }
     var found by remember { mutableStateOf<List<FoundServer>?>(null) }
     val currentSearch by rememberUpdatedState(search)
-    LaunchedEffect(Unit) { found = runCatching { currentSearch() }.getOrDefault(emptyList()) }
+    val suggest by rememberUpdatedState(onSuggestion)
+    if (!granted) {
+        OutlinedButton(onClick = { ask.launch(permission) }) { Text(stringResource(R.string.tv_discovery_allow)) }
+        return
+    }
+    LaunchedEffect(attempt) {
+        found = null
+        val choices = runCatching { currentSearch() }.getOrDefault(emptyList()).distinctBy { it.address }
+        found = choices
+        choices.singleOrNull()?.let { suggest(it.address) }
+    }
     val list = found
-    when {
-        list == null -> Text(stringResource(R.string.tv_looking_for_servers), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-        list.isNotEmpty() -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            list.take(3).forEach { server ->
-                OutlinedButton(onClick = { onPick(server) }) { Text(server.name, maxLines = 1) }
+    if (list == null) {
+        Text(stringResource(R.string.tv_looking_for_servers), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(5.dp)) {
+            items(list.size) { i ->
+                val server = list[i]
+                OutlinedButton(onClick = { onPick(server.address) }) { Text(server.name, maxLines = 1) }
+            }
+            item {
+                OutlinedButton(onClick = { attempt++ }) {
+                    Text(stringResource(if (list.isEmpty()) R.string.tv_discovery_none else R.string.tv_discovery_retry))
+                }
             }
         }
     }
@@ -75,8 +107,9 @@ private fun FoundServers(search: suspend () -> List<FoundServer>, onPick: (Found
 
 /** Connects a Jellyfin server: Quick Connect (approve a code in another Jellyfin app) or user name and password. */
 @Composable
-fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?, onDismiss: () -> Unit) {
-    var address by remember { mutableStateOf("") }
+fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?, suggestion: String?, onDismiss: () -> Unit) {
+    var address by remember { mutableStateOf(suggestion.orEmpty()) }
+    var edited by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -106,8 +139,18 @@ fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?,
                     onDismiss()
                 }) { Text(stringResource(R.string.tv_cancel)) }
             } else {
-                FoundServers({ ServerDiscovery.jellyfin() }) { address = it.address }
-                Field(stringResource(R.string.tv_server_address), address, { address = it }, KeyboardType.Uri, false, focusRequester = first)
+                FoundServers(
+                    search = { ServerDiscovery.jellyfin() },
+                    onSuggestion = { if (!edited && address.isBlank() && user.isBlank() && password.isEmpty() && busy?.isActive != true) address = it },
+                ) {
+                    if (address != it) password = ""
+                    edited = true
+                    address = it
+                }
+                Field(stringResource(R.string.tv_server_address), address, {
+                    edited = true
+                    address = it
+                }, KeyboardType.Uri, false, focusRequester = first)
                 Button(onClick = { run { media.connectJellyfinQuick(address) } }) { Text(stringResource(R.string.tv_jellyfin_quick)) }
                 Text(stringResource(R.string.tv_or_password), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Field(stringResource(R.string.tv_user_name), user, { user = it }, KeyboardType.Text, false)
@@ -124,8 +167,9 @@ fun JellyfinConnectDialog(media: MediaServers, quickConnect: QuickConnectState?,
 
 /** Connects Seerr with a Jellyfin account (as Seerr's own sign-in does) or an API key. */
 @Composable
-fun SeerrConnectDialog(media: MediaServers, onDismiss: () -> Unit) {
-    var address by remember { mutableStateOf("") }
+fun SeerrConnectDialog(media: MediaServers, suggestion: String?, onDismiss: () -> Unit) {
+    var address by remember { mutableStateOf(suggestion.orEmpty()) }
+    var edited by remember { mutableStateOf(false) }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var apiKey by remember { mutableStateOf("") }
@@ -137,8 +181,23 @@ fun SeerrConnectDialog(media: MediaServers, onDismiss: () -> Unit) {
     Dialog(onDismissRequest = onDismiss) {
         DialogSurface {
             Text(stringResource(R.string.tv_seerr_connect), style = MaterialTheme.typography.titleLarge)
-            FoundServers({ ServerDiscovery.seerr(listOfNotNull(media.jellyfin.value?.baseUrl?.let(::hostOf))) }) { address = it.address }
-            Field(stringResource(R.string.tv_server_address), address, { address = it }, KeyboardType.Uri, false, focusRequester = first)
+            FoundServers(
+                search = {
+                    ServerDiscovery.wholphin(media)?.let { listOf(it) } ?: ServerDiscovery.seerr(media.jellyfin.value?.baseUrl)
+                },
+                onSuggestion = { if (!edited && address.isBlank() && user.isBlank() && password.isEmpty() && apiKey.isEmpty() && !busy) address = it },
+            ) {
+                if (address != it) {
+                    password = ""
+                    apiKey = ""
+                }
+                edited = true
+                address = it
+            }
+            Field(stringResource(R.string.tv_server_address), address, {
+                edited = true
+                address = it
+            }, KeyboardType.Uri, false, focusRequester = first)
             Field(stringResource(R.string.tv_seerr_user), user, { user = it }, KeyboardType.Text, false)
             Field(stringResource(R.string.tv_password), password, { password = it }, KeyboardType.Password, true)
             Field(stringResource(R.string.tv_seerr_api_key), apiKey, { apiKey = it }, KeyboardType.Password, true)
@@ -195,7 +254,7 @@ fun SeerrTitleDialog(title: SeerrTitle, canPlay: Boolean, onPlay: () -> Unit, on
 }
 
 /** Seerr status labels read once, for building cards outside composition. */
-class SeerrStatusLabels(private val requested: String, private val available: String, private val partial: String) {
+data class SeerrStatusLabels(private val requested: String, private val available: String, private val partial: String) {
     fun of(title: SeerrTitle): String? = when (title.status) {
         com.ilieinc.harborlauncher.tv.core.SeerrStatus.AVAILABLE -> available
         com.ilieinc.harborlauncher.tv.core.SeerrStatus.PARTIALLY_AVAILABLE -> partial
@@ -272,5 +331,3 @@ fun SeerrSearchScreen(media: MediaServers, onPick: (SeerrTitle) -> Unit, modifie
         }
     }
 }
-
-private fun hostOf(url: String): String = url.substringAfter("://").substringBefore('/').substringBefore(':')

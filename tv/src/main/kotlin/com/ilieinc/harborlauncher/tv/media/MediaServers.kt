@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
+import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.core.JellyfinPlayer
 import com.ilieinc.harborlauncher.tv.core.PlayerLinks
 import com.ilieinc.harborlauncher.tv.core.SeerrTitle
@@ -11,7 +12,10 @@ import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +74,7 @@ class MediaServers(context: Context) {
     private val _quickConnect = MutableStateFlow<QuickConnectState?>(null)
     val quickConnect: StateFlow<QuickConnectState?> = _quickConnect
 
+    private var refreshJob: Job? = null
     private var lastRefreshMs = 0L
 
     /** Reloads the rows; at most every 30 seconds unless [force]. */
@@ -77,18 +82,33 @@ class MediaServers(context: Context) {
         val now = System.currentTimeMillis()
         if (!force && now - lastRefreshMs < 30_000) return
         lastRefreshMs = now
-        scope.launch {
-            _jellyfin.value?.let { s ->
-                runCatching { jellyfinClient.resume(s) }.onSuccess { _resume.value = it }.onFailure { Log.w(TAG, "resume", it) }
-                runCatching { jellyfinClient.nextUp(s) }.onSuccess { _nextUp.value = it }.onFailure { Log.w(TAG, "next up", it) }
-                runCatching { jellyfinClient.latest(s) }.onSuccess { _latest.value = it }.onFailure { Log.w(TAG, "latest", it) }
-            }
-            _seerr.value?.let { s ->
-                runCatching { seerrClient.trending(s) }.onSuccess { _trending.value = it }.onFailure { Log.w(TAG, "trending", it) }
-                val lists = SeerrLists.ALL.associateWith { list ->
-                    runCatching { seerrClient.discover(s, list) }.onFailure { Log.w(TAG, "discover $list", it) }.getOrDefault(emptyList())
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            // Decode away from the UI thread, update related rows together and ignore old sessions.
+            _jellyfin.value?.let { session ->
+                launch jellyfinRows@{
+                    val resume = async(Dispatchers.IO) { runCatching { jellyfinClient.resume(session) } }
+                    val next = async(Dispatchers.IO) { runCatching { jellyfinClient.nextUp(session) } }
+                    val latest = async(Dispatchers.IO) { runCatching { jellyfinClient.latest(session) } }
+                    val results = awaitAll(resume, next, latest)
+                    if (_jellyfin.value != session) return@jellyfinRows
+                    results[0].onSuccess { _resume.value = it }
+                    results[1].onSuccess { _nextUp.value = it }
+                    results[2].onSuccess { _latest.value = it }
                 }
-                _discover.value = lists
+            }
+            _seerr.value?.let { session ->
+                launch seerrRows@{
+                    val trending = async(Dispatchers.IO) { runCatching { seerrClient.trending(session) } }
+                    val others = SeerrLists.ALL.map { list ->
+                        async(Dispatchers.IO) { list to runCatching { seerrClient.discover(session, list) } }
+                    }
+                    val titles = trending.await()
+                    val lists = others.awaitAll()
+                    if (_seerr.value != session) return@seerrRows
+                    titles.onSuccess { _trending.value = it }
+                    _discover.value = lists.associate { (key, value) -> key to value.getOrDefault(_discover.value[key].orEmpty()) }
+                }
             }
         }
     }
@@ -231,7 +251,7 @@ class MediaServers(context: Context) {
     } catch (e: CancellationException) {
         throw e
     } catch (e: ServerException) {
-        e.message
+        if (e.code in 300..399) appContext.getString(R.string.tv_changed_server) else e.message
     } catch (e: Exception) {
         Log.w(TAG, "media server call failed", e)
         e.message ?: "Something went wrong."

@@ -19,8 +19,8 @@ class TvApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         apps = InstalledApps(this).also { it.start() }
-        sync = TvSyncManager(this, apps).also { it.start() }
-        watchNext = WatchNextSource(this)
         media = MediaServers(this)
+        sync = TvSyncManager(this, apps, media).also { it.start() }
+        watchNext = WatchNextSource(this)
     }
 }

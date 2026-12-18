@@ -64,18 +64,28 @@ class InstalledApps(context: Context) {
             addDataScheme("package")
         }
         val receiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = reload()
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_PACKAGE_REMOVED && intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                reload(intent.data?.schemeSpecificPart)
+            }
         }
         ContextCompat.registerReceiver(appContext, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
-    fun reload() {
+    fun reload(changed: String? = null) {
         // A slower pre-install scan must not put the placeholder back after an install.
         reloadJob?.cancel()
-        reloadJob = scope.launch { _apps.value = withContext(Dispatchers.Default) { load() } }
+        if (changed == null) invalidated.clear() else invalidated.add(changed)
+        reloadJob = scope.launch {
+            val cached = if (changed == null) emptyMap() else _apps.value.filterNot { it.packageName in invalidated }.associateBy { it.packageName }
+            _apps.value = withContext(Dispatchers.Default) { load(cached) }
+            invalidated.clear()
+        }
     }
 
-    private fun load(): List<LaunchableApp> {
+    private val invalidated = mutableSetOf<String>()
+
+    private fun load(cached: Map<String, LaunchableApp>): List<LaunchableApp> {
         val pm = appContext.packageManager
         val own = appContext.packageName
         fun query(category: String) = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0)
@@ -86,6 +96,7 @@ class InstalledApps(context: Context) {
         return (tv.map { it to true } + phone.map { it to false }).mapNotNull { (info, isTv) ->
             try {
                 val activity = info.activityInfo
+                cached[activity.packageName]?.let { return@mapNotNull it }
                 val banner = if (isTv) activity.loadBanner(pm) ?: activity.applicationInfo.loadBanner(pm) else null
                 LaunchableApp(
                     packageName = activity.packageName,
@@ -93,7 +104,7 @@ class InstalledApps(context: Context) {
                     component = ComponentName(activity.packageName, activity.name),
                     isTvApp = isTv,
                     banner = banner?.render(BANNER_WIDTH, BANNER_HEIGHT),
-                    icon = info.loadIcon(pm).render(ICON_SIZE, ICON_SIZE),
+                    icon = if (banner == null) info.loadIcon(pm).render(ICON_SIZE, ICON_SIZE) else null,
                 )
             } catch (e: Exception) {
                 Log.w(TAG, "skipping ${info.activityInfo.packageName}", e)

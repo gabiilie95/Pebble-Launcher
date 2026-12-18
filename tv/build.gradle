@@ -70,6 +70,16 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
+        // Same app data and OAuth registration as the developer build, with release runtime performance.
+        optimized {
+            initWith release
+            matchingFallbacks = ['release']
+            applicationIdSuffix ".debug"
+            resValue("string", "tv_app_name", "Harbor TV (Debug)")
+            if (firebaseValue('appIdDebug')) {
+                buildConfigField "String", "FIREBASE_APP_ID", "\"${firebaseValue('appIdDebug')}\""
+            }
+        }
     }
 
 }
@@ -102,4 +112,6 @@ dependencies {
     implementation libs.androidx.credentials
     implementation libs.androidx.credentials.play.services.auth
     implementation libs.google.googleid
+    // Older Android TV Play services do not implement Credential Manager.
+    implementation 'com.google.android.gms:play-services-auth:21.1.1'
 }

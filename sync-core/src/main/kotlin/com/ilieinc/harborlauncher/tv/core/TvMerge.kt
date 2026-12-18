@@ -30,6 +30,8 @@ object TvMerge {
             wallpaperBlur = pick { it.wallpaperBlur },
             background = pick { it.background },
             continueWatching = pick { it.continueWatching },
+            jellyfinUrl = pick { it.jellyfinUrl },
+            seerrUrl = pick { it.seerrUrl },
         )
     }
 }

@@ -4,8 +4,12 @@ import android.graphics.Bitmap
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,11 +35,14 @@ import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -70,9 +77,12 @@ import coil.compose.AsyncImage
 import com.ilieinc.harborlauncher.tv.R
 import com.ilieinc.harborlauncher.tv.apps.LaunchableApp
 import com.ilieinc.harborlauncher.tv.core.TvClock
+import com.ilieinc.harborlauncher.tv.core.TvGrid
 import com.ilieinc.harborlauncher.tv.core.TvSettings
 import java.util.Date
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Which row an app being moved is in. */
 enum class HomeRow { FAVORITES, APPS }
@@ -84,6 +94,7 @@ data class MoveTarget(val row: HomeRow, val packageName: String)
  * Its own design for the couch, not the phone's grid: big focus targets, one press to open, hold OK for options.
  */
 @Composable
+@OptIn(ExperimentalFoundationApi::class)
 fun HomeScreen(
     rowsAboveFavorites: List<MediaRow>,
     rowsBelowFavorites: List<MediaRow>,
@@ -102,9 +113,48 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
 ) {
+    val gridRows = remember(apps) { apps.chunked(GRID_COLUMNS) }
+    val verticalKeys = remember { VerticalKeys() }
     val favoriteFocus = remember { HashMap<String, FocusRequester>() }
     val appFocus = remember { HashMap<String, FocusRequester>() }
     fun requester(row: HomeRow, pkg: String) = (if (row == HomeRow.FAVORITES) favoriteFocus else appFocus).getOrPut(pkg) { FocusRequester() }
+
+    // TV focus search can skip from a wide carousel to a distant grid tile. Always enter
+    // through the first app and move exactly one row, even across the lazy composition edge.
+    val scope = rememberCoroutineScope()
+    val above = if (askForWatchNext && rowsAboveFavorites.none { it.key == CONTINUE_ROW }) {
+        listOf(MediaRow(CONTINUE_ROW, "", emptyList())) + rowsAboveFavorites
+    } else {
+        rowsAboveFavorites
+    }
+    val beforeApps = rowsBelowFavorites.lastOrNull()?.key ?: if (favorites.isNotEmpty()) "favorites" else above.lastOrNull()?.key ?: "top"
+
+    fun focusApp(index: Int, down: Boolean) {
+        val app = apps.getOrNull(index) ?: return
+        val target = requester(HomeRow.APPS, app.packageName)
+        verticalKeys.pending?.cancel()
+        val row = index / GRID_COLUMNS
+        if (listState.layoutInfo.visibleItemsInfo.any { it.key == "apps-$row" } && runCatching { target.requestFocus() }.getOrDefault(false)) return
+        verticalKeys.pending = scope.launch {
+            val info = listState.layoutInfo
+            val item = info.totalItemsCount - gridRows.size + row
+            if (item !in 0 until info.totalItemsCount) return@launch
+            // Reveal only enough of the grid for the requested row, leaving context above it.
+            listState.scrollToItem(item, if (down) -info.viewportSize.height * 2 / 3 else 0)
+            withFrameNanos { }
+            runCatching { target.requestFocus() }
+        }
+    }
+
+    fun enterGrid(key: String): Modifier = if (key != beforeApps || apps.isEmpty()) {
+        Modifier
+    } else {
+        Modifier.onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown || event.key != Key.DirectionDown) return@onPreviewKeyEvent false
+            focusApp(0, down = true)
+            true
+        }
+    }
 
     // Keeps focus on the app being moved as it changes rows of the grid.
     LaunchedEffect(moving, favorites, apps) {
@@ -113,12 +163,16 @@ fun HomeScreen(
         runCatching { requester(target.row, target.packageName).requestFocus() }
     }
 
-    Box(modifier.fillMaxSize()) {
+    CompositionLocalProvider(LocalBringIntoViewSpec provides EdgeReveal) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && (event.key == Key.DirectionUp || event.key == Key.DirectionDown)) {
+                        val key = event.nativeKeyEvent
+                        if (verticalKeys.throttle(key.repeatCount, key.eventTime)) return@onPreviewKeyEvent true
+                    }
                     val target = moving ?: return@onPreviewKeyEvent false
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent true
                     val step = if (target.row == HomeRow.APPS) GRID_COLUMNS else 0
@@ -135,15 +189,9 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 36.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "top") { TopBar(settings, onSearch, onOpenSettings) }
-            // The Continue watching row also carries the card that asks to read the TV's Watch Next list.
-            val above = if (askForWatchNext && rowsAboveFavorites.none { it.key == CONTINUE_ROW }) {
-                listOf(MediaRow(CONTINUE_ROW, "", emptyList())) + rowsAboveFavorites
-            } else {
-                rowsAboveFavorites
-            }
+            item(key = "top") { TopBar(settings, onSearch, onOpenSettings, enterGrid("top")) }
             for (row in above) {
-                mediaRow(row, extra = if (row.key == CONTINUE_ROW && askForWatchNext) ({ AllowWatchNextCard(onAllowWatchNext) }) else null)
+                mediaRow(row, enterGrid(row.key), extra = if (row.key == CONTINUE_ROW && askForWatchNext) ({ AllowWatchNextCard(onAllowWatchNext) }) else null)
             }
             item(key = "favorites-title") { SectionTitle(stringResource(R.string.tv_favorites)) }
             item(key = "favorites") {
@@ -156,6 +204,7 @@ fun HomeScreen(
                     )
                 } else {
                     LazyRow(
+                        modifier = enterGrid("favorites"),
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
                     ) {
@@ -173,12 +222,12 @@ fun HomeScreen(
                     }
                 }
             }
-            for (row in rowsBelowFavorites) mediaRow(row, extra = null)
+            for (row in rowsBelowFavorites) mediaRow(row, enterGrid(row.key), extra = null)
             item(key = "apps-title") { SectionTitle(stringResource(R.string.tv_apps)) }
-            val rows = apps.chunked(GRID_COLUMNS)
-            items(rows, key = { row -> "apps-" + row.first().packageName }) { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth()) {
-                    for (app in row) {
+            items(gridRows.size, key = { "apps-$it" }, contentType = { "app-grid" }) { rowIndex ->
+                val row = gridRows[rowIndex]
+                Row(horizontalArrangement = Arrangement.spacedBy(18.dp), modifier = Modifier.fillMaxWidth().focusGroup()) {
+                    for ((column, app) in row.withIndex()) {
                         AppCard(
                             app = app,
                             width = null,
@@ -188,13 +237,37 @@ fun HomeScreen(
                             onLongClick = { onOptions(app, HomeRow.APPS) },
                             modifier = Modifier
                                 .weight(1f)
-                                .focusRequester(requester(HomeRow.APPS, app.packageName)),
+                                .focusRequester(requester(HomeRow.APPS, app.packageName))
+                                .onPreviewKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown || (event.key != Key.DirectionDown && event.key != Key.DirectionUp)) return@onPreviewKeyEvent false
+                                    val down = event.key == Key.DirectionDown
+                                    val next = TvGrid.adjacent(rowIndex * GRID_COLUMNS + column, apps.size, GRID_COLUMNS, down)
+                                        ?: return@onPreviewKeyEvent down
+                                    focusApp(next, down)
+                                    true
+                                },
                         )
                     }
                     repeat(GRID_COLUMNS - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
+    }
+}
+
+/** Only scroll when the tile or its label would reach a screen edge. */
+private object EdgeReveal : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float = TvGrid.reveal(offset, size, containerSize)
+}
+
+private class VerticalKeys {
+    var pending: Job? = null
+    private var lastAt = 0L
+
+    fun throttle(repeats: Int, time: Long): Boolean {
+        if (repeats > 0 && time - lastAt < 165) return true
+        lastAt = time
+        return false
     }
 }
 
@@ -243,8 +316,8 @@ fun Backdrop(wallpaper: Bitmap?, settings: TvSettings, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TopBar(settings: TvSettings, onSearch: (() -> Unit)?, onOpenSettings: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+private fun TopBar(settings: TvSettings, onSearch: (() -> Unit)?, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             if (settings.clock != TvClock.HIDDEN) Clock(settings.clock)
         }
@@ -260,7 +333,7 @@ private fun Clock(style: TvClock, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         while (true) {
             now = Date()
-            delay(1_000L - System.currentTimeMillis() % 1_000L)
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
         }
     }
     val is24 = when (style) {
@@ -320,7 +393,7 @@ fun AppCard(
         Surface(
             onClick = onClick,
             onLongClick = onLongClick,
-            modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
+            modifier = Modifier.tileSelect(onClick, onLongClick).fillMaxWidth().aspectRatio(16f / 9f),
             shape = ClickableSurfaceDefaults.shape(shape = shape),
             colors = ClickableSurfaceDefaults.colors(
                 containerColor = MaterialTheme.colorScheme.surfaceVariant,
@@ -403,11 +476,12 @@ data class MediaRow(val key: String, val title: String, val cards: List<MediaCar
 
 const val CONTINUE_ROW = "continue"
 
-private fun LazyListScope.mediaRow(row: MediaRow, extra: (@Composable () -> Unit)?) {
+private fun LazyListScope.mediaRow(row: MediaRow, modifier: Modifier, extra: (@Composable () -> Unit)?) {
     if (row.cards.isEmpty() && extra == null) return
     item(key = "${row.key}-title") { SectionTitle(row.title.ifEmpty { stringResource(R.string.tv_continue_watching) }) }
     item(key = row.key) {
         LazyRow(
+            modifier = modifier,
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             contentPadding = PaddingValues(vertical = 12.dp, horizontal = 4.dp),
         ) {

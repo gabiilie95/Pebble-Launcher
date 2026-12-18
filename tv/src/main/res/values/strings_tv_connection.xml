@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_google_missing_token">Google did not return an ID token. Check the OAuth configuration.</string>
+    <string name="tv_google_configuration">Google sign-in is not configured for this app’s package and signing key (10).</string>
+    <string name="tv_google_network">Google could not connect. Check the TV’s internet connection.</string>
+    <string name="tv_google_failed">Google sign-in failed (%1$d). Check Google Play services or use email.</string>
+    <string name="tv_changed_server">The server address changed. Check the address and reconnect.</string>
+</resources>

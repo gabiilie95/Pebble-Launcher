@@ -1,20 +1,32 @@
+@file:Suppress("DEPRECATION") // Google Sign-In fallback for TVs without Credential Manager support.
+
 package com.ilieinc.harborlauncher.tv.sync
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.auth.api.signin.GoogleSignInStatusCodes
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.api.ApiException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.ilieinc.harborlauncher.tv.R
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,17 +53,47 @@ class TvAuth(private val context: Context) {
 
     private fun FirebaseUser?.toState(): TvAuthState = if (this == null) TvAuthState.SignedOut else TvAuthState.SignedIn(uid, email)
 
-    suspend fun signInWithGoogle(activity: Activity): Result<Unit> = attempt {
+    // TV Credential Manager support starts with Android 14 and Play services 2026W30.
+    private fun supportsTvCredentials() = Build.VERSION.SDK_INT >= 34 &&
+        GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context, 263000000) == ConnectionResult.SUCCESS
+
+    private fun googleClient() = GoogleSignIn.getClient(
+        context,
+        GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(TvFirebase.webClientId)
+            .requestEmail()
+            .build(),
+    )
+
+    suspend fun signInWithGoogle(activity: Activity, launchChooser: (Intent) -> Unit): Result<Unit> = attempt {
         check(TvFirebase.canUseGoogleSignIn) { "Google sign-in is not set up in this build." }
-        val option = GetSignInWithGoogleOption.Builder(TvFirebase.webClientId).build()
+        if (!supportsTvCredentials()) return@attempt launchChooser(googleClient().signInIntent)
+        val option = GetGoogleIdOption.Builder()
+            .setServerClientId(TvFirebase.webClientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
         val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-        val credential = CredentialManager.create(activity).getCredential(activity, request).credential
+        val credential = try {
+            CredentialManager.create(activity).getCredential(activity, request).credential
+        } catch (e: GetCredentialCancellationException) {
+            throw e
+        } catch (_: GetCredentialException) {
+            return@attempt launchChooser(googleClient().signInIntent)
+        }
         check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
             "Unexpected credential type returned by Google sign-in."
         }
-        val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
+        completeGoogle(GoogleIdTokenCredential.createFrom(credential.data).idToken)
+    }
+
+    suspend fun finishChooser(data: Intent): Result<Unit> = attempt {
+        val account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+        completeGoogle(checkNotNull(account.idToken) { context.getString(R.string.tv_google_missing_token) })
+    }
+
+    private suspend fun completeGoogle(idToken: String) {
         FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(idToken, null)).await()
-        Unit
     }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = attempt {
@@ -64,8 +106,12 @@ class TvAuth(private val context: Context) {
         Unit
     }
 
-    fun signOut() {
+    suspend fun signOut() {
         if (TvFirebase.isConfigured) FirebaseAuth.getInstance().signOut()
+        if (TvFirebase.canUseGoogleSignIn) {
+            googleClient().signOut()
+            if (supportsTvCredentials()) runCatching { CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest()) }
+        }
     }
 
     private suspend inline fun <T> attempt(block: () -> T): Result<T> = try {
@@ -78,8 +124,15 @@ class TvAuth(private val context: Context) {
 
     companion object {
         /** A message for the user, or null when they backed out. */
-        fun describe(error: Throwable): String? = when (error) {
+        fun describe(context: Context, error: Throwable): String? = when (error) {
             is GetCredentialCancellationException -> null
+
+            is ApiException -> when (error.statusCode) {
+                GoogleSignInStatusCodes.SIGN_IN_CANCELLED, 16 -> null
+                10 -> context.getString(R.string.tv_google_configuration)
+                7 -> context.getString(R.string.tv_google_network)
+                else -> context.getString(R.string.tv_google_failed, error.statusCode)
+            }
 
             is NoCredentialException -> "No Google account on this TV can sign in. Add one in the TV's settings, or use email."
 

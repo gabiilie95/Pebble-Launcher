@@ -29,6 +29,7 @@ developer or stored anywhere else:
 | Your email address, name and account ID | You sign in for cloud sync | Google Firebase Authentication | To create and sign in to your Harbor account |
 | Home screen layout, launcher settings, icon and folder customizations, the list of apps placed on it, and the names of your sync groups | Cloud sync is on | Google Cloud Firestore, in your account | To sync your layout between your devices and keep backups you can restore |
 | Package names and display names of launchable TV apps | You join a TV sync group | Google Cloud Firestore, in your account | To show missing apps on other TVs and let you open their Google Play pages |
+| Jellyfin and Seerr server addresses, including local host names or IP addresses | You use media servers in a TV sync group | Google Cloud Firestore, in your account | To suggest the server address on other TVs in the group. Each TV signs in separately. |
 | Device name, model and type (phone, foldable, tablet or TV) | Cloud sync is on | Google Cloud Firestore, in your account | To show your devices and their sync groups |
 | Home and lock screen wallpaper images | Wallpaper sync is on | Google Cloud Firestore, in your account | To use the same wallpaper on your other devices |
 | Screenshots you picked, with the names of apps they might show | You turned on the cloud Gemini check in "Import a layout" and the phone has no on-device Gemini | Google's Gemini API through Firebase AI Logic | To identify apps and widgets the on-device matcher was unsure of |
@@ -42,6 +43,11 @@ Harbor does not receive or store anything from it.
 
 Optional tips on the Google Play version are processed by Google Play. Harbor never sees your payment details and
 stores no purchase data.
+
+When you open a media connection dialog, Harbor can look for Jellyfin or Seerr on your local network. If you
+have connected Jellyfin, Harbor can ask its Wholphin server plugin for the Seerr address. Harbor does not send
+media passwords, tokens, cookies or API keys to Firestore. Disconnecting a server clears the local session.
+The suggested address stays in the TV group until replaced or the group is deleted.
 
 Data in your cloud account is readable only by you: Harbor's security rules only let the signed-in owner read or
 write it. It is encrypted in transit (HTTPS) and at rest by Google Cloud. The developer does not look at it and does

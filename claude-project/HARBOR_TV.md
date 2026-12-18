@@ -48,6 +48,7 @@ is deleted. Phone layouts and Watch Next entries do not use the TV catalog.
 
 ```
 ./gradlew :tv:assembleDebug        # Harbor-TV.<version>.debug.apk, package com.ilieinc.harborlauncher.debug
+./gradlew :tv:assembleOptimized    # optimized APK for the same .debug install, with its debug Firebase app ID
 ./gradlew :tv:assembleRelease      # signed with keystore.properties, like the phone app
 ./gradlew :tv:bundleRelease        # the .aab for Play's Android TV track
 ```
@@ -66,13 +67,19 @@ is deleted. Phone layouts and Watch Next entries do not use the TV catalog.
 2. **Play:** add the Android TV form factor in the Play Console (Test and release, Advanced settings, Form factors)
    and accept the TV guidelines. Upload `HarborTV-vX.Y.Z.aab` to the Android TV track. The workflow does not upload
    TV bundles to Play yet.
-3. **Google sign-in on TV** uses Credential Manager, which needs a Google account on the TV. Email sign-in works
-   everywhere.
+3. **Google sign-in on TV** uses the TV account chooser. Android 14+ TVs with Google Play services 2026W30
+   or newer use Credential Manager first. Older TVs use Google Sign-In. Both use the same Firebase project and
+   require a registered Android package and signing certificate, plus the web client ID. Email is also available.
 
 ## Jellyfin and Seerr (optional)
 
-Both are off until connected in Settings, Media servers. Sign-ins (server address, Jellyfin token, Seerr session
-cookie or API key) are kept only in the TV's private prefs (`harbor_tv_media`) and never go to Firestore.
+Connect each TV in Settings → Media servers. A group can suggest a Jellyfin and a Seerr address through
+`settings.jellyfinUrl` and `settings.seerrUrl`. Only HTTP(S) origins and the common /jellyfin, /seerr,
+/jellyseerr and /overseerr paths are shared. Custom paths, query strings, fragments and embedded credentials
+are excluded. A local connection can fill a missing suggestion. Changing a suggestion never redirects an
+existing session. Disconnecting clears that TV’s session and leaves the group suggestion available.
+Jellyfin tokens, Seerr cookies, API keys and account names stay in private local storage (`harbor_tv_media`).
+Harbor never sends media sign-ins to Firestore.
 
 - Jellyfin (`tv/media/JellyfinClient.kt`): sign in with Quick Connect or user name and password. Home gets
   Continue watching (`/Users/{id}/Items/Resume`, merged in front of the Watch Next entries) and Next up
@@ -89,8 +96,11 @@ cookie or API key) are kept only in the TV's private prefs (`harbor_tv_media`) a
 
 - Connecting: Harbor follows redirects itself (http to https included) and stores the address that finally
   answered. An address typed without a scheme tries https first for public names, http first for LAN ones.
-- Finding servers: Jellyfin answers a UDP broadcast on 7359 ("Who is JellyfinServer?"). Seerr has no discovery,
-  so the connect dialog probes port 5055 on the Jellyfin host, then the TV's /24 network (`/api/v1/status`).
+- Jellyfin discovery uses its UDP broadcast on port 7359. The Seerr dialog first asks the connected Jellyfin
+  server for the Wholphin plugin’s `/wholphin/seerrsettings` (older plugin builds use `/wholphin/settings`).
+  Only the address is used, even if the plugin returns a login object. If unavailable it checks Seerr’s public status on
+  port 5055 on the Jellyfin hosts and then the local network. A single suggestion fills an untouched address
+  field. Multiple answers remain selectable. Android 17+ needs permission for local network access.
 - Extra rows: Jellyfin Recently added (a show plays its next episode), Seerr Popular movies, Popular shows and
   Coming soon.
 
@@ -105,9 +115,8 @@ Accessibility API declaration in Play Console.
 
 ## Known limits
 
-- Not run on a TV yet: it compiles and its sync-core logic is unit-tested.
-- Some Google TV devices always return to their own home screen when Home is pressed. Harbor then still works as an
-  app (it is listed among the TV's apps), but taking over the Home button there needs an accessibility service, which
-  is not built.
+- A local TV smoke test does not exercise a second TV, an authenticated server, or every Google TV firmware.
+- Some Google TV devices always return to their own home screen when Home is pressed. Harbor can be launched
+  from the app list or with its optional accessibility service.
 - No Live TV channels or app preview channels yet.
 - Jellyfin and Seerr were written against their public API docs and have not been tried against a real server yet.
