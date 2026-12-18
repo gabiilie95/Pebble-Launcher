@@ -12,6 +12,8 @@ grid, and it shares the phone app's account, sync groups and Firebase project.
   and press OK or Back when done.
 - **Settings** (gear in the top right): cloud sync, show app names, clock (system, 12 hour, 24 hour, hidden), theme,
   accent colour, darken and blur the wallpaper, hidden apps, and a shortcut to the TV's home app setting.
+- The Cast icon beside the gear opens Chromecast receiver settings. On TVs without that screen, Harbor tries
+  Android’s Cast settings and then the main system settings. The gear also offers **TV system settings**.
 - **Continue watching:** a row above favorites with what you are in the middle of, read from the TV's Watch Next
   list (`TvContract.WatchNextPrograms`), where apps such as Wholphin publish. Google TV's own home screen only shows
   apps Google certified; Harbor shows every app that publishes. Needs the runtime permission `READ_TV_LISTINGS`
@@ -62,14 +64,17 @@ is deleted. Phone layouts and Watch Next entries do not use the TV catalog.
 
 ## Before it works end to end
 
-1. **Publish the rules:** `firebase/firestore.rules` gained the `tv/current` document. Until the new rules are
-   published, a TV can sign in and join a group, but cannot save its favorites to the cloud.
+1. **Firestore rules.** The live Harbor project already allows the owner to sync `tv/current` and its
+   settings map. The repository adds stricter validation for server links and the app catalog. Deploy
+   `firebase/firestore.rules` when setting up a new project.
 2. **Play:** add the Android TV form factor in the Play Console (Test and release, Advanced settings, Form factors)
    and accept the TV guidelines. Upload `HarborTV-vX.Y.Z.aab` to the Android TV track. The workflow does not upload
    TV bundles to Play yet.
 3. **Google sign-in on TV** uses the TV account chooser. Android 14+ TVs with Google Play services 2026W30
    or newer use Credential Manager first. Older TVs use Google Sign-In. Both use the same Firebase project and
    require a registered Android package and signing certificate, plus the web client ID. Email is also available.
+   The CI-signed debug and optimized builds use the separate `com.ilieinc.harborlauncher.debug` registration
+   and `HARBOR_FIREBASE_APP_ID_DEBUG`. Local debug keystores need their own certificate registration.
 
 ## Jellyfin and Seerr (optional)
 

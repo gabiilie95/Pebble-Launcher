@@ -31,6 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
@@ -109,6 +110,7 @@ fun HomeScreen(
     onOptions: (LaunchableApp, HomeRow) -> Unit,
     onMove: (MoveTarget, Int) -> Unit,
     onFinishMove: () -> Unit,
+    onOpenCast: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -189,7 +191,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 56.dp, end = 56.dp, top = 36.dp, bottom = 48.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
-            item(key = "top") { TopBar(settings, onSearch, onOpenSettings, enterGrid("top")) }
+            item(key = "top") { TopBar(settings, onSearch, onOpenCast, onOpenSettings, enterGrid("top")) }
             for (row in above) {
                 mediaRow(row, enterGrid(row.key), extra = if (row.key == CONTINUE_ROW && askForWatchNext) ({ AllowWatchNextCard(onAllowWatchNext) }) else null)
             }
@@ -316,12 +318,13 @@ fun Backdrop(wallpaper: Bitmap?, settings: TvSettings, modifier: Modifier = Modi
 }
 
 @Composable
-private fun TopBar(settings: TvSettings, onSearch: (() -> Unit)?, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+private fun TopBar(settings: TvSettings, onSearch: (() -> Unit)?, onOpenCast: () -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.weight(1f)) {
             if (settings.clock != TvClock.HIDDEN) Clock(settings.clock)
         }
         if (onSearch != null) IconSurface(Icons.Rounded.Search, stringResource(R.string.tv_search), onSearch)
+        IconSurface(Icons.Rounded.Cast, stringResource(R.string.tv_cast_settings), onOpenCast)
         IconSurface(Icons.Rounded.Settings, stringResource(R.string.tv_settings), onOpenSettings)
     }
 }
