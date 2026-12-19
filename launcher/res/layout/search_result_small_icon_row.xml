@@ -69,4 +69,14 @@
             android:textColor="?android:textColorSecondary"
             android:textSize="@dimen/search_result_hero_subtitle_size" />
     </LinearLayout>
+    <!-- [Harbor] Reuse a prior query without launching the browser. -->
+    <ImageButton
+        android:id="@+id/harbor_refine_search"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:layout_gravity="center_vertical"
+        android:background="?android:attr/selectableItemBackgroundBorderless"
+        android:src="@drawable/ic_harbor_refine_search"
+        android:tint="?android:textColorSecondary"
+        android:visibility="gone" />
 </com.ilieinc.harborlauncher.allapps.views.SearchResultIconRow>

@@ -1,55 +1,44 @@
 package com.ilieinc.harborlauncher.search.algorithms.engine.provider
 
-import android.content.ContentResolver
 import android.content.Context
-import android.database.Cursor
-import android.net.Uri
 import android.util.Log
 import androidx.core.net.toUri
+import com.ilieinc.harborlauncher.preferences.PreferenceManager
+import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
+import com.ilieinc.harborlauncher.preferences2.firstCached
 import com.ilieinc.harborlauncher.search.HarborRecentSuggestionProvider
 import com.ilieinc.harborlauncher.search.algorithms.data.RecentKeyword
+import com.ilieinc.harborlauncher.search.algorithms.engine.SearchProvider
 import com.ilieinc.harborlauncher.search.algorithms.engine.SearchResult
+import com.ilieinc.harborlauncher.search.core.SearchHistory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withContext
 
-object HistorySearchProvider {
-    /**
-     * Fetches recent search keywords from the suggestion provider.
-     * This is a suspend function that performs its work on the IO dispatcher.
-     *
-     * @param context The application context.
-     * @param maxResults The maximum number of keywords to return.
-     * @return A list of [SearchResult.History] items.
-     */
-    suspend fun getRecentKeywords(context: Context, maxResults: Int): List<SearchResult.History> {
-        return withContext(Dispatchers.IO) {
-            try {
-                val contentResolver: ContentResolver = context.contentResolver
-                val uri: Uri = "content://${HarborRecentSuggestionProvider.AUTHORITY}/suggestions".toUri()
+// [Harbor] Only read the displayed text. Row IDs are not a reliable order for repeat searches.
+object HistorySearchProvider : SearchProvider {
+    override val id = "history"
+    private val uri = "content://${HarborRecentSuggestionProvider.AUTHORITY}/suggestions".toUri()
 
-                val cursor: Cursor? = contentResolver.query(uri, null, null, null, null)
-                val recentKeywords = mutableListOf<RecentKeyword>()
+    override fun search(context: Context, query: String) = flow<List<SearchResult>> {
+        if (query.isBlank() || !PreferenceManager.getInstance(context).searchResulRecentSuggestion.get()) {
+            emit(emptyList())
+        } else {
+            val limit = PreferenceManager2.getInstance(context).maxRecentResultCount.firstCached()
+            emit(getRecentKeywords(context, minOf(limit, 3), query))
+        }
+    }
 
-                cursor?.use {
-                    val columnCount = it.columnCount
-                    while (it.moveToNext()) {
-                        val recentKeywordData = mutableMapOf<String, String>()
-                        for (i in 0 until columnCount) {
-                            val columnName = it.getColumnName(i)
-                            val columnValue = it.getString(i) ?: ""
-                            recentKeywordData[columnName] = columnValue
-                        }
-                        recentKeywords.add(RecentKeyword(recentKeywordData))
-                    }
-                }
-
-                recentKeywords.asReversed()
-                    .take(maxResults)
-                    .map { SearchResult.History(data = it) }
-            } catch (e: Exception) {
-                Log.e("HistorySearchProvider", "Error during recent keyword retrieval", e)
-                emptyList()
-            }
+    suspend fun getRecentKeywords(context: Context, maxResults: Int, query: String = ""): List<SearchResult.History> = withContext(Dispatchers.IO) {
+        try {
+            context.contentResolver.query(uri, arrayOf("display1"), null, null, "date DESC, _id DESC")?.use { cursor ->
+                val index = cursor.getColumnIndexOrThrow("display1")
+                val values = generateSequence { if (cursor.moveToNext()) cursor.getString(index).orEmpty() else null }
+                SearchHistory.keywords(values, query, maxResults).map { SearchResult.History(RecentKeyword(mapOf("display1" to it))) }
+            }.orEmpty()
+        } catch (e: Exception) {
+            Log.e("HistorySearchProvider", "Could not read recent searches", e)
+            emptyList()
         }
     }
 }

@@ -12,6 +12,9 @@ To work as a launcher, Harbor reads some information and uses it only on your de
 developer or stored anywhere else:
 
 - **Your installed apps**, to show them on the home screen and in the app drawer, and to search them.
+- **Recent apps in phone search.** With search history and recent apps enabled, Harbor remembers up to six
+  personal apps you opened through the launcher. This list stays on your phone. You can turn it off or
+  clear it in Search history settings.
 - **App usage** (only if you grant usage access), to suggest apps.
 - **Contacts** (only if you allow it), to show them in search results.
 - **Calendar events** (only if you allow it), to show upcoming events in At a Glance.

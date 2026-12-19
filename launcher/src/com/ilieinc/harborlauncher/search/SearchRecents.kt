@@ -1,5 +1,6 @@
 package com.ilieinc.harborlauncher.search
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
 import android.provider.SearchRecentSuggestions
@@ -26,46 +27,77 @@ object SearchRecents {
 
     private val executor = Executors.newSingleThreadExecutor { Thread(it, "HarborSearchRecents") }
 
-    @Volatile private var pickedThisSession: String? = null
-
-    @Volatile private var typedSavedThisSession: String? = null
-
-    /** Called when the search field gets focus: a new search session starts. */
-    fun onSessionStart() {
-        pickedThisSession = null
-        typedSavedThisSession = null
+    // Focus and click events run on main. Each queued write retains its own session, even if
+    // the drawer has since reopened. Only the serial executor accesses insertedText.
+    private class Session {
+        var picked = false
+        var insertedText: String? = null
     }
 
-    /** Called when the search field loses focus, with the text that was typed. */
+    private var session = Session()
+
+    fun onSessionStart() {
+        session = Session()
+    }
+
     fun onSessionEnd(context: Context, typed: String) {
-        if (pickedThisSession != null) return
+        val current = session
         val query = typed.trim()
-        if (query.isEmpty() || !isEnabled(context)) return
-        val appContext = context.applicationContext
+        if (current.picked || query.isEmpty() || !isEnabled(context)) return
+        val app = context.applicationContext
         executor.execute {
-            val existed = exists(appContext, query)
-            recents(appContext).saveRecentQuery(query, null)
-            typedSavedThisSession = if (existed) null else query
+            val existed = exists(app, query)
+            save(app, query)
+            if (!existed) current.insertedText = query
         }
     }
 
-    /** Called when the user taps a web suggestion or a recent search. */
     fun onSuggestionPicked(context: Context, suggestion: String) {
         val query = suggestion.trim()
-        if (query.isEmpty() || !isEnabled(context)) return
-        pickedThisSession = query
-        val appContext = context.applicationContext
+        if (query.isNotEmpty()) pick(context, query)
+    }
+
+    /** An app is already in the app row. Its partial name is not a web search. */
+    fun onAppPicked(context: Context) = pick(context, null)
+
+    private fun pick(context: Context, suggestion: String?) {
+        val current = session
+        current.picked = true
+        if (!isEnabled(context)) return
+        val app = context.applicationContext
         executor.execute {
-            recents(appContext).saveRecentQuery(query, null)
-            val typed = typedSavedThisSession
-            typedSavedThisSession = null
-            if (typed != null && typed != query) delete(appContext, typed)
+            if (suggestion != null) save(app, suggestion)
+            current.insertedText?.takeIf { it != suggestion }?.let { delete(app, it) }
+            current.insertedText = null
         }
+    }
+
+    fun clear(context: Context) {
+        val app = context.applicationContext
+        executor.execute { HistoryStore(app).clearHistory() }
     }
 
     private fun isEnabled(context: Context) = PreferenceManager.getInstance(context).searchResulRecentSuggestion.get()
 
-    private fun recents(context: Context) = SearchRecentSuggestions(context, HarborRecentSuggestionProvider.AUTHORITY, HarborRecentSuggestionProvider.MODE)
+    // saveRecentQuery starts its own thread. Write on our existing queue so a later pick or
+    // clear cannot race with a pending insert. Use the same provider, schema and retention cap.
+    private class HistoryStore(context: Context) : SearchRecentSuggestions(context, HarborRecentSuggestionProvider.AUTHORITY, HarborRecentSuggestionProvider.MODE) {
+        fun trim(context: Context) = truncateHistory(context.contentResolver, 250)
+    }
+
+    private fun save(context: Context, query: String) {
+        try {
+            val values = ContentValues().apply {
+                put(COLUMN_QUERY, query)
+                put("display1", query)
+                put("date", System.currentTimeMillis())
+            }
+            context.contentResolver.insert(suggestionsUri, values)
+            HistoryStore(context).trim(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not save recent search", e)
+        }
+    }
 
     private val suggestionsUri: Uri = Uri.parse("content://${HarborRecentSuggestionProvider.AUTHORITY}/suggestions")
 

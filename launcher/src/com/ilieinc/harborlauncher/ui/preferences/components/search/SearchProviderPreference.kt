@@ -1,7 +1,6 @@
 package com.ilieinc.harborlauncher.ui.preferences.components.search
 
 import android.Manifest
-import android.provider.SearchRecentSuggestions
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.annotation.Keep
 import androidx.compose.foundation.clickable
@@ -29,7 +28,9 @@ import com.ilieinc.harborlauncher.preferences.PreferenceAdapter
 import com.ilieinc.harborlauncher.preferences.getAdapter
 import com.ilieinc.harborlauncher.preferences.preferenceManager
 import com.ilieinc.harborlauncher.preferences2.preferenceManager2
-import com.ilieinc.harborlauncher.search.HarborRecentSuggestionProvider
+import com.ilieinc.harborlauncher.search.RecentSearchApps
+import com.ilieinc.harborlauncher.search.SearchRecents
+import com.ilieinc.harborlauncher.search.core.SearchHistory
 import com.ilieinc.harborlauncher.ui.preferences.components.PermissionDialog
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.ClickablePreference
 import com.ilieinc.harborlauncher.ui.preferences.components.controls.MainSwitchPreference
@@ -179,7 +180,8 @@ fun GenericSearchProviderPreference(
                         else -> return@PreferenceGroup
                     }.getAdapter()
                 },
-                valueRange = 2..10,
+                // [Harbor] Long histories can scroll without changing limits for other providers.
+                valueRange = if (provider == SearchProviderId.HISTORY) 2..SearchHistory.MAX_ROWS else 2..10,
                 step = 1,
             )
 
@@ -211,16 +213,21 @@ fun GenericSearchProviderPreference(
                 SearchProviderId.HISTORY -> {
                     val context = LocalContext.current
 
-                    val suggestionsRecent = SearchRecentSuggestions(
-                        context,
-                        HarborRecentSuggestionProvider.AUTHORITY,
-                        HarborRecentSuggestionProvider.MODE,
+                    // [Harbor] Keep the app row optional and allow clearing it independently.
+                    SwitchPreference(
+                        adapter = prefs.recentAppsInSearch.getAdapter(),
+                        label = stringResource(R.string.harbor_recent_apps),
+                        description = stringResource(R.string.harbor_recent_apps_description),
+                    )
+                    ClickablePreference(
+                        label = stringResource(R.string.harbor_clear_recent_apps),
+                        onClick = { RecentSearchApps.clear(context) },
                     )
 
                     ClickablePreference(
                         label = stringResource(id = R.string.clear_history),
                         onClick = {
-                            suggestionsRecent.clearHistory()
+                            SearchRecents.clear(context)
                         },
                     )
                 }

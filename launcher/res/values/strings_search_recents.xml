@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] Local phone search -->
+<resources>
+    <string name="harbor_recent_apps">Recently opened apps</string>
+    <string name="harbor_recent_apps_description">Show apps opened from Harbor on this phone when you tap Search. Hidden apps and other profiles are excluded.</string>
+    <string name="harbor_clear_recent_apps">Clear recently opened apps</string>
+    <string name="harbor_refine_search">Edit search for %1$s</string>
+</resources>
