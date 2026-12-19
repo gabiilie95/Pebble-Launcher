@@ -1,5 +1,6 @@
 package com.ilieinc.harborlauncher.tv.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -30,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.tv.material3.Button
 import androidx.tv.material3.ListItem
+import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.OutlinedButton
 import androidx.tv.material3.Surface
@@ -39,7 +43,7 @@ import com.ilieinc.harborlauncher.sync.core.FormFactor
 import com.ilieinc.harborlauncher.tv.R
 
 /** One choice in a [ChoiceDialog]. */
-data class Choice(val label: String, val summary: String? = null, val selected: Boolean = false, val onPick: () -> Unit)
+data class Choice(val label: String, val summary: String? = null, val selected: Boolean = false, val icon: ImageVector? = null, val onPick: () -> Unit)
 
 /** A short list of choices, used for app options and the group pickers. */
 @Composable
@@ -65,7 +69,14 @@ fun ChoiceDialog(title: String, choices: List<Choice>, onDismiss: () -> Unit, ke
                             },
                             headlineContent = { Text(choice.label) },
                             supportingContent = choice.summary?.let { { Text(it) } },
-                            leadingContent = { SelectedDot(choice.selected) },
+                            leadingContent = {
+                                val icon = choice.icon
+                                if (icon != null) {
+                                    Image(icon, contentDescription = null, colorFilter = ColorFilter.tint(LocalContentColor.current))
+                                } else {
+                                    SelectedDot(choice.selected)
+                                }
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .then(if (i == 0) Modifier.focusRequester(first) else Modifier),

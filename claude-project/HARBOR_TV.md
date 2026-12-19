@@ -5,16 +5,20 @@ grid, and it shares the phone app's account, sync groups and Firebase project.
 
 ## What it does
 
-- **Home screen:** the clock and date over the wallpaper, a row of large favorites, and every app below in a grid of
-  TV banners (apps without a banner get their icon on a tinted card). OK opens an app; holding OK opens its options:
-  add to or remove from favorites, move, hide, app info.
-- **Moving apps:** pick Move, then use the D-pad (left and right in favorites; all four directions in the app grid)
-  and press OK or Back when done.
-- **Settings** (gear in the top right): cloud sync, show app names, clock (system, 12 hour, 24 hour, hidden), theme,
-  accent colour, darken and blur the wallpaper, hidden apps, and a shortcut to the TV's home app setting.
+- **Navigation** — Select Home, Apps, or Discover with OK or Down. Back from a row returns to the active
+  tab. Back again returns to Home. The time, date, Cast shortcut, and settings stay at the top.
+- **Home** starts with favorites, then Continue watching and Next up when available, followed by the app grid.
+  **Apps** opens the grid directly. **Discover** appears when Jellyfin or Seerr supplies recently added,
+  trending, popular, or upcoming titles.
+- **Favorites** — Choose Add to favorites on a new TV or the pencil at the end of the row. OK toggles a star.
+  Change several apps in one visit, then press Back. Synced missing apps keep their place and installation shortcut.
+- **App options** — Press OK to open an app. Hold OK to manage favorites, move, hide, or view app info.
+  When moving, use left and right in favorites or all four directions in the grid. Press OK or Back to finish.
+- **Settings** — The gear opens a side panel with Home screen, Media servers, Cloud sync, Hidden apps, and
+  TV system settings. Home screen includes the clock, app names, theme, accent, background, dim and blur.
 - The Cast icon beside the gear opens Chromecast receiver settings. On TVs without that screen, Harbor tries
   Android’s Cast settings and then the main system settings. The gear also offers **TV system settings**.
-- **Continue watching:** a row above favorites with what you are in the middle of, read from the TV's Watch Next
+- **Continue watching** shows in-progress titles under favorites, read from the TV's Watch Next
   list (`TvContract.WatchNextPrograms`), where apps such as Wholphin publish. Google TV's own home screen only shows
   apps Google certified; Harbor shows every app that publishes. Needs the runtime permission `READ_TV_LISTINGS`
   (Harbor asks; if a TV shows no prompt: `adb shell pm grant com.ilieinc.harborlauncher android.permission.READ_TV_LISTINGS`).
@@ -82,7 +86,7 @@ Connect each TV in Settings → Media servers. A group can suggest a Jellyfin an
 `settings.jellyfinUrl` and `settings.seerrUrl`. Only HTTP(S) origins and the common /jellyfin, /seerr,
 /jellyseerr and /overseerr paths are shared. Custom paths, query strings, fragments and embedded credentials
 are excluded. A local connection can fill a missing suggestion. Changing a suggestion never redirects an
-existing session. Disconnecting clears that TV’s session and leaves the group suggestion available.
+existing session. Confirming a disconnect clears that TV’s session and leaves the group suggestion available.
 Jellyfin tokens, Seerr cookies, API keys and account names stay in private local storage (`harbor_tv_media`).
 Harbor never sends media sign-ins to Firestore.
 
@@ -92,7 +96,7 @@ Harbor never sends media sign-ins to Firestore.
   the default), the official Jellyfin app (opens the app only; it has no item link) or any video player (stream URL;
   progress is not saved back). With Jellyfin connected, Watch Next entries from Wholphin and Jellyfin are dropped so
   items do not show twice.
-- Seerr (`tv/media/SeerrClient.kt`): sign in with a Jellyfin account (`/api/v1/auth/jellyfin`) or an API key. Home
+- Seerr (`tv/media/SeerrClient.kt`): sign in with a Jellyfin account (`/api/v1/auth/jellyfin`) or an API key. Discover
   gets a Trending poster row, the top bar gets Search, and a title can be requested (TV shows: all seasons) or
   played when it is already on Jellyfin.
 - The manifest allows cleartext HTTP, since home servers are usually `http://` on the LAN.
@@ -112,7 +116,7 @@ Harbor never sends media sign-ins to Firestore.
 ## Home button on Google TV
 
 Google TV opens its own home screen on Home even when Harbor is the default launcher. The optional accessibility
-service `home/HomeButtonService` (Settings, "Home button opens Harbor") watches the Home key without consuming it, so
+service `home/HomeButtonService` (Settings → Home screen → Home button opens Harbor) watches the Home key without consuming it, so
 holding Home still opens Google TV's panel. After a short press it opens Harbor, and for 2 s answers Google TV's
 home screen coming to the front with Harbor again. It reads no window content. If the TV hides third-party
 accessibility services, the settings row shows the adb commands. A Play release with this service needs the

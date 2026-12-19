@@ -11,11 +11,19 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,6 +104,10 @@ private fun Activity.openTvSettings(cast: Boolean = false) {
 private sealed interface Popup {
     data class AppOptions(val app: LaunchableApp, val row: HomeRow) : Popup
 
+    data object EditFavorites : Popup
+
+    data class Disconnect(val server: String, val confirm: () -> Unit) : Popup
+
     data object GroupPicker : Popup
 
     data object BackgroundPicker : Popup
@@ -152,7 +164,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
             }
         }
     }
-    val listState = rememberLazyListState()
+    var page by remember(homePresses) { mutableStateOf(TvPage.HOME) }
     val noPicker = stringResource(R.string.tv_background_no_picker)
     val askWatchNext = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.watchNext.refresh() }
     val allowWatchNext = { runCatching { askWatchNext.launch(WatchNextSource.PERMISSION) } }
@@ -163,7 +175,6 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
         panel = Panel.NONE
         popup = null
         moving = null
-        listState.animateScrollToItem(0)
     }
     LaunchedEffect(auth) {
         if (auth is TvAuthState.SignedIn) {
@@ -203,7 +214,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
     val continueTitle = stringResource(R.string.tv_row_jellyfin_continue)
     val nextUpTitle = stringResource(R.string.tv_row_next_up)
     val trendingTitle = stringResource(R.string.tv_row_trending)
-    val rowsAbove = remember(settings.continueWatching, resume, continueWatching, nextUp, jellyfin, continueTitle, nextUpTitle) {
+    val watchRows = remember(settings.continueWatching, resume, continueWatching, nextUp, jellyfin, continueTitle, nextUpTitle) {
         buildList {
             val cards = (if (settings.continueWatching) resume.map { jellyfinCard(it, true) } else emptyList()) +
                 continueWatching.map { entry ->
@@ -235,7 +246,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
             )
         },
     )
-    val rowsBelow = remember(latest, latestTitle, jellyfin, seerr, trending, trendingTitle, discover, seerrTitles, statusLabels) {
+    val discoverRows = remember(latest, latestTitle, jellyfin, seerr, trending, trendingTitle, discover, seerrTitles, statusLabels) {
         buildList {
             if (latest.isNotEmpty()) add(MediaRow("latest", latestTitle, latest.map { jellyfinCard(it, false) }))
             if (seerr != null) {
@@ -246,6 +257,9 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                 }
             }
         }
+    }
+    LaunchedEffect(discoverRows.isEmpty()) {
+        if (discoverRows.isEmpty() && page == TvPage.DISCOVER) page = TvPage.HOME
     }
     val playerLabels = mapOf(
         JellyfinPlayer.WHOLPHIN to stringResource(R.string.tv_player_wholphin),
@@ -259,38 +273,46 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
 
     HarborTvTheme(settings, wallpaper) {
         Backdrop(wallpaper, settings)
-        when (panel) {
-            Panel.NONE -> HomeScreen(
-                rowsAboveFavorites = rowsAbove,
-                rowsBelowFavorites = rowsBelow,
-                askForWatchNext = settings.continueWatching && !watchNextAllowed,
-                favorites = favorites,
-                apps = apps,
-                settings = settings,
-                moving = moving,
-                listState = listState,
-                onOpen = { app.apps.launch(activity, it) },
-                onAllowWatchNext = { allowWatchNext() },
-                onSearch = if (seerr != null) {
-                    { panel = Panel.SEARCH }
-                } else {
-                    null
-                },
-                onOptions = { a, row -> popup = Popup.AppOptions(a, row) },
-                onMove = { target, delta ->
-                    sync.edit { s ->
-                        when (target.row) {
-                            HomeRow.FAVORITES -> s.copy(favorites = TvArrangement.move(s.favorites, favorites.map { it.packageName }, target.packageName, delta))
-                            HomeRow.APPS -> s.copy(order = TvArrangement.move(s.order, apps.map { it.packageName }, target.packageName, delta))
+        if (panel != Panel.SEARCH) {
+            key(homePresses) {
+                HomeScreen(
+                    page = page,
+                    onPage = { page = it },
+                    onEditFavorites = { popup = Popup.EditFavorites },
+                    watchRows = watchRows,
+                    discoverRows = discoverRows,
+                    askForWatchNext = settings.continueWatching && !watchNextAllowed,
+                    favorites = favorites,
+                    apps = apps,
+                    settings = settings,
+                    moving = moving,
+                    onOpen = { app.apps.launch(activity, it) },
+                    onAllowWatchNext = { allowWatchNext() },
+                    onSearch = if (seerr != null) {
+                        { panel = Panel.SEARCH }
+                    } else {
+                        null
+                    },
+                    onOptions = { a, row -> popup = Popup.AppOptions(a, row) },
+                    onMove = { target, delta ->
+                        sync.edit { s ->
+                            when (target.row) {
+                                HomeRow.FAVORITES -> s.copy(favorites = TvArrangement.move(s.favorites, favorites.map { it.packageName }, target.packageName, delta))
+                                HomeRow.APPS -> s.copy(order = TvArrangement.move(s.order, apps.map { it.packageName }, target.packageName, delta))
+                            }
                         }
-                    }
-                },
-                onFinishMove = { moving = null },
-                onOpenCast = { activity.openTvSettings(cast = true) },
-                onOpenSettings = { panel = Panel.SETTINGS },
-            )
+                    },
+                    onFinishMove = { moving = null },
+                    onOpenCast = { activity.openTvSettings(cast = true) },
+                    onOpenSettings = { panel = Panel.SETTINGS },
+                )
+            }
+        }
+        when (panel) {
+            Panel.NONE -> Unit
 
             Panel.SETTINGS -> SettingsScreen(
+                onDismiss = { panel = Panel.NONE },
                 auth = auth,
                 account = account,
                 deviceId = sync.deviceId,
@@ -358,7 +380,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                     }
 
                     override fun jellyfin() {
-                        if (jellyfin != null) media.disconnectJellyfin() else popup = Popup.JellyfinConnect
+                        popup = if (jellyfin == null) Popup.JellyfinConnect else Popup.Disconnect(activity.getString(R.string.tv_jellyfin), media::disconnectJellyfin)
                     }
 
                     override fun pickPlayer() {
@@ -366,7 +388,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                     }
 
                     override fun seerr() {
-                        if (seerr != null) media.disconnectSeerr() else popup = Popup.SeerrConnect
+                        popup = if (seerr == null) Popup.SeerrConnect else Popup.Disconnect(activity.getString(R.string.tv_seerr), media::disconnectSeerr)
                     }
 
                     override fun openDeviceSettings() = activity.openTvSettings()
@@ -398,17 +420,41 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                         Choice(
                             stringResource(if (item.missing) R.string.tv_install_play else R.string.tv_open),
                             if (item.missing) pkg else null,
+                            icon = if (item.missing) Icons.Rounded.CloudDownload else Icons.Rounded.PlayArrow,
                         ) { app.apps.launch(activity, item) },
-                        Choice(stringResource(if (isFavorite) R.string.tv_remove_favorite else R.string.tv_add_favorite)) {
+                        Choice(
+                            stringResource(if (isFavorite) R.string.tv_remove_favorite else R.string.tv_add_favorite),
+                            icon = if (isFavorite) Icons.Rounded.StarBorder else Icons.Rounded.Star,
+                        ) {
                             sync.edit { TvArrangement.toggleFavorite(it, pkg) }
                         },
-                        Choice(stringResource(R.string.tv_move), stringResource(R.string.tv_move_hint)) { moving = MoveTarget(p.row, pkg) },
-                        Choice(stringResource(R.string.tv_hide)) { sync.edit { TvArrangement.setHidden(it, pkg, true) } },
-                        if (item.missing) null else Choice(stringResource(R.string.tv_app_info)) { app.apps.openAppInfo(activity, pkg) },
+                        Choice(
+                            stringResource(R.string.tv_move),
+                            stringResource(if (p.row == HomeRow.APPS) R.string.tv_move_grid else R.string.tv_move_hint),
+                            icon = Icons.Rounded.OpenWith,
+                        ) { moving = MoveTarget(p.row, pkg) },
+                        Choice(stringResource(R.string.tv_hide), icon = Icons.Rounded.VisibilityOff) { sync.edit { TvArrangement.setHidden(it, pkg, true) } },
+                        if (item.missing) null else Choice(stringResource(R.string.tv_app_info), icon = Icons.Rounded.Info) { app.apps.openAppInfo(activity, pkg) },
                     ),
                     onDismiss = { popup = null },
                 )
             }
+
+            is Popup.Disconnect -> ChoiceDialog(
+                title = stringResource(R.string.tv_disconnect_title, p.server),
+                choices = listOf(
+                    Choice(stringResource(R.string.tv_cancel)) {},
+                    Choice(stringResource(R.string.tv_disconnect), stringResource(R.string.tv_disconnect_summary), onPick = p.confirm),
+                ),
+                onDismiss = { popup = null },
+            )
+
+            Popup.EditFavorites -> FavoritesDialog(
+                apps = apps,
+                favorites = state.favorites,
+                onToggle = { pkg -> sync.edit { TvArrangement.toggleFavorite(it, pkg) } },
+                onDismiss = { popup = null },
+            )
 
             Popup.GroupPicker -> {
                 val acc = account

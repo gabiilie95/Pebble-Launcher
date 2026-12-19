@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_brand">Harbor</string>
+    <string name="tv_home">Home</string>
+    <string name="tv_discover">Discover</string>
+    <string name="tv_all_apps">All apps</string>
+    <string name="tv_app_options_hint">Hold OK for options</string>
+    <string name="tv_edit_favorites">Edit favorites</string>
+    <string name="tv_no_apps">No apps to show. Check Hidden apps in Settings.</string>
+    <string name="tv_allow_watch_next">Set up Continue watching</string>
+    <string name="tv_move_grid">Move with the D-pad, then press OK</string>
+    <string name="tv_moving_app">Moving %1$s</string>
+    <string name="tv_favorites_hint">Press OK to star or unstar apps. Back to finish.</string>
+    <string name="tv_back_settings">Back to settings</string>
+    <string name="tv_media_settings">Media servers</string>
+    <string name="tv_disconnect_title">Disconnect %1$s?</string>
+    <string name="tv_disconnect_summary">You’ll need to sign in again on this TV.</string>
+</resources>
