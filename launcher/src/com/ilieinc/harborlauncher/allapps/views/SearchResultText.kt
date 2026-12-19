@@ -2,6 +2,7 @@ package com.ilieinc.harborlauncher.allapps.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.view.ViewCompat
@@ -40,10 +41,15 @@ class SearchResultText(context: Context, attrs: AttributeSet?) :
     override fun bind(target: SearchTargetCompat, shortcuts: List<SearchTargetCompat>) {
         title.text = target.searchAction?.title
         val titleText = title.text
+        // [Harbor] Trim the two recents headers, restoring normal padding when recycled.
+        val compact = titleText.toString() == resources.getString(R.string.harbor_recent_apps) ||
+            titleText.toString() == resources.getString(R.string.search_pref_result_history_title)
+        val inset = resources.getDimensionPixelSize(if (compact) R.dimen.harbor_recent_header_inset else R.dimen.search_result_text_padding)
+        ViewCompat.requireViewById<ViewGroup>(this, R.id.text_rows).apply { setPaddingRelative(paddingStart, inset, paddingEnd, inset) }
         val res = when (titleText) {
             SPACE -> resources.getDimensionPixelSize(R.dimen.space_layout_height)
             SPACE_MINI -> resources.getDimensionPixelSize(R.dimen.space_layout_mini_height)
-            else -> resources.getDimensionPixelSize(R.dimen.search_result_text_height)
+            else -> resources.getDimensionPixelSize(if (compact) R.dimen.harbor_recent_header_height else R.dimen.search_result_text_height)
         }
         val params = this.layoutParams
         params.width = LayoutParams.MATCH_PARENT

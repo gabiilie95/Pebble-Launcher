@@ -19,6 +19,7 @@ import com.android.launcher3.icons.BitmapInfo
 import com.android.launcher3.icons.IconProvider
 import com.android.launcher3.icons.LauncherIcons
 import com.android.launcher3.icons.cache.CacheLookupFlag.Companion.DEFAULT_LOOKUP_FLAG
+import com.android.launcher3.model.data.AppInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.PackageItemInfo
 import com.android.launcher3.model.data.SearchActionItemInfo
@@ -29,6 +30,7 @@ import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.Executors
 import com.android.systemui.util.dpToPx
 import com.ilieinc.harborlauncher.launcher
+import com.ilieinc.harborlauncher.search.SearchRecents
 import com.ilieinc.harborlauncher.search.adapter.SearchTargetCompat
 import com.ilieinc.harborlauncher.util.runOnMainThread
 
@@ -93,7 +95,7 @@ class SearchResultIcon(context: Context, attrs: AttributeSet?) :
     override val titleText: CharSequence? get() = text
 
     override fun launch(): Boolean {
-        ItemClickHandler.INSTANCE.onClick(this)
+        onClick(this) // [Harbor] Keyboard launch follows the same history rules as a tap.
         return true
     }
 
@@ -234,6 +236,7 @@ class SearchResultIcon(context: Context, attrs: AttributeSet?) :
     }
 
     override fun onClick(v: View) {
+        if (v.tag is AppInfo) SearchRecents.onAppPicked(context) // [Harbor]
         ItemClickHandler.INSTANCE.onClick(v)
     }
 

@@ -2,6 +2,7 @@ package com.ilieinc.harborlauncher.allapps.views
 
 import android.content.Context
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -10,8 +11,10 @@ import androidx.core.view.isVisible
 import com.android.app.search.LayoutType
 import com.android.launcher3.R
 import com.android.launcher3.views.BubbleTextHolder
+import com.ilieinc.harborlauncher.allapps.SearchKeyboard
 import com.ilieinc.harborlauncher.allapps.views.SearchResultView.Companion.FLAG_HIDE_SUBTITLE
 import com.ilieinc.harborlauncher.font.FontManager
+import com.ilieinc.harborlauncher.launcher
 import com.ilieinc.harborlauncher.search.SearchRecents
 import com.ilieinc.harborlauncher.search.adapter.CALCULATOR
 import com.ilieinc.harborlauncher.search.adapter.HISTORY
@@ -124,6 +127,27 @@ class SearchResultIconRow(context: Context, attrs: AttributeSet?) :
                 // [Harbor] Save the full suggestion in recent searches, not the partly typed text.
                 if (isSuggestion) target.searchAction?.title?.toString()?.let { SearchRecents.onSuggestionPicked(context, it) }
                 target.searchAction?.intent?.let { intent -> handleSearchTargetClick(context, intent) }
+            }
+        }
+        // [Harbor] History has a dedicated recycler view type. Fit more rows above the keyboard.
+        if (isSmall && target.packageName == HISTORY) {
+            layoutParams.height = resources.getDimensionPixelSize(R.dimen.harbor_history_height)
+            (icon.layoutParams as LayoutParams).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                topMargin = 0
+                bottomMargin = 0
+            }
+            val query = target.searchAction?.title?.toString().orEmpty()
+            ViewCompat.requireViewById<View>(this, R.id.harbor_refine_search).apply {
+                isVisible = true
+                contentDescription = context.getString(R.string.harbor_refine_search, query)
+                setOnClickListener {
+                    val input = context.launcher.appsView.searchUiManager.editText ?: return@setOnClickListener
+                    input.requestFocus()
+                    input.setText(query)
+                    input.setSelection(input.length())
+                    SearchKeyboard.show(input)
+                }
             }
         }
         if (isCalculator) {

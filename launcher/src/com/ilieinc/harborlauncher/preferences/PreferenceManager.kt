@@ -167,6 +167,9 @@ class PreferenceManager @Inject constructor(
     val searchResultVisualMedia = BoolPref("pref_searchResultVisualMedia", true, recreate)
     val searchResultStartPageSuggestion = BoolPref("pref_searchResultStartPageSuggestion", true, recreate)
     val searchResultSettingsEntry = BoolPref("pref_searchResultSettingsEntry", true, recreate) // [Harbor] was false
+
+    // [Harbor] Only the switch is a launcher preference. Launches stay on this device.
+    val recentAppsInSearch = BoolPref("pref_recentAppsInSearch", true, recreate)
     val searchResulRecentSuggestion = BoolPref("pref_searchResultRecentSuggestion", true, recreate) // [Harbor] was false
 
     val themedIcons = BoolPref("themed_icons", false, reloadIcons)

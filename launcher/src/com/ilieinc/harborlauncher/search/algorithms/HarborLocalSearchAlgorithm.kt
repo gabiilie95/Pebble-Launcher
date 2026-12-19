@@ -8,9 +8,11 @@ import com.android.launcher3.LauncherAppState
 import com.android.launcher3.R
 import com.android.launcher3.allapps.BaseAllAppsAdapter
 import com.android.launcher3.search.SearchCallback
+import com.ilieinc.harborlauncher.launcherNullable
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
+import com.ilieinc.harborlauncher.search.RecentSearchApps
 import com.ilieinc.harborlauncher.search.adapter.SPACE
 import com.ilieinc.harborlauncher.search.adapter.SearchLinksTarget
 import com.ilieinc.harborlauncher.search.adapter.SearchTargetCompat
@@ -72,6 +74,7 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
     private val historySearchProvider = HistorySearchProvider
 
     private val searchProviders: List<SearchProvider> = listOf(
+        HistorySearchProvider, // [Harbor] Matching history while typing.
         SettingsSearchProvider,
         FileSearchProvider,
         ContactsSearchProvider,
@@ -86,6 +89,7 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
 
     override fun doSearch(query: String, callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
         modelRetryJob?.cancel()
+        currentJob?.cancel() // [Harbor] Stop a pending empty-query result as soon as typing starts.
         modelRetryJob = appState.model.runWhenModelLoaded(coroutineScope) { apps ->
             val appResults = appSearchProvider.search(context, query, apps)
             val shortcutResults = shortcutSearchProvider.search(context, appResults, query) // [Harbor] query: cross-app actions
@@ -105,7 +109,12 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                 val latest = LinkedHashMap<String, List<SearchResult>>()
                 searchProviders.forEach { provider ->
                     latest[provider.id] = if (previous != null && SearchContinuity.continues(previous.query, query)) {
-                        previous.results[provider.id].orEmpty()
+                        // [Harbor] Never show a previous query's history under a new prefix.
+                        previous.results[provider.id].orEmpty().filter {
+                            it !is SearchResult.History || it.data.getValueByKey("display1")?.let { text ->
+                                text.startsWith(query.trim(), true) && !text.equals(query.trim(), true)
+                            } == true
+                        }
                     } else {
                         emptyList()
                     }
@@ -119,7 +128,11 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                         val results = latest[provider.id].orEmpty()
                         if (provider === WebSuggestionProvider) withTypedQuery(results, query, webRows) else results
                     }
-                    val allResults = appResults + shortcutResults + calcResult + nonAppResults + actionResults
+                    // [Harbor] A previous search can also be a live web suggestion. Show it once.
+                    val history = nonAppResults.filterIsInstance<SearchResult.History>()
+                        .mapNotNull { it.data.getValueByKey("display1")?.lowercase() }.toSet()
+                    val unique = nonAppResults.filterNot { it is SearchResult.WebSuggestion && it.suggestion.lowercase() in history }
+                    val allResults = appResults + shortcutResults + calcResult + unique + actionResults
 
                     val searchTargets = translateToSearchTargets(allResults)
                     // [Harbor] No app or calculator match: Enter runs the web search.
@@ -223,13 +236,18 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
         if (!historyEnabled) {
             callback.clearSearchResult()
         } else {
+            // [Harbor] Use the drawer's current personal apps and the live column count, including on foldables.
+            val launcher = context.launcherNullable
+            val installed = launcher?.appsView?.appsStore?.apps.orEmpty()
+            val columns = launcher?.deviceProfile?.numShownAllAppsColumns ?: 0
             currentJob = coroutineScope.launch {
                 val prefs2 = PreferenceManager2.getInstance(context)
                 val maxHistory = prefs2.maxRecentResultCount.firstCached()
 
                 val historyResults = historySearchProvider.getRecentKeywords(context, maxHistory)
 
-                val resultsToTranslate = if (historyResults.isNotEmpty()) {
+                val recentApps = RecentSearchApps.load(context, installed, columns)
+                val resultsToTranslate = if (historyResults.isNotEmpty() || recentApps.isNotEmpty()) {
                     historyResults + listOf(SearchResult.Action.SearchSettings)
                 } else {
                     listOf(
@@ -241,7 +259,14 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                     )
                 }
 
-                val searchTargets = translateToSearchTargets(resultsToTranslate)
+                val searchTargets = buildList {
+                    if (recentApps.isNotEmpty()) {
+                        val factory = SearchTargetFactory(context)
+                        add(factory.createHeaderTarget(context.getString(R.string.harbor_recent_apps)))
+                        recentApps.forEach { add(factory.createAppSearchTarget(it)) }
+                    }
+                    addAll(translateToSearchTargets(resultsToTranslate))
+                }
                 val adapterItems = transformSearchResults(searchTargets)
                 withContext(Dispatchers.Main) {
                     callback.onSearchResult("", ArrayList(adapterItems))
@@ -300,11 +325,11 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
     private val sectionBuilders: List<SectionBuilder> = listOf(
         AppsAndShortcutsSectionBuilder,
         CalculationSectionBuilder,
+        HistorySectionBuilder, // [Harbor] Local matches come before suggestions from the network.
         WebSuggestionsSectionBuilder,
         ContactsSectionBuilder,
         FilesSectionBuilder,
         SettingsSectionBuilder,
-        HistorySectionBuilder,
         ActionsSectionBuilder,
         EmptyStateSectionBuilder,
         SearchSettingsSectionBuilder,

@@ -43,6 +43,8 @@ import com.android.launcher3.LauncherState
 import com.android.launcher3.R
 import com.android.launcher3.Utilities
 import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.logging.InstanceId
+import com.android.launcher3.logging.StatsLogManager
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.PredictedContainerInfo
 import com.android.launcher3.popup.SystemShortcut
@@ -81,6 +83,7 @@ import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
 import com.ilieinc.harborlauncher.root.RootHelperManager
 import com.ilieinc.harborlauncher.root.RootNotAvailableException
+import com.ilieinc.harborlauncher.search.RecentSearchApps
 import com.ilieinc.harborlauncher.smartspace.provider.SmartspaceProvider
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
 import com.ilieinc.harborlauncher.theme.ThemeProvider
@@ -99,6 +102,12 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 
 class HarborLauncher : QuickstepLauncher() {
+    // [Harbor] Launcher calls this after starting an activity, including deferred launches.
+    override fun logAppLaunch(statsLogManager: StatsLogManager, info: ItemInfo, instanceId: InstanceId) {
+        super.logAppLaunch(statsLogManager, info, instanceId)
+        RecentSearchApps.record(this, info)
+    }
+
     private val defaultOverlay by unsafeLazy { OverlayCallbackImpl(this) }
     private val prefs by unsafeLazy { PreferenceManager.getInstance(this) }
     private val preferenceManager2 by unsafeLazy { PreferenceManager2.getInstance(this) }
