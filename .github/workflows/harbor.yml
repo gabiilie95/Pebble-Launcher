@@ -1,10 +1,10 @@
-# [Harbor] Isolated phone open test and signed TV debug update.
+# [Harbor] Isolated mobile search update for phone open testing.
 name: Harbor APK
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Phone open test v1.0.5-rc2'
+        description: 'Phone open test v1.0.5-rc3'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -12,78 +12,10 @@ on:
         default: ''
 permissions:
   contents: read
-concurrency: harbor-phone-open-rc2
+concurrency: harbor-phone-open-rc3
 jobs:
-  tv-debug:
-    if: github.ref == 'refs/heads/codex/phone-open-1.0.5-rc2' && inputs.release_tag == 'v1.0.5-rc2' && inputs.play_open_testing_tag == ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 50
-    env:
-      HARBOR_FIREBASE_APIKEY: ${{ secrets.HARBOR_FIREBASE_API_KEY }}
-      HARBOR_FIREBASE_APPID: ${{ secrets.HARBOR_FIREBASE_APP_ID }}
-      HARBOR_FIREBASE_APPIDDEBUG: ${{ secrets.HARBOR_FIREBASE_APP_ID_DEBUG }}
-      HARBOR_FIREBASE_PROJECTID: ${{ secrets.HARBOR_FIREBASE_PROJECT_ID }}
-      HARBOR_FIREBASE_WEBCLIENTID: ${{ secrets.HARBOR_FIREBASE_WEB_CLIENT_ID }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: actions/setup-java@v6
-        with:
-          distribution: 'zulu'
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Write signing info
-        env:
-          KEYSTORE: ${{ secrets.HARBOR_KEYSTORE }}
-          STORE_PASSWORD: ${{ secrets.HARBOR_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.HARBOR_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.HARBOR_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE" ]; then
-            # Whitespace (a pasted line break) is not part of the base64 text.
-            printf '%s' "$KEYSTORE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/harbor.jks"
-            # The secrets come in through env, so $, ` and " in a password reach the file as typed.
-            # A pasted trailing line break is dropped, and \ is escaped for java.util.Properties.
-            trim() { local v="${1%$'\n'}"; printf '%s' "${v%$'\r'}"; }
-            STORE_PASSWORD="$(trim "$STORE_PASSWORD")"
-            KEY_PASSWORD="$(trim "$KEY_PASSWORD")"
-            KEY_ALIAS="$(trim "$KEY_ALIAS")"
-            export STORE_PASSWORD
-            prop() { printf '%s=%s\n' "$1" "${2//\\/\\\\}"; }
-            {
-              prop storePassword "$STORE_PASSWORD"
-              prop keyAlias "$KEY_ALIAS"
-              prop keyPassword "$KEY_PASSWORD"
-              prop storeFile "$RUNNER_TEMP/harbor.jks"
-            } > keystore.properties
-            # Check the store password before the build spends 9 minutes on it.
-            for name in STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-              if [ -z "${!name}" ]; then
-                echo "::error::HARBOR_KEYSTORE is set, but the HARBOR_${name/STORE_PASSWORD/KEYSTORE_PASSWORD} secret is empty or missing."
-                exit 1
-              fi
-            done
-            if ! keytool -list -keystore "$RUNNER_TEMP/harbor.jks" -storepass:env STORE_PASSWORD > /dev/null 2>&1; then
-              echo "::error::HARBOR_KEYSTORE_PASSWORD does not open HARBOR_KEYSTORE."
-              exit 1
-            fi
-          else
-            echo "::error::Harbor signing key missing"
-            exit 1
-          fi
-      - name: Build signed TV debug update
-        run: |
-          ./gradlew :tv:assembleDebug
-          cp tv/build/outputs/apk/debug/*.apk HarborTV-dev-${{ github.run_number }}-debug.apk
-      - uses: actions/upload-artifact@v7
-        with:
-          name: HarborTV-debug-update
-          path: HarborTV-dev-*-debug.apk
-          if-no-files-found: error
-          retention-days: 7
   phone-open:
-    if: github.ref == 'refs/heads/codex/phone-open-1.0.5-rc2' && inputs.release_tag == 'v1.0.5-rc2' && inputs.play_open_testing_tag == ''
+    if: github.ref == 'refs/heads/codex/phone-open-1.0.5-rc3' && inputs.release_tag == 'v1.0.5-rc3' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -142,15 +74,15 @@ jobs:
           fi
       - name: Test sync and build signed Play phone bundle
         env:
-          HARBOR_RELEASE_TAG: v1.0.5-rc2
+          HARBOR_RELEASE_TAG: v1.0.5-rc3
         run: |
           ./gradlew :sync-core:test bundleLawnWithQuickstepPlayRelease
-          cp build/outputs/bundle/lawnWithQuickstepPlayRelease/*.aab Harbor-v1.0.5-rc2-play.aab
-          jarsigner -verify Harbor-v1.0.5-rc2-play.aab
+          cp build/outputs/bundle/lawnWithQuickstepPlayRelease/*.aab Harbor-v1.0.5-rc3-play.aab
+          jarsigner -verify Harbor-v1.0.5-rc3-play.aab
       - uses: actions/upload-artifact@v7
         with:
-          name: Harbor-phone-v1.0.5-rc2
-          path: Harbor-v1.0.5-rc2-play.aab
+          name: Harbor-phone-v1.0.5-rc3
+          path: Harbor-v1.0.5-rc3-play.aab
           if-no-files-found: error
           retention-days: 7
       - name: Prepare publisher

@@ -8,8 +8,8 @@ from google.oauth2 import service_account
 
 HOST = "https://androidpublisher.googleapis.com"
 EDITS = "/androidpublisher/v3/applications/com.ilieinc.harborlauncher/edits"
-CODE = "1701000502"
-NAME = "v1.0.5-rc2"
+CODE = "1701000503"
+NAME = "v1.0.5-rc3"
 TRACK = "/tracks/beta"
 
 
@@ -85,7 +85,7 @@ def main():
             raise SystemExit(f"Play {method} {path.split('/')[-1]} ({response.status_code}): {message}")
         return response.json() if response.content else {}
 
-    publish(call, Path("Harbor-v1.0.5-rc2-play.aab"))
+    publish(call, Path("Harbor-v1.0.5-rc3-play.aab"))
 
 
 if __name__ == "__main__":

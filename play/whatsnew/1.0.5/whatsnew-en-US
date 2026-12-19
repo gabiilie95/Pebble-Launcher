@@ -1,3 +1,4 @@
-• Harbor rechecks your layout before applying a sync so edits made while syncing are less likely to be overwritten.
-• Switching sync groups now clears the previous group’s sync state in one step.
-• Backups check that the home screen database is ready before copying it.
+• Open Search to see recently used apps and six previous searches by default. Choose between 2 and 20 searches in settings.
+• Type to find past searches, then tap the arrow to edit one before searching again.
+• Opening an app from search no longer saves its partial name as a search.
+• Recent apps stay on your phone. You can hide or clear them separately from search history.
