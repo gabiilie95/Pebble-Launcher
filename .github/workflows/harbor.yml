@@ -1,4 +1,4 @@
-# [Harbor] Build a signed Android TV candidate only. No Play edits.
+# [Harbor] Submit the existing Android TV open test only.
 name: Harbor APK
 on:
   workflow_dispatch:
@@ -14,73 +14,19 @@ permissions:
   contents: read
 concurrency: harbor-tv-open-testing
 jobs:
-  tv-build:
-    if: github.ref == 'refs/heads/codex/harbor-tv-open-1.0.5-rc3' && inputs.release_tag == 'v1.0.5-rc3' && inputs.play_open_testing_tag == ''
+  tv-submit:
+    if: github.ref == 'refs/heads/codex/harbor-tv-submit-1.0.5-rc3' && inputs.release_tag == 'v1.0.5-rc3' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      HARBOR_RELEASE_TAG: v1.0.5-rc3
-      HARBOR_FIREBASE_APIKEY: ${{ secrets.HARBOR_FIREBASE_API_KEY }}
-      HARBOR_FIREBASE_APPID: ${{ secrets.HARBOR_FIREBASE_APP_ID }}
-      HARBOR_FIREBASE_APPIDDEBUG: ${{ secrets.HARBOR_FIREBASE_APP_ID_DEBUG }}
-      HARBOR_FIREBASE_PROJECTID: ${{ secrets.HARBOR_FIREBASE_PROJECT_ID }}
-      HARBOR_FIREBASE_WEBCLIENTID: ${{ secrets.HARBOR_FIREBASE_WEB_CLIENT_ID }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
-          submodules: true
-      - uses: actions/setup-java@v6
-        with:
-          distribution: 'zulu'
-          java-version: 21
-      - uses: gradle/actions/setup-gradle@v6
-      - name: Write signing info
+          persist-credentials: false
+      - name: Prepare publisher
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
+      - name: Validate and submit existing TV open testing release
         env:
-          KEYSTORE: ${{ secrets.HARBOR_KEYSTORE }}
-          STORE_PASSWORD: ${{ secrets.HARBOR_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.HARBOR_KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.HARBOR_KEY_PASSWORD }}
-        run: |
-          if [ -n "$KEYSTORE" ]; then
-            # Whitespace (a pasted line break) is not part of the base64 text.
-            printf '%s' "$KEYSTORE" | tr -d ' \r\n\t' | base64 --decode > "$RUNNER_TEMP/harbor.jks"
-            # The secrets come in through env, so $, ` and " in a password reach the file as typed.
-            # A pasted trailing line break is dropped, and \ is escaped for java.util.Properties.
-            trim() { local v="${1%$'\n'}"; printf '%s' "${v%$'\r'}"; }
-            STORE_PASSWORD="$(trim "$STORE_PASSWORD")"
-            KEY_PASSWORD="$(trim "$KEY_PASSWORD")"
-            KEY_ALIAS="$(trim "$KEY_ALIAS")"
-            export STORE_PASSWORD
-            prop() { printf '%s=%s\n' "$1" "${2//\\/\\\\}"; }
-            {
-              prop storePassword "$STORE_PASSWORD"
-              prop keyAlias "$KEY_ALIAS"
-              prop keyPassword "$KEY_PASSWORD"
-              prop storeFile "$RUNNER_TEMP/harbor.jks"
-            } > keystore.properties
-            # Check the store password before the build spends 9 minutes on it.
-            for name in STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
-              if [ -z "${!name}" ]; then
-                echo "::error::HARBOR_KEYSTORE is set, but the HARBOR_${name/STORE_PASSWORD/KEYSTORE_PASSWORD} secret is empty or missing."
-                exit 1
-              fi
-            done
-            if ! keytool -list -keystore "$RUNNER_TEMP/harbor.jks" -storepass:env STORE_PASSWORD > /dev/null 2>&1; then
-              echo "::error::HARBOR_KEYSTORE_PASSWORD does not open HARBOR_KEYSTORE."
-              exit 1
-            fi
-          else
-            echo "::error::Missing Harbor signing key"
-            exit 1
-          fi
-      - name: Test sync and build the signed TV bundle
-        run: |
-          ./gradlew :sync-core:test :tv:bundleRelease
-          cp tv/build/outputs/bundle/release/*.aab HarborTV-v1.0.5-rc3.aab
-          jarsigner -verify HarborTV-v1.0.5-rc3.aab
-      - uses: actions/upload-artifact@v7
-        with:
-          name: HarborTV-v1.0.5-rc3
-          path: HarborTV-v1.0.5-rc3.aab
-          if-no-files-found: error
-          retention-days: 14
+          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/tv_submit.py'
