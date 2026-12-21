@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -150,6 +151,15 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
     val scope = rememberCoroutineScope()
     val quickConnect by media.quickConnect.collectAsState()
 
+    var page by remember(homePresses) { mutableStateOf(TvPage.HOME) }
+    var setup by rememberSaveable { mutableStateOf(sync.setupPending) }
+    var setupSection by remember { mutableStateOf<SettingsSection?>(null) }
+    fun finishSetup() {
+        sync.finishSetup()
+        page = TvPage.HOME
+        setup = false
+        setupSection = null
+    }
     var panel by remember { mutableStateOf(Panel.NONE) }
     var popup by remember { mutableStateOf<Popup?>(null) }
     var moving by remember { mutableStateOf<MoveTarget?>(null) }
@@ -164,7 +174,6 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
             }
         }
     }
-    var page by remember(homePresses) { mutableStateOf(TvPage.HOME) }
     val noPicker = stringResource(R.string.tv_background_no_picker)
     val askWatchNext = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { app.watchNext.refresh() }
     val allowWatchNext = { runCatching { askWatchNext.launch(WatchNextSource.PERMISSION) } }
@@ -172,6 +181,7 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
 
     LaunchedEffect(homePresses) {
         if (homePresses == 0) return@LaunchedEffect
+        if (setup) finishSetup()
         panel = Panel.NONE
         popup = null
         moving = null
@@ -273,7 +283,25 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
 
     HarborTvTheme(settings, wallpaper) {
         Backdrop(wallpaper, settings)
-        if (panel != Panel.SEARCH) {
+        if (setup) {
+            TvSetup(
+                replay = !sync.setupPending,
+                hasApps = apps.any { !it.missing },
+                favoriteCount = favorites.size,
+                syncAvailable = auth != TvAuthState.NotConfigured,
+                group = account?.groupOf(sync.deviceId)?.name,
+                media = listOfNotNull(
+                    jellyfin?.let { stringResource(R.string.tv_jellyfin) },
+                    seerr?.let { stringResource(R.string.tv_seerr) },
+                ).joinToString(" · "),
+                onFavorites = { popup = Popup.EditFavorites },
+                onSection = {
+                    setupSection = it
+                    panel = Panel.SETTINGS
+                },
+                onFinish = ::finishSetup,
+            )
+        } else if (panel != Panel.SEARCH) {
             key(homePresses) {
                 HomeScreen(
                     page = page,
@@ -312,7 +340,11 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
             Panel.NONE -> Unit
 
             Panel.SETTINGS -> SettingsScreen(
-                onDismiss = { panel = Panel.NONE },
+                setupSection = setupSection,
+                onDismiss = {
+                    panel = Panel.NONE
+                    setupSection = null
+                },
                 auth = auth,
                 account = account,
                 deviceId = sync.deviceId,
@@ -332,6 +364,11 @@ private fun HarborTv(app: TvApplication, homePresses: Int, homeButtonOn: Boolean
                 homeButtonOn = homeButtonOn,
                 homeButtonCommand = HomeButtonService.adbCommand(activity),
                 actions = object : SettingsActions {
+                    override fun showSetup() {
+                        panel = Panel.NONE
+                        setup = true
+                    }
+
                     override fun signInWithGoogle() {
                         if (signingIn) return
                         signingIn = true

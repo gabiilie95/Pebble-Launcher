@@ -2,7 +2,19 @@
 <!-- Harbor's first-run setup. Kept in its own file so merges from upstream stay clean. -->
 <resources>
     <string name="harbor_setup_welcome_title">Welcome to Harbor</string>
-    <string name="harbor_setup_welcome_body">Your home screen, on all your devices. Sign in to sync it, or bring it over from your old launcher.</string>
+    <string name="harbor_setup_welcome_body">Make this home screen yours. Start with the layout here or bring your apps over. No account required.</string>
+    <string name="harbor_setup_apps_tip">Swipe up on Home to see all your apps.</string>
+    <string name="harbor_setup_search_tip">In Search, touch and hold a recent search or app to remove it from recents.</string>
+    <string name="harbor_setup_choose_title">Choose your layout</string>
+    <string name="harbor_setup_choose_body">Pick a starting point. You can run setup again from Settings › Cloud sync.</string>
+    <string name="harbor_setup_sync_summary">Share apps and settings with another device in a sync group.</string>
+    <string name="harbor_setup_import_summary">Rebuild a layout from screenshots or a screen recording.</string>
+    <string name="harbor_setup_import_privacy">Harbor matches apps on this device by default. You can review the results before applying them.</string>
+    <string name="harbor_setup_keep">Keep my current layout</string>
+    <string name="harbor_setup_keep_summary">Leave your apps where they are and finish setup.</string>
+    <string name="harbor_setup_done_pending">Check Settings › Cloud sync for your group’s latest sync status.</string>
+    <string name="harbor_setup_finish">Finish setup</string>
+    <string name="harbor_setup_other_options">Choose another option</string>
     <string name="harbor_setup_get_started">Get started</string>
     <string name="harbor_setup_skip">Skip setup</string>
     <string name="harbor_setup_not_now">Not now</string>
@@ -19,11 +31,11 @@
     <string name="harbor_setup_choice_body">This group already has a home screen, last synced from %1$s. Use it here, or make this device’s layout the group’s?</string>
     <string name="harbor_setup_choice_restore">Restore group’s layout</string>
     <string name="harbor_setup_choice_restore_note">Harbor restarts to load it. Your current layout is kept as a backup.</string>
-    <string name="harbor_setup_choice_keep">Keep this device’s layout</string>
+    <string name="harbor_setup_choice_keep">Use this layout for the group</string>
     <string name="harbor_setup_syncing">Setting up sync…</string>
 
     <string name="harbor_setup_done_title">You’re all set</string>
     <string name="harbor_setup_done_synced">This device syncs with “%1$s”.</string>
-    <string name="harbor_setup_done_local">You can turn on sync any time in Settings › Cloud sync.</string>
+    <string name="harbor_setup_done_local">Touch and hold an empty space on Home to change your wallpaper, add widgets or open Harbor settings.</string>
     <string name="harbor_setup_done_button">Go to home screen</string>
 </resources>

@@ -87,6 +87,13 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
     @Volatile
     private var lastSnapshot: ProviderSnapshot? = null
 
+    // [Harbor] A refresh after removing a recent must not replay cached history, even briefly.
+    fun refreshRecents(query: String, callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
+        cancel(true)
+        lastSnapshot = null
+        if (query.isBlank()) doZeroStateSearch(callback) else doSearch(query.trim(), callback)
+    }
+
     override fun doSearch(query: String, callback: SearchCallback<BaseAllAppsAdapter.AdapterItem>) {
         modelRetryJob?.cancel()
         currentJob?.cancel() // [Harbor] Stop a pending empty-query result as soon as typing starts.
@@ -263,7 +270,11 @@ class HarborLocalSearchAlgorithm(context: Context) : HarborSearchAlgorithm(conte
                     if (recentApps.isNotEmpty()) {
                         val factory = SearchTargetFactory(context)
                         add(factory.createHeaderTarget(context.getString(R.string.harbor_recent_apps)))
-                        recentApps.forEach { add(factory.createAppSearchTarget(it)) }
+                        recentApps.forEach { app ->
+                            add(factory.createAppSearchTarget(app).apply {
+                                extras.putBoolean(RecentSearchApps.EXTRA_RECENT_APP, true)
+                            })
+                        }
                     }
                     addAll(translateToSearchTargets(resultsToTranslate))
                 }

@@ -10,7 +10,7 @@ import com.ilieinc.harborlauncher.ui.preferences.PreferenceActivity
 import com.ilieinc.harborlauncher.ui.preferences.navigation.HarborSetupRoute
 
 /**
- * Harbor's first-run setup (welcome, sign in, choose a group, restore or import). It opens full
+ * Harbor's first-run setup (default home, local layout, import or sync). It opens full
  * screen once, a moment after the home screen first appears, and never again; Settings › Cloud sync
  * › Run setup again opens it on demand.
  *

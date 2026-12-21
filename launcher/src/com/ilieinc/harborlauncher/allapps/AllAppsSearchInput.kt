@@ -64,6 +64,7 @@ import com.ilieinc.harborlauncher.qsb.providers.Google
 import com.ilieinc.harborlauncher.qsb.providers.PixelSearch
 import com.ilieinc.harborlauncher.qsb.rememberAllAppsQsbState
 import com.ilieinc.harborlauncher.search.SearchRecents
+import com.ilieinc.harborlauncher.search.algorithms.HarborLocalSearchAlgorithm
 import com.ilieinc.harborlauncher.search.algorithms.HarborSearchAlgorithm
 import com.ilieinc.harborlauncher.theme.color.tokens.ColorTokens
 import com.ilieinc.harborlauncher.ui.theme.HarborTheme
@@ -388,7 +389,13 @@ class AllAppsSearchInput(context: Context, attrs: AttributeSet?) :
     }
 
     override fun refreshResults() {
-        onAppsUpdated()
+        // [Harbor] The stock controller ignores an empty query. Refresh the visible recents too.
+        val local = searchAlgorithm as? HarborLocalSearchAlgorithm
+        if (local != null && ::appsView.isInitialized && appsView.isSearching) {
+            local.refreshRecents(input.text.toString(), this)
+        } else {
+            onAppsUpdated()
+        }
     }
 
     private fun updateHint() {

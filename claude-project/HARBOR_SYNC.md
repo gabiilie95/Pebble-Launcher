@@ -67,10 +67,13 @@ Settings → **Cloud sync** → sign in.
 * **Device types.** Each device records whether it is a phone, a foldable or a tablet. New groups get a name for the
   device's type ("Phones", "Foldables", "Tablets"), the best-matching group is suggested first, and joining a group of
   another type asks first (you can still mix; the layout is re-fitted to each screen).
-* **First-run setup.** A fresh install opens a full-screen setup once: welcome, sign in with Google (email and password
-  under "Other ways to sign in"), choose or create a group, restore the group's layout or keep this one, then the
-  offer to import from the old launcher. Every step can be skipped; Settings › Cloud sync › Run setup again reopens it.
-  Installs that already saw the older import offer are not shown it.
+* **First-run setup.** Choose whether to make Harbor the default home app. Keep the current layout, import
+  screenshots or a recording, or sign in and join a sync group. A new group can also start from an import.
+  Use **Skip setup** at any time. **Settings › Cloud sync › Run setup again** works even when signed out.
+  Updating an existing installation does not reopen setup.
+* **Search history.** In drawer search, touch and hold a recent query or a recently opened app and choose
+  **Remove from recents**. This affects just this device. The app stays installed and can appear again on its
+  next launch. The arrow beside a query lets you edit it.
 * **Cloud backups** are restore points saved to your account, separate from the live sync copy. **Back up now**
   saves this device's layout and settings (you can name it). Each backup in the list shows the device, date and
   group; tap one to **Restore** it (the launcher restarts, and the restored layout then becomes the group's layout)

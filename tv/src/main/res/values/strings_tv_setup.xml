@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- [Harbor] First launch and the replayable TV setup guide. -->
+<resources>
+    <string name="tv_setup_title">Welcome to Harbor</string>
+    <string name="tv_setup_again">Set up Harbor</string>
+    <string name="tv_setup_intro">Use the arrows to explore. Press OK to open an app, or hold OK to move, hide or favorite it.</string>
+    <string name="tv_setup_skip">Skip setup</string>
+    <string name="tv_setup_start">Personalize my TV</string>
+    <string name="tv_setup_finish">Go to Home</string>
+    <string name="tv_setup_hint">Choose what to set up. You can come back to this guide in Settings.</string>
+    <string name="tv_setup_favorites">Choose favorites</string>
+    <string name="tv_setup_favorites_help">Star the apps you want at the top of Home. Press Back when you’re done.</string>
+    <string name="tv_setup_sync_help">Join a TV group to share your layout. Select a missing app to find it on Google Play.</string>
+    <string name="tv_setup_media_help">Connect Jellyfin for your library or Seerr for requests. Sign-in details stay on this TV.</string>
+    <string name="tv_setup_home_help">Choose a background or change what opens when you press Home. Some TVs limit this option.</string>
+    <string name="tv_setup_finish_help">Use the Apps tab for your full collection. Look for the gear on Home to change settings later.</string>
+    <string name="tv_setup_favorites_count">%1$d selected</string>
+    <string name="tv_setup_back">Back to setup</string>
+</resources>

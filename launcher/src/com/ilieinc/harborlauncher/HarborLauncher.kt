@@ -301,7 +301,8 @@ class HarborLauncher : QuickstepLauncher() {
     override fun getSupportedShortcuts(container: Int): Stream<SystemShortcut.Factory<*>> = Stream.concat(
         super.getSupportedShortcuts(container),
         Stream.concat(
-            Stream.of(HarborShortcut.UNINSTALL, HarborShortcut.CUSTOMIZE, HarborShortcut.OPEN_IN_STORE),
+            // [Harbor] Keep app shortcuts and drag available on long press.
+            Stream.of(HarborShortcut.REMOVE_RECENT, HarborShortcut.UNINSTALL, HarborShortcut.CUSTOMIZE, HarborShortcut.OPEN_IN_STORE),
             if (HarborApp.isRecentsEnabled) Stream.of(HarborShortcut.PAUSE_APPS) else Stream.empty(),
         ),
     )

@@ -89,6 +89,12 @@ class TvSyncManager(context: Context, private val apps: InstalledApps, private v
 
     val deviceId: String get() = local.deviceId
 
+    val setupPending: Boolean get() = local.setupPending
+
+    fun finishSetup() {
+        local.setupPending = false
+    }
+
     fun start() {
         scope.launch(Dispatchers.IO) { _wallpaper.value = local.readWallpaper()?.let(::decodeWallpaper) }
         auth.start()

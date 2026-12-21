@@ -2,13 +2,17 @@ package com.ilieinc.harborlauncher.onboarding
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
@@ -17,13 +21,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -42,14 +52,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.android.launcher3.R
 import com.ilieinc.harborlauncher.layoutimport.onboarding.LayoutImportWelcomeStep
+import com.ilieinc.harborlauncher.onboarding.core.SetupStep as Step
 import com.ilieinc.harborlauncher.sync.CloudSyncManager
 import com.ilieinc.harborlauncher.sync.SyncUiState
 import com.ilieinc.harborlauncher.sync.core.SyncStatus
@@ -63,15 +77,7 @@ import com.ilieinc.harborlauncher.ui.preferences.navigation.HarborSetupRoute
 import com.ilieinc.harborlauncher.ui.preferences.navigation.LayoutImport
 import com.ilieinc.harborlauncher.util.BackHandler
 
-private enum class Step { WELCOME, DEFAULT_HOME, SIGN_IN, GROUP, LAYOUT, IMPORT, DONE }
-
-/**
- * The first-run setup, one step per screen: welcome → make Harbor the default home app → sign in with Google → choose or create a
- * sync group → restore the group's layout (or keep this one) → import from the old launcher → done.
- * A returning user whose group already has other devices goes from the restore straight to done.
- * Every step can be skipped; steps that do not apply (already the home app, no Firebase in this
- * build, already signed in, already in a group) are passed over.
- */
+/** [Harbor] A local layout, an import and cloud setup are independent starting points. */
 @Composable
 fun HarborSetupScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
@@ -100,7 +106,7 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
     }
 
     fun go(next: Step) {
-        if (next == step) return
+        if (step.name != stepName || next == step) return
         // Setup is on screen and moving on, so the launcher must not reopen it.
         HarborSetup.clearReturn(context)
         history = history + step.name
@@ -113,109 +119,147 @@ fun HarborSetupScreen(modifier: Modifier = Modifier) {
         if (navController.previousBackStackEntry == null) context.findActivity()?.finish() else navController.popBackStack()
     }
 
-    /** Where sync setup starts, skipping what is already done. */
-    fun firstSyncStep(): Step = when {
-        !state.configured -> Step.IMPORT
-        !state.signedIn -> Step.SIGN_IN
-        else -> Step.GROUP
+    fun back() {
+        HarborSetup.clearReturn(context)
+        val previous = history.indexOfLast {
+            Step.valueOf(it).canRevisit(isDefaultHome, state.signedIn, state.currentGroup != null)
+        }
+        if (previous < 0) return close()
+        stepName = history[previous]
+        history = history.take(previous)
     }
 
-    /**
-     * After the layout step: a group that other devices already sync holds the user's home screen, which was
-     * just restored (or deliberately kept), so offering to import from an old launcher would only get in the
-     * way. A new group, or one with no other device, still gets the screenshot import.
-     */
-    fun afterLayoutStep(): Step {
-        val group = state.currentGroup ?: return Step.IMPORT
-        val others = state.account?.membersOf(group.id)?.count { it.id != state.deviceId } ?: 0
-        return if (others > 0) Step.DONE else Step.IMPORT
-    }
-
-    BackHandler {
-        val previous = history.lastOrNull()
-        if (previous == null) {
-            close()
-        } else {
-            history = history.dropLast(1)
-            stepName = previous
+    BackHandler { back() }
+    LaunchedEffect(step, isDefaultHome, state.signedIn, state.currentGroup?.id) {
+        when {
+            step == Step.DEFAULT_HOME && isDefaultHome -> go(Step.CHOOSE)
+            step == Step.SIGN_IN && state.signedIn -> go(Step.syncEntry(state.signedIn, state.currentGroup != null))
+            step == Step.GROUP && state.currentGroup != null -> go(Step.LAYOUT)
         }
     }
 
-    // Advance on their own once the thing a step waits for has happened.
-    LaunchedEffect(step, isDefaultHome) {
-        if (step == Step.DEFAULT_HOME && isDefaultHome) go(firstSyncStep())
-    }
-    LaunchedEffect(step, state.signedIn) {
-        if (step == Step.SIGN_IN && state.signedIn) go(Step.GROUP)
-    }
-    LaunchedEffect(step, state.currentGroup?.id) {
-        if (step == Step.GROUP && state.currentGroup != null) go(Step.LAYOUT)
-    }
-
     Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        AnimatedContent(targetState = step, label = "setup step") { current ->
-            when (current) {
-                Step.WELCOME -> SetupPage(
-                    image = { Image(painterResource(R.drawable.ic_launcher_home_comp), null, Modifier.size(96.dp)) },
-                    title = stringResource(R.string.harbor_setup_welcome_title),
-                    body = stringResource(R.string.harbor_setup_welcome_body),
-                    primary = stringResource(R.string.harbor_setup_get_started) to {
-                        go(if (isDefaultHome) firstSyncStep() else Step.DEFAULT_HOME)
-                    },
-                    secondary = stringResource(R.string.harbor_setup_skip) to { close() },
-                )
-
-                Step.DEFAULT_HOME -> SetupPage(
-                    icon = Icons.Rounded.Home,
-                    title = stringResource(R.string.harbor_setup_default_title),
-                    body = stringResource(R.string.harbor_setup_default_body),
-                    primary = stringResource(R.string.default_home_set_button) to setDefaultHome,
-                    secondary = stringResource(R.string.harbor_setup_not_now) to { go(firstSyncStep()) },
-                )
-
-                Step.SIGN_IN -> SetupPage(
-                    icon = Icons.Rounded.CloudSync,
-                    title = stringResource(R.string.harbor_setup_sign_in_title),
-                    body = stringResource(R.string.harbor_setup_sign_in_body),
-                    secondary = stringResource(R.string.harbor_setup_not_now) to { go(Step.IMPORT) },
-                ) {
-                    SignInPanel(state, manager)
-                }
-
-                Step.GROUP -> SetupPage(
-                    icon = formFactorIcon(state.formFactor),
-                    title = stringResource(R.string.harbor_setup_group_title),
-                    body = stringResource(R.string.harbor_setup_group_body, formFactorLabel(state.formFactor).lowercase()),
-                    secondary = stringResource(R.string.harbor_setup_not_now) to { go(Step.IMPORT) },
-                ) {
-                    if (state.account == null) {
-                        Waiting(state.message ?: stringResource(R.string.harbor_setup_loading_account))
-                    } else {
-                        Column(
-                            Modifier.clip(MaterialTheme.shapes.large),
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                        ) { GroupChoices(state, manager) }
-                        state.message?.let { ErrorText(it) }
+        Column(Modifier.fillMaxSize().systemBarsPadding().imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (step != Step.WELCOME) {
+                    IconButton(onClick = ::back) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.harbor_setup_back))
                     }
                 }
+                Row(Modifier.weight(1f).padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Step.entries.map { it.stage }.distinct().filter { it != Step.DEFAULT_HOME.stage || !isDefaultHome }.forEach { stage ->
+                        val color = if (stage <= step.stage) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
+                        Box(Modifier.weight(1f).height(5.dp).background(color, RoundedCornerShape(8.dp)))
+                    }
+                }
+                if (step != Step.DONE) TextButton(onClick = ::close) { Text(stringResource(R.string.harbor_setup_skip)) }
+            }
+            AnimatedContent(targetState = step, label = "setup step", modifier = Modifier.weight(1f)) { current ->
+                when (current) {
+                    Step.WELCOME -> SetupPage(
+                        image = {
+                            Box(
+                                Modifier.fillMaxWidth().height(184.dp).background(
+                                    Brush.linearGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.tertiaryContainer)),
+                                    RoundedCornerShape(36.dp),
+                                ),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Image(painterResource(R.drawable.ic_launcher_home_comp), null, Modifier.size(108.dp).clip(RoundedCornerShape(32.dp)))
+                            }
+                        },
+                        title = stringResource(R.string.harbor_setup_welcome_title),
+                        body = stringResource(R.string.harbor_setup_welcome_body),
+                        primary = stringResource(R.string.harbor_setup_get_started) to { go(if (isDefaultHome) Step.CHOOSE else Step.DEFAULT_HOME) },
+                    ) {
+                        SetupTip(Icons.Rounded.Apps, stringResource(R.string.harbor_setup_apps_tip))
+                        SetupTip(Icons.Rounded.Search, stringResource(R.string.harbor_setup_search_tip))
+                    }
 
-                Step.LAYOUT -> LayoutStep(state, manager, onContinue = { go(afterLayoutStep()) })
+                    Step.CHOOSE -> SetupPage(
+                        title = stringResource(R.string.harbor_setup_choose_title),
+                        body = stringResource(R.string.harbor_setup_choose_body),
+                    ) {
+                        if (state.configured) {
+                            SetupOption(Icons.Rounded.CloudSync, R.string.harbor_setup_sign_in_title, R.string.harbor_setup_sync_summary) {
+                                go(Step.syncEntry(state.signedIn, state.currentGroup != null))
+                            }
+                        }
+                        SetupOption(Icons.Rounded.Collections, R.string.layout_import_label, R.string.harbor_setup_import_summary) { go(Step.IMPORT) }
+                        SetupOption(Icons.Rounded.Home, R.string.harbor_setup_keep, R.string.harbor_setup_keep_summary) { go(Step.DONE) }
+                    }
 
-                Step.IMPORT -> LayoutImportWelcomeStep(
-                    onImport = {
-                        HarborSetup.markDone(context)
-                        navController.navigate(LayoutImport) { popUpTo(HarborSetupRoute) { inclusive = true } }
-                    },
-                    onSkip = { go(Step.DONE) },
-                )
+                    Step.DEFAULT_HOME -> SetupPage(
+                        icon = Icons.Rounded.Home,
+                        title = stringResource(R.string.harbor_setup_default_title),
+                        body = stringResource(R.string.harbor_setup_default_body),
+                        primary = stringResource(R.string.default_home_set_button) to setDefaultHome,
+                        secondary = stringResource(R.string.harbor_setup_not_now) to { go(Step.CHOOSE) },
+                    )
 
-                Step.DONE -> SetupPage(
-                    icon = Icons.Rounded.CloudDone,
-                    title = stringResource(R.string.harbor_setup_done_title),
-                    body = state.currentGroup?.let { stringResource(R.string.harbor_setup_done_synced, it.name) }
-                        ?: stringResource(R.string.harbor_setup_done_local),
-                    primary = stringResource(R.string.harbor_setup_done_button) to { close() },
-                )
+                    Step.SIGN_IN -> SetupPage(
+                        icon = Icons.Rounded.CloudSync,
+                        title = stringResource(R.string.harbor_setup_sign_in_title),
+                        body = stringResource(R.string.harbor_setup_sign_in_body),
+                        secondary = stringResource(R.string.harbor_setup_other_options) to { back() },
+                    ) {
+                        SignInPanel(state, manager)
+                    }
+
+                    Step.GROUP -> SetupPage(
+                        icon = formFactorIcon(state.formFactor),
+                        title = stringResource(R.string.harbor_setup_group_title),
+                        body = stringResource(R.string.harbor_setup_group_body, formFactorLabel(state.formFactor).lowercase()),
+                        secondary = stringResource(R.string.harbor_setup_other_options) to { back() },
+                    ) {
+                        if (state.account == null) {
+                            val error = state.message
+                            if (error == null) {
+                                Waiting(stringResource(R.string.harbor_setup_loading_account))
+                            } else {
+                                ErrorText(error)
+                                OutlinedButton(onClick = manager::syncNow) { Text(stringResource(R.string.cloud_sync_try_again)) }
+                            }
+                        } else {
+                            Column(
+                                Modifier.clip(MaterialTheme.shapes.large),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) { GroupChoices(state, manager) }
+                            state.message?.let { ErrorText(it) }
+                        }
+                    }
+
+                    Step.LAYOUT -> LayoutStep(state, manager) {
+                        val group = state.currentGroup
+                        val members = group?.let { state.account?.membersOf(it.id) }
+                        val shared = members == null || members.any { it.id != state.deviceId }
+                        go(Step.afterSync(synced = state.status == SyncStatus.UP_TO_DATE, hasOtherDevices = shared))
+                    }
+
+                    Step.IMPORT -> LayoutImportWelcomeStep(
+                        onImport = {
+                            HarborSetup.markDone(context)
+                            navController.navigate(LayoutImport) { popUpTo(HarborSetupRoute) { inclusive = true } }
+                        },
+                        onSkip = { go(Step.DONE) },
+                    )
+
+                    Step.DONE -> SetupPage(
+                        icon = Icons.Rounded.CheckCircle,
+                        title = stringResource(R.string.harbor_setup_done_title),
+                        body = when {
+                            state.status == SyncStatus.UP_TO_DATE -> stringResource(R.string.harbor_setup_done_synced, state.currentGroup?.name.orEmpty())
+                            state.currentGroup != null -> stringResource(R.string.harbor_setup_done_pending)
+                            else -> stringResource(R.string.harbor_setup_done_local)
+                        },
+                        primary = stringResource(
+                            if (navController.previousBackStackEntry == null) R.string.harbor_setup_done_button else R.string.harbor_setup_finish,
+                        ) to ::close,
+                    )
+                }
             }
         }
     }
@@ -231,7 +275,7 @@ private fun LayoutStep(state: SyncUiState, manager: CloudSyncManager, onContinue
 
     LaunchedEffect(Unit) {
         enteredAt = System.currentTimeMillis()
-        if (!state.busy && choice == null) manager.syncNow()
+        if (state.enabled && !state.busy && choice == null) manager.syncNow()
     }
     // Synced after this step opened: nothing to choose (the group was new or already matched).
     LaunchedEffect(state.status, state.lastSyncedAtMs) {
@@ -257,13 +301,20 @@ private fun LayoutStep(state: SyncUiState, manager: CloudSyncManager, onContinue
             body = group?.name.orEmpty(),
             secondary = stringResource(R.string.harbor_setup_not_now) to onContinue,
         ) {
-            if (state.message != null) ErrorText(state.message) else Waiting(null)
+            when {
+                state.status == SyncStatus.PAUSED -> Button(onClick = { manager.setEnabled(true) }) { Text(stringResource(R.string.cloud_sync_turn_on)) }
+                state.message != null -> {
+                    ErrorText(state.message)
+                    OutlinedButton(onClick = manager::syncNow) { Text(stringResource(R.string.cloud_sync_try_again)) }
+                }
+                else -> Waiting(null)
+            }
         }
     }
 }
 
 @Composable
-private fun SetupPage(
+internal fun SetupPage(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
@@ -274,16 +325,15 @@ private fun SetupPage(
     note: String? = null,
     content: (@Composable () -> Unit)? = null,
 ) {
-    Box(modifier.fillMaxSize().systemBarsPadding(), contentAlignment = Alignment.TopCenter) {
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Spacer(Modifier.height(24.dp))
             when {
                 image != null -> image()
 
@@ -299,7 +349,7 @@ private fun SetupPage(
                     )
                 }
             }
-            Text(title, style = MaterialTheme.typography.headlineMedium)
+            Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
             if (body.isNotEmpty()) {
                 Text(body, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
@@ -309,13 +359,13 @@ private fun SetupPage(
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             primary?.let { (label, action) ->
-                Button(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                Button(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(label) }
             }
             secondary?.let { (label, action) ->
                 if (primary != null) {
-                    OutlinedButton(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    OutlinedButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(label) }
                 } else {
-                    TextButton(onClick = action, modifier = Modifier.fillMaxWidth()) { Text(label) }
+                    TextButton(onClick = action, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text(label) }
                 }
             }
         }
@@ -336,4 +386,26 @@ private fun Waiting(text: String?) {
 @Composable
 private fun ErrorText(text: String) {
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+}
+
+@Composable
+private fun SetupTip(icon: ImageVector, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SetupOption(icon: ImageVector, title: Int, description: Int, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(description), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null)
+        }
+    }
 }

@@ -38,9 +38,11 @@ import com.android.launcher3.util.PackageManagerHelper
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.OptionsPopupView
 import com.ilieinc.harborlauncher.HarborLauncher
+import com.ilieinc.harborlauncher.allapps.views.SearchResultIcon
 import com.ilieinc.harborlauncher.override.CustomizeAppDialog
 import com.ilieinc.harborlauncher.preferences2.PreferenceManager2
 import com.ilieinc.harborlauncher.preferences2.firstCached
+import com.ilieinc.harborlauncher.search.RecentSearchApps
 import com.ilieinc.harborlauncher.ui.preferences.PreferenceActivity
 import com.ilieinc.harborlauncher.ui.preferences.navigation.AppDrawerAppListToFolder
 import com.ilieinc.harborlauncher.views.ComposeBottomSheet
@@ -85,6 +87,18 @@ class HarborShortcut {
                 ),
                 true,
             ) != null
+        }
+
+        // [Harbor] Match the originating view, never the same app in the drawer or workspace.
+        val REMOVE_RECENT = SystemShortcut.Factory { activity: HarborLauncher, item, view ->
+            if (view !is SearchResultIcon || !view.isRecentApp) return@Factory null
+            val pkg = item.targetComponent?.packageName ?: return@Factory null
+            object : SystemShortcut<HarborLauncher>(R.drawable.ic_remove_no_shadow, R.string.harbor_remove_recent, activity, item, view, false) {
+                override fun onClick(v: View) {
+                    dismissTaskMenuView()
+                    RecentSearchApps.remove(activity, pkg) { activity.appsView.searchUiManager.refreshResults() }
+                }
+            }
         }
 
         val CUSTOMIZE =

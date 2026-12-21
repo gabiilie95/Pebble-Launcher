@@ -5,6 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.provider.SearchRecentSuggestions
 import android.util.Log
+import com.android.launcher3.util.Executors.MAIN_EXECUTOR
+import com.ilieinc.harborlauncher.search.core.SearchHistory
 import com.ilieinc.harborlauncher.preferences.PreferenceManager
 import java.util.concurrent.Executors
 
@@ -69,6 +71,34 @@ object SearchRecents {
             if (suggestion != null) save(app, suggestion)
             current.insertedText?.takeIf { it != suggestion }?.let { delete(app, it) }
             current.insertedText = null
+        }
+    }
+
+    /** Serialize with session writes. Delete every spelling behind the selected row in one operation. */
+    fun remove(context: Context, query: String, finished: (Boolean) -> Unit) {
+        val resolver = context.applicationContext.contentResolver
+        executor.execute {
+            val key = SearchHistory.keywordKey(query)
+            val success = try {
+                val ids = mutableListOf<String>()
+                val cursor = resolver.query(suggestionsUri, arrayOf("_id", "display1"), null, null, null)
+                cursor?.use {
+                    val id = it.getColumnIndexOrThrow("_id")
+                    val text = it.getColumnIndexOrThrow("display1")
+                    while (it.moveToNext()) {
+                        if (SearchHistory.keywordKey(it.getString(text).orEmpty()) == key) ids.add(it.getString(id))
+                    }
+                }
+                if (ids.isNotEmpty()) {
+                    val params = ids.joinToString(",") { "?" }
+                    resolver.delete(suggestionsUri, "_id IN ($params)", ids.toTypedArray())
+                }
+                cursor != null
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not remove recent search", e)
+                false
+            }
+            MAIN_EXECUTOR.execute { finished(success) }
         }
     }
 

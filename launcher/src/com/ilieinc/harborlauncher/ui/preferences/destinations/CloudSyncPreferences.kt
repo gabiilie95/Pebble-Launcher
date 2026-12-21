@@ -60,6 +60,15 @@ fun CloudSyncPreferences(modifier: Modifier = Modifier) {
                 SignInPanel(state, manager, Modifier.padding(16.dp))
             }
         }
+        // [Harbor] Setup is useful for importing a layout even without an account.
+        val navController = LocalNavController.current
+        PreferenceGroup {
+            ClickablePreference(
+                label = stringResource(R.string.cloud_sync_run_setup),
+                subtitle = stringResource(R.string.cloud_sync_run_setup_description),
+                onClick = { navController.navigate(HarborSetupRoute) },
+            )
+        }
         LocalBackupSection()
     }
 
@@ -173,11 +182,6 @@ private fun SignedInSection(state: SyncUiState, manager: CloudSyncManager) {
             label = signedIn.email ?: signedIn.displayName ?: signedIn.uid,
             subtitle = signedIn.displayName?.takeIf { signedIn.email != null },
             onClick = {},
-        )
-        ClickablePreference(
-            label = stringResource(R.string.cloud_sync_run_setup),
-            subtitle = stringResource(R.string.cloud_sync_run_setup_description),
-            onClick = { navController.navigate(HarborSetupRoute) },
         )
         ClickablePreference(
             label = stringResource(R.string.cloud_sync_sign_out),

@@ -5,7 +5,9 @@ import android.util.AttributeSet
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import com.android.app.search.LayoutType
@@ -138,7 +140,26 @@ class SearchResultIconRow(context: Context, attrs: AttributeSet?) :
                 bottomMargin = 0
             }
             val query = target.searchAction?.title?.toString().orEmpty()
+            // [Harbor] Offer removal without running the search, including holds on the clock or edit arrow.
+            val remove = OnLongClickListener {
+                val activity = context.launcher
+                PopupMenu(context, this).apply {
+                    menu.add(R.string.harbor_remove_recent).setOnMenuItemClickListener {
+                        SearchRecents.remove(activity, query) { success ->
+                            if (success) activity.appsView.searchUiManager.refreshResults()
+                            else Toast.makeText(activity, R.string.harbor_remove_failed, Toast.LENGTH_SHORT).show()
+                        }
+                        true
+                    }
+                    show()
+                }
+                true
+            }
+            setOnLongClickListener(remove)
+            icon.setOnLongClickListener(remove)
+            icon.setOnClickListener { performClick() }
             ViewCompat.requireViewById<View>(this, R.id.harbor_refine_search).apply {
+                setOnLongClickListener(remove)
                 isVisible = true
                 contentDescription = context.getString(R.string.harbor_refine_search, query)
                 setOnClickListener {

@@ -60,6 +60,8 @@ import com.ilieinc.harborlauncher.tv.sync.TvSyncStatus
 
 /** Everything the settings screen can ask for; the activity wires these to the sync manager. */
 interface SettingsActions {
+    fun showSetup()
+
     fun signInWithGoogle()
 
     fun signInWithEmail()
@@ -96,7 +98,7 @@ interface SettingsActions {
 /** What the optional media servers section shows. */
 data class MediaSettingsInfo(val jellyfin: String?, val jellyfinServer: String?, val player: String, val seerr: String?, val seerrServer: String?)
 
-private enum class SettingsSection(val title: Int, val icon: ImageVector) {
+internal enum class SettingsSection(val title: Int, val icon: ImageVector) {
     HOME(R.string.tv_section_home, Icons.Rounded.Home),
     MEDIA(R.string.tv_media_settings, Icons.Rounded.LiveTv),
     SYNC(R.string.tv_section_sync, Icons.Rounded.Cloud),
@@ -106,7 +108,7 @@ private enum class SettingsSection(val title: Int, val icon: ImageVector) {
 
 /** A side panel over the home screen, like a TV's own quick settings. */
 @Composable
-fun SettingsScreen(
+internal fun SettingsScreen(
     auth: TvAuthState,
     account: AccountState?,
     deviceId: String,
@@ -122,10 +124,11 @@ fun SettingsScreen(
     actions: SettingsActions,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    setupSection: SettingsSection? = null,
 ) {
-    var section by remember { mutableStateOf<SettingsSection?>(null) }
+    var section by remember { mutableStateOf(setupSection) }
     var last by remember { mutableStateOf(SettingsSection.HOME) }
-    val close = { if (section == null) onDismiss() else section = null }
+    val close = { if (section == null || setupSection != null) onDismiss() else section = null }
     // A separate window keeps remote focus inside the panel and restores the gear on dismissal.
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Box(modifier.fillMaxSize()) {
@@ -159,6 +162,7 @@ fun SettingsScreen(
                                     modifier = Modifier.fillMaxWidth().then(if (entry == last) Modifier.focusRequester(first) else Modifier),
                                 )
                             }
+                            item { Row(stringResource(R.string.tv_setup_again), onClick = actions::showSetup) }
                             item { Note(stringResource(R.string.tv_version, versionName)) }
                             item { Note(stringResource(R.string.tv_credits)) }
                         }
@@ -293,7 +297,7 @@ fun SettingsScreen(
 
                         SettingsSection.DEVICE -> Unit
                     }
-                    if (current != null) item { Row(stringResource(R.string.tv_back_settings), onClick = close) }
+                    if (current != null) item { Row(stringResource(if (setupSection != null) R.string.tv_setup_back else R.string.tv_back_settings), onClick = close) }
                 }
             }
         }

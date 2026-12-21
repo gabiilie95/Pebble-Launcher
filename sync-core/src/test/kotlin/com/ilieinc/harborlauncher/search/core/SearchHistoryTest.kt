@@ -6,6 +6,24 @@ import kotlin.test.assertTrue
 
 class SearchHistoryTest {
     @Test
+    fun removingAnAppKeepsItsNeighborsAndAllowsAFutureLaunch() {
+        val remaining = SearchHistory.withoutApp(listOf("mail/Main", "mailbox/Open", "mail/Other", "clock/Main"), "mail")
+        assertEquals(listOf("mailbox/Open", "clock/Main"), remaining)
+        assertEquals(listOf("mail/New") + remaining, SearchHistory.record(remaining, "mail/New"))
+        assertTrue(SearchHistory.withoutApp(listOf("clock/Main"), "clock").isEmpty())
+    }
+
+    @Test
+    fun removalUsesTheSameIdentityAsDisplayedHistory() {
+        val stored = listOf(" Café_% ", "CAFÉ_%", "café", "café_% today", "CAFE_%")
+        val visible = SearchHistory.keywords(stored.asSequence(), "", 10)
+        val key = SearchHistory.keywordKey(visible.first())
+        val kept = stored.filterNot { SearchHistory.keywordKey(it) == key }
+        assertEquals(listOf("café", "café_% today", "CAFE_%"), kept)
+        assertEquals(visible.drop(1), SearchHistory.keywords(kept.asSequence(), "", 10))
+    }
+
+    @Test
     fun recentAppsMoveToFrontAndReplaceOtherActivitiesFromTheSamePackage() {
         val before = listOf("mail/Main", "maps/Main", "clock/Main")
         assertEquals(listOf("maps/Alt", "mail/Main", "clock/Main"), SearchHistory.record(before, "maps/Alt"))

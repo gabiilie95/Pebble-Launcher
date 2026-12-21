@@ -8,8 +8,14 @@ object SearchHistory {
     fun record(previous: List<String>, component: String): List<String> {
         val packageName = component.substringBefore('/')
         if (packageName.isBlank() || component.substringAfter('/', "").isBlank()) return previous
-        return (listOf(component) + previous.filterNot { it.substringBefore('/') == packageName }).take(MAX_APPS)
+        return (listOf(component) + withoutApp(previous, packageName)).take(MAX_APPS)
     }
+
+    fun withoutApp(previous: List<String>, packageName: String): List<String> =
+        previous.filterNot { it.substringBefore('/') == packageName }
+
+    // A row can represent several stored spellings, including older searches with padding.
+    fun keywordKey(value: String): String = value.trim().lowercase()
 
     fun visibleApps(recent: List<String>, eligible: Set<String>, columns: Int): List<String> = recent.asSequence()
         .filter { it in eligible }
@@ -22,7 +28,7 @@ object SearchHistory {
         val prefix = query.trim()
         return newestFirst.map { it.trim() }
             .filter { it.isNotEmpty() && it.startsWith(prefix, ignoreCase = true) && !it.equals(prefix, ignoreCase = true) }
-            .distinctBy { it.lowercase() }
+            .distinctBy(::keywordKey)
             .take(limit.coerceIn(0, MAX_ROWS))
             .toList()
     }

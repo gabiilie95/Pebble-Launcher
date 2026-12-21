@@ -19,13 +19,14 @@ import kotlinx.coroutines.withContext
 
 /** [Harbor] Device-only launch order, separate from backed-up launcher preferences and app predictions. */
 object RecentSearchApps {
+    const val EXTRA_RECENT_APP = "harbor_recent_app"
     private const val KEY = "components"
     private val worker = Dispatchers.IO.limitedParallelism(1)
     private val scope = CoroutineScope(worker + SupervisorJob())
 
     private fun store(context: Context) = context.getSharedPreferences("harbor_search_apps", Context.MODE_PRIVATE)
 
-    private fun read(context: Context) = store(context).getString(KEY, null)?.lines().orEmpty()
+    private fun read(context: Context) = store(context).getString(KEY, null)?.takeIf { it.isNotEmpty() }?.lines().orEmpty()
 
     private fun enabled(context: Context): Boolean {
         val prefs = PreferenceManager.getInstance(context)
@@ -61,6 +62,15 @@ object RecentSearchApps {
                 if (id in recent && app.toComponentKey().toString() !in hidden) id to app else null
             }.toMap()
         SearchHistory.visibleApps(recent, visible.keys, columns).mapNotNull(visible::get)
+    }
+
+    fun remove(context: Context, packageName: String, finished: () -> Unit) {
+        val app = context.applicationContext
+        scope.launch {
+            val remaining = SearchHistory.withoutApp(read(app), packageName)
+            store(app).edit().putString(KEY, remaining.joinToString("\n")).apply()
+            withContext(Dispatchers.Main) { finished() }
+        }
     }
 
     fun clear(context: Context) {

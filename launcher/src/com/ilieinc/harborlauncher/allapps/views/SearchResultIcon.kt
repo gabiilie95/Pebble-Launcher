@@ -30,6 +30,7 @@ import com.android.launcher3.util.ComponentKey
 import com.android.launcher3.util.Executors
 import com.android.systemui.util.dpToPx
 import com.ilieinc.harborlauncher.launcher
+import com.ilieinc.harborlauncher.search.RecentSearchApps
 import com.ilieinc.harborlauncher.search.SearchRecents
 import com.ilieinc.harborlauncher.search.adapter.SearchTargetCompat
 import com.ilieinc.harborlauncher.util.runOnMainThread
@@ -43,6 +44,9 @@ class SearchResultIcon(context: Context, attrs: AttributeSet?) :
     private val launcher = context.launcher
     private var boundId = ""
     private var flags = 0
+    // [Harbor] Only the recent apps strip gets the extra shortcut. Reset on every bind.
+    var isRecentApp = false
+        private set
     private var allowLongClick = false
     private var callback: ((info: ItemInfoWithIcon) -> Unit)? = null
 
@@ -100,6 +104,7 @@ class SearchResultIcon(context: Context, attrs: AttributeSet?) :
     }
 
     override fun bind(target: SearchTargetCompat, shortcuts: List<SearchTargetCompat>) {
+        isRecentApp = target.extras.getBoolean(RecentSearchApps.EXTRA_RECENT_APP)
         boundId = target.id
         flags = getFlags(target.extras)
         reset()

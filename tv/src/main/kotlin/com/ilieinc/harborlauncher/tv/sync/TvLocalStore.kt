@@ -15,8 +15,13 @@ class TvLocalStore(context: Context) {
     private val prefs = context.getSharedPreferences("harbor_tv", Context.MODE_PRIVATE)
     private val wallpaperFile = File(context.filesDir, "tv/wallpaper.img")
 
+    // [Harbor] Existing TVs already have a device ID. Only new installs opt into the guide.
+    var setupPending: Boolean
+        get() = prefs.getBoolean("setup_pending", false)
+        set(value) = prefs.edit().putBoolean("setup_pending", value).apply()
+
     val deviceId: String = prefs.getString(KEY_DEVICE_ID, null) ?: UUID.randomUUID().toString().also {
-        prefs.edit().putString(KEY_DEVICE_ID, it).apply()
+        prefs.edit().putString(KEY_DEVICE_ID, it).putBoolean("setup_pending", true).apply()
     }
 
     var baseOwner: String?

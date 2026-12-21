@@ -5,4 +5,6 @@
     <string name="harbor_recent_apps_description">Show apps opened from Harbor on this phone when you tap Search. Hidden apps and other profiles are excluded.</string>
     <string name="harbor_clear_recent_apps">Clear recently opened apps</string>
     <string name="harbor_refine_search">Edit search for %1$s</string>
+    <string name="harbor_remove_recent">Remove from recents</string>
+    <string name="harbor_remove_failed">Couldn’t remove this search. Try again.</string>
 </resources>

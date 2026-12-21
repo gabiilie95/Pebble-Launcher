@@ -3,6 +3,12 @@
 A home screen for Android TV and Google TV, in the `tv/` module. It is its own design for the couch, not the phone's
 grid, and it shares the phone app's account, sync groups and Firebase project.
 
+## First launch
+
+Select **Personalize my TV** to pick favorites, set up cloud sync when available, connect media servers,
+or adjust Home. Press Back to return to the guide. **Go to Home** finishes setup. **Skip setup** goes
+straight to the launcher. Existing TVs can open the guide from **Settings › Set up Harbor**.
+
 ## What it does
 
 - **Navigation** — Select Home, Apps, or Discover with OK or Down. Back from a row returns to the active
