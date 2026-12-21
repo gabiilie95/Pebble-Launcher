@@ -83,7 +83,10 @@ def publish(call, inspect_only):
         call("DELETE", readback)
 
 
-DIGESTS = {}
+DIGESTS = {
+    "beta": "d884df0874efc104d4ebe3aa4d0f3529996e8394ebab854cc0d8ebf29b3fd43d",
+    "tv:beta": "e8112fb8a47cf8cc3b43e46d471594f34102b34efa4b63efca8af73938f107db"
+}
 
 
 def main():

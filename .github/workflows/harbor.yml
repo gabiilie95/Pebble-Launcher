@@ -1,10 +1,10 @@
-# [Harbor] Inspect existing Play tracks before publishing.
+# [Harbor] Submit the two verified rc4 builds to their respective open tests.
 name: Harbor APK
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Inspect open tracks'
+        description: 'Submit v1.0.5-rc4'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -12,21 +12,29 @@ on:
         default: ''
 permissions:
   contents: read
+  actions: read
 concurrency: harbor-open-testing
 jobs:
-  inspect:
+  submit:
     if: github.ref == 'refs/heads/codex/harbor-submit-1.0.5-rc4' && inputs.release_tag == 'v1.0.5-rc4' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Download signed phone and TV bundles from the selected builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 50801450592 -n Harbor-phone-v1.0.5-rc4
+          gh run download 50801827762 -n Harbor-tv-v1.0.5-rc4
       - name: Prepare publisher
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
-      - name: Read the current release codes and rollout status
+      - name: Validate, submit and verify both open tests
         env:
+          MODE: submit-rc4
           PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/open_rc4.py'
