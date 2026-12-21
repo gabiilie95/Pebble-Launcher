@@ -67,7 +67,8 @@ is deleted. Phone layouts and Watch Next entries do not use the TV catalog.
 
 - Same application ID as the phone app, so both can live on one Play listing. Play keeps them apart because the TV
   manifest requires `android.software.leanback`.
-- versionCode is the phone's minus 100,000,000 (1_6xx_xxx_xxx), so every upload to the listing has its own code.
+- From 1.0.5-rc4, the TV version code is the phone code plus 100,000,000. This keeps the TV-only bundle
+  above the mobile bundle on devices eligible for both. Play marked the earlier 1.0.5-rc3 TV release superseded.
 - Releases: `harbor.yml` publishes the TV build of tag `vX.Y.Z` as its own GitHub release `tv-vX.Y.Z`
   (`HarborTV-vX.Y.Z.apk` and `.aab`), and each push to dev replaces `tv-dev-latest`. The phone app's updater never
   reads those releases, and it skips `HarborTV-*` assets anyway.

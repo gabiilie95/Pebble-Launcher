@@ -19,10 +19,11 @@ android {
 
     defaultConfig {
         applicationId "com.ilieinc.harborlauncher"
-        // Every APK or bundle uploaded to one Play listing needs its own versionCode. The phone app uses
-        // 1_7xx_xxx_xxx (see the root build.gradle); the TV app takes the same number 100_000_000 lower, so the two
-        // never collide and a TV build of a release is easy to match with its phone build.
-        versionCode rootProject.ext.harborVersionCode - 100_000_000
+        // [Harbor] The dedicated TV open test was superseded with the old 1_6xx_xxx_xxx codes.
+        // Rank the Leanback-only bundle above overlapping mobile builds and retain the release suffix.
+        def tvCode = rootProject.ext.harborVersionCode + 100_000_000L
+        if (tvCode > 2_100_000_000L) throw new GradleException("TV versionCode exceeds the Play limit: $tvCode")
+        versionCode tvCode.toInteger()
         versionName rootProject.ext.harborVersionName
 
         buildConfigField "String", "FIREBASE_API_KEY", "\"${firebaseValue('apiKey')}\""
