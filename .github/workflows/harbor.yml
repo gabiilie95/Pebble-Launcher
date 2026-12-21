@@ -1,61 +1,25 @@
-# [Harbor] Builds Harbor APKs and publishes them as GitHub Releases.
-# - Every push to `dev`: builds the debug APK, uploads it as a workflow artifact, and replaces the rolling
-#   `dev-latest` pre-release with it.
-# - Every pushed tag `v*`: builds the release APK and attaches it to a GitHub Release for that tag
-#   (v0.1.0 is a release; a suffixed tag such as v0.1.0-rc1 is a pre-release), together with the Harbor Feed
-#   companion APK (harbor-feed/), which release builds need to show the Google feed, and the Google Play app
-#   bundle (Harbor-<tag>-play.aab, the play flavor) to upload in the Play Console.
-# - Run manually with `release_tag` set: the same release build, and the release creates that tag on the chosen
-#   branch's head (Actions > Harbor APK > Run workflow).
-# - Run manually with `play_open_testing_tag` set: no build; copies that tag's release from Play internal testing
-#   to open testing (.github/scripts/play_promote.py). Production is never touched. Release builds already do
-#   this on their own after the internal testing upload; use it to retry a promotion that failed.
-#
-# Optional repository secrets:
-# - HARBOR_KEYSTORE (base64 of a .jks), HARBOR_KEYSTORE_PASSWORD, HARBOR_KEY_ALIAS, HARBOR_KEY_PASSWORD:
-#   sign every APK with one stable key, so updates install over each other and Google sign-in's SHA-1 matches.
-#   Without them each run signs with a throwaway debug key.
-# - HARBOR_FIREBASE_API_KEY, HARBOR_FIREBASE_APP_ID, HARBOR_FIREBASE_APP_ID_DEBUG, HARBOR_FIREBASE_PROJECT_ID,
-#   HARBOR_FIREBASE_WEB_CLIENT_ID: the values of firebase.properties. Without them cloud sync is turned off.
-# - PLAY_SERVICE_ACCOUNT_JSON: the JSON key of a Google Play service account. With it, every release build (final
-#   and RC) also uploads Harbor-<tag>-play.aab to Play's internal testing track, with What's new taken from
-#   play/whatsnew/<X.Y.Z>/whatsnew-<locale>. Production stays manual: promote the release in the Play Console.
-#   Without the secret the upload is skipped. Setup: claude-project/PLAY_RELEASE.md, "Automatic uploads".
+# [Harbor] Build a signed Android TV candidate only. No Play edits.
 name: Harbor APK
-
 on:
-  push:
-    branches: [ dev ]
-    tags: [ 'v*' ]
-    paths-ignore:
-      - '**.md'
-      - 'claude-project/**'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Cut a release from the chosen branch with this new tag (for example v0.1.0-rc1). Leave empty for a dev build.'
-        required: false
-        default: ''
-      # [Harbor] Promote only: no build. Copies the release with this tag from Play internal testing to open testing.
+        description: 'TV only, v1.0.5-rc3'
+        required: true
       play_open_testing_tag:
-        description: 'Instead of building, promote this tag (for example v1.0.4-rc5) from Play internal testing to open testing.'
+        description: 'Leave empty'
         required: false
         default: ''
-
-concurrency:
-  # A promotion gets its own group, so it never cancels a build of the same branch (or is cancelled by one).
-  group: harbor-apk-${{ github.ref }}${{ inputs.play_open_testing_tag != '' && '-promote' || '' }}
-  cancel-in-progress: true
-
+permissions:
+  contents: read
+concurrency: harbor-tv-open-testing
 jobs:
-  build:
-    if: inputs.play_open_testing_tag == ''
+  tv-build:
+    if: github.ref == 'refs/heads/codex/harbor-tv-open-1.0.5-rc3' && inputs.release_tag == 'v1.0.5-rc3' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
+    timeout-minutes: 30
     env:
-      IS_TAG: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.release_tag != '' }}
-      TAG: ${{ inputs.release_tag != '' && inputs.release_tag || github.ref_name }}
+      HARBOR_RELEASE_TAG: v1.0.5-rc3
       HARBOR_FIREBASE_APIKEY: ${{ secrets.HARBOR_FIREBASE_API_KEY }}
       HARBOR_FIREBASE_APPID: ${{ secrets.HARBOR_FIREBASE_APP_ID }}
       HARBOR_FIREBASE_APPIDDEBUG: ${{ secrets.HARBOR_FIREBASE_APP_ID_DEBUG }}
@@ -106,145 +70,17 @@ jobs:
               exit 1
             fi
           else
-            echo "::warning::HARBOR_KEYSTORE is not set; the APK is signed with a throwaway debug key."
-          fi
-      - name: Build APK
-        run: |
-          if [ "$IS_TAG" = "true" ]; then
-            # The in-app updater compares this tag with newer releases.
-            export HARBOR_RELEASE_TAG="$TAG"
-            ./gradlew assembleLawnWithQuickstepHarborRelease :harbor-feed:assembleRelease bundleLawnWithQuickstepPlayRelease \
-              :tv:assembleRelease :tv:bundleRelease
-            src=build/outputs/apk/lawnWithQuickstepHarbor/release
-            name="Harbor-${TAG}.apk"
-            # Signed with the same key as the launcher, which Harbor checks before using it.
-            mkdir -p out
-            cp harbor-feed/build/outputs/apk/release/*.apk "out/HarborFeed-${TAG}.apk"
-            echo "FEED_APK=out/HarborFeed-${TAG}.apk" >> "$GITHUB_ENV"
-            # The Play build, signed with the same key (upload it to Play App Signing; see claude-project/PLAY_RELEASE.md).
-            cp build/outputs/bundle/lawnWithQuickstepPlayRelease/*.aab "out/Harbor-${TAG}-play.aab"
-            echo "PLAY_AAB=out/Harbor-${TAG}-play.aab" >> "$GITHUB_ENV"
-            # [Harbor] Harbor for TV (tv/). Same application ID and key; published in its own tv-<tag> release so the
-            # phone app's updater (which reads v* tags and dev-latest) can never pick the TV APK.
-            mkdir -p tv-out
-            cp tv/build/outputs/apk/release/*.apk "tv-out/HarborTV-${TAG}.apk"
-            cp tv/build/outputs/bundle/release/*.aab "tv-out/HarborTV-${TAG}.aab"
-          else
-            ./gradlew assembleLawnWithQuickstepHarborDebug :tv:assembleDebug
-            mkdir -p tv-out
-            cp tv/build/outputs/apk/debug/*.apk "tv-out/HarborTV-dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
-            src=build/outputs/apk/lawnWithQuickstepHarbor/debug
-            name="Harbor-dev-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}-debug.apk"
-          fi
-          mkdir -p out
-          cp "$src"/*.apk "out/$name"
-          echo "APK_NAME=$name" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ env.APK_NAME }}
-          path: out/${{ env.APK_NAME }}
-      - name: Publish dev pre-release
-        if: env.IS_TAG != 'true' && github.ref == 'refs/heads/dev'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release delete dev-latest -y --cleanup-tag || true
-          gh release create dev-latest "out/$APK_NAME" --prerelease --target "$GITHUB_SHA" \
-            --title "Harbor dev build ${GITHUB_RUN_NUMBER}" \
-            --notes "Latest debug build of \`dev\` at ${GITHUB_SHA::7}. Installs as com.ilieinc.harborlauncher.debug next to a release build."
-          # [Harbor] Harbor for TV's debug build, in its own release (see the Build APK step).
-          gh release delete tv-dev-latest -y --cleanup-tag || true
-          gh release create tv-dev-latest tv-out/*.apk --prerelease --target "$GITHUB_SHA" \
-            --title "Harbor for TV dev build ${GITHUB_RUN_NUMBER}" \
-            --notes "Latest debug build of Harbor for TV from \`dev\` at ${GITHUB_SHA::7}. Install it on an Android TV or Google TV device."
-      - name: Publish release
-        if: env.IS_TAG == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # Tags with a suffix (v0.1.0-rc1, v0.2.0-beta) become pre-releases.
-          pre=""; case "$TAG" in *-*) pre="--prerelease" ;; esac
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" --clobber
-          else
-            # --target creates the tag at this commit when it does not exist yet (the workflow_dispatch path).
-            gh release create "$TAG" "out/$APK_NAME" "$FEED_APK" "$PLAY_AAB" $pre --target "$GITHUB_SHA" --title "Harbor $TAG" --generate-notes
-          fi
-          # [Harbor] Harbor for TV, in its own release (see the Build APK step).
-          if gh release view "tv-$TAG" >/dev/null 2>&1; then
-            gh release upload "tv-$TAG" tv-out/* --clobber
-          else
-            gh release create "tv-$TAG" tv-out/* $pre --target "$GITHUB_SHA" --title "Harbor for TV $TAG" \
-              --notes "Harbor for TV, built from the same commit as [Harbor $TAG](../../releases/tag/$TAG). Install the APK on an Android TV or Google TV device; the .aab is for the Play Console's Android TV track."
-          fi
-      # [Harbor] Upload the Play bundle to the internal testing track. Runs after the GitHub release exists, so a
-      # Play failure never holds back the GitHub release.
-      - name: Prepare Play upload
-        if: env.IS_TAG == 'true'
-        env:
-          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-        run: |
-          if [ -z "$PLAY_SA" ]; then
-            echo "::notice::PLAY_SERVICE_ACCOUNT_JSON is not set; skipping the Play internal testing upload."
-            exit 0
-          fi
-          # v1.0.4-rc2 -> 1.0.4: an RC carries the notes of the version it leads up to.
-          version="${TAG#v}"; version="${version%%-*}"
-          dir="play/whatsnew/$version"
-          if [ -d "$dir" ]; then
-            for f in "$dir"/whatsnew-*; do
-              chars=$(wc -m < "$f")
-              if [ "$chars" -gt 500 ]; then
-                echo "::error::$f has $chars characters; Play allows 500."
-                exit 1
-              fi
-            done
-            echo "PLAY_WHATSNEW=$dir" >> "$GITHUB_ENV"
-          else
-            echo "::warning::$dir does not exist, so this Play upload has no What's new text. Add it in the Play Console before promoting."
-          fi
-          echo "PLAY_UPLOAD=true" >> "$GITHUB_ENV"
-      - name: Upload to Play internal testing
-        if: env.PLAY_UPLOAD == 'true'
-        # v1.1.5, pinned by commit because this step receives the Play key.
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.ilieinc.harborlauncher
-          releaseFiles: ${{ env.PLAY_AAB }}
-          releaseName: ${{ env.TAG }}
-          track: internal
-          status: completed
-          whatsNewDirectory: ${{ env.PLAY_WHATSNEW }}
-      # [Harbor] Gabriel (2026-12-16): every RC and release also goes to open testing. Production stays manual.
-      - name: Promote to open testing
-        if: env.PLAY_UPLOAD == 'true'
-        env:
-          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          PROMOTE_TAG: ${{ env.TAG }}
-        run: |
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
-          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py
-  # [Harbor] Internal testing -> open testing for an uploaded tag. Production stays manual (Gabriel promotes it).
-  promote:
-    if: inputs.play_open_testing_tag != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          sparse-checkout: .github/scripts
-      - name: Promote to open testing
-        env:
-          PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          PROMOTE_TAG: ${{ inputs.play_open_testing_tag }}
-        run: |
-          if [ -z "$PLAY_SA" ]; then
-            echo "::error::PLAY_SERVICE_ACCOUNT_JSON is not set."
+            echo "::error::Missing Harbor signing key"
             exit 1
           fi
-          python3 -m venv "$RUNNER_TEMP/venv"
-          "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
-          "$RUNNER_TEMP/venv/bin/python" .github/scripts/play_promote.py
+      - name: Test sync and build the signed TV bundle
+        run: |
+          ./gradlew :sync-core:test :tv:bundleRelease
+          cp tv/build/outputs/bundle/release/*.aab HarborTV-v1.0.5-rc3.aab
+          jarsigner -verify HarborTV-v1.0.5-rc3.aab
+      - uses: actions/upload-artifact@v7
+        with:
+          name: HarborTV-v1.0.5-rc3
+          path: HarborTV-v1.0.5-rc3.aab
+          if-no-files-found: error
+          retention-days: 14
