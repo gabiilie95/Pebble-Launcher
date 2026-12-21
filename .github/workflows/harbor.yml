@@ -1,10 +1,10 @@
-# [Harbor] Build signed phone and TV candidates. No Play changes.
+# [Harbor] Rebuild the signed TV candidate. No Play changes.
 name: Harbor APK
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Phone and TV open test v1.0.5-rc4'
+        description: 'TV open test v1.0.5-rc4'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -12,19 +12,16 @@ on:
         default: ''
 permissions:
   contents: read
-concurrency: harbor-open-rc4
+concurrency: harbor-tv-priority-rc4
 jobs:
   build:
-    if: github.ref == 'refs/heads/codex/harbor-open-1.0.5-rc4' && inputs.release_tag == 'v1.0.5-rc4' && inputs.play_open_testing_tag == ''
+    if: github.ref == 'refs/heads/codex/harbor-tv-priority-1.0.5-rc4' && inputs.release_tag == 'v1.0.5-rc4' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: phone
-            task: bundleLawnWithQuickstepPlayRelease
-            directory: build/outputs/bundle/lawnWithQuickstepPlayRelease
           - target: tv
             task: :tv:bundleRelease
             directory: tv/build/outputs/bundle/release
