@@ -1,10 +1,10 @@
-# [Harbor] Inspect existing Play tracks before publishing.
+# [Harbor] Submit only verified 1.0.5 bundles to the requested tracks.
 name: Harbor APK
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Inspect release status for 1.0.5'
+        description: 'Release 1.0.5 to tv:beta'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -12,21 +12,29 @@ on:
         default: ''
 permissions:
   contents: read
+  actions: read
 concurrency: harbor-open-testing
 jobs:
-  inspect:
+  release:
     if: github.ref == 'refs/heads/codex/harbor-1.0.5-play-delivery' && inputs.release_tag == 'v1.0.5' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Download verified final bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download 51121795593 -n Harbor-tv-v1.0.5
+          gh run download 51121795593 -n Harbor-phone-v1.0.5
       - name: Prepare publisher
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
-      - name: Read the current release codes and rollout status
+      - name: Upload final bundles and submit 1.0.5 to tv:beta
         env:
+          HARBOR_TARGETS: stage
           PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/play_105.py'
