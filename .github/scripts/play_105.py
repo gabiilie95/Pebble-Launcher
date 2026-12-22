@@ -63,7 +63,7 @@ def prepare():
     try:
         before = read_tracks(edit)
         old = before.get("production", [])
-        if old or before.get("tv:production"):
+        if before.get("tv:production"):
             raise SystemExit("Production no longer empty. Inspect before changing.")
         status = check_markets(edit)
         bundles = request("GET", edit + "/bundles").get("bundles", [])
@@ -74,6 +74,13 @@ def prepare():
             raise SystemExit("Check notes")
         release = {"name":"1.0.5", "status":status, "versionCodes":[PHONE],
                    "releaseNotes":[{"language":"en-US", "text":notes}]}
+        if old:
+            expected = dict(release, status="draft")
+            if len(old) != 1 or any(old[0].get(k) != v for k,v in expected.items()):
+                raise SystemExit("Unexpected production release. No change.")
+            if status == "draft":
+                print("Confirmed existing draft. Waiting for 127 production countries.")
+                return
         print("Phone production", PHONE, status)
         request("PUT", edit + "/tracks/production", json={"track":"production","releases":[release]})
         verify(edit, before, release)
@@ -99,3 +106,7 @@ if __name__ == "__main__":
     )
     session = AuthorizedSession(credentials)
     prepare()
+    for track in ("tv:beta", "production"):
+        data = request("GET", "/tracks/" + track + "/releases", optional=True)
+        if data is not None:
+            print("Lifecycle",track,[(r.get("releaseLifecycleState"), [a.get("versionCode") for a in r.get("activeArtifacts",[])]) for r in data.get("releases",[])])
