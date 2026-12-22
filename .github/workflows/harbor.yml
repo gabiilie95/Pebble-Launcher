@@ -1,10 +1,10 @@
-# [Harbor] Inspect existing Play tracks before publishing.
+# [Harbor] Prepare Harbor phone 1.0.5, only roll out to the exact approved markets.
 name: Harbor APK
 on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Inspect release status for 1.0.5'
+        description: 'Prepare phone 1.0.5 for production'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -14,8 +14,8 @@ permissions:
   contents: read
 concurrency: harbor-open-testing
 jobs:
-  inspect:
-    if: github.ref == 'refs/heads/codex/harbor-1.0.5-play-delivery' && inputs.release_tag == 'v1.0.5' && inputs.play_open_testing_tag == ''
+  production:
+    if: github.ref == 'refs/heads/codex/harbor-phone-production-1.0.5' && inputs.release_tag == 'v1.0.5' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,13 +26,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet google-auth==2.40.3 requests==2.32.4
-      - name: Read the current release codes and rollout status
+      - name: Check markets, validate phone release and protect active reviews
         env:
           PLAY_SA: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
         run: '"$RUNNER_TEMP/venv/bin/python" .github/scripts/play_105.py'
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Harbor-phone-open-testing-markets
-          path: phone-open-testing-markets.txt
-          if-no-files-found: error
-          retention-days: 1
