@@ -49,10 +49,33 @@ def inspect():
     finally:
         request("DELETE", edit, optional=True)
 
+def validate_production_access():
+    # Never commit this edit. Check first-release eligibility with the current phone release.
+    edit = "/edits/" + request("POST", "/edits", json={})["id"]
+    try:
+        tracks = read_tracks(edit)
+        if tracks.get("production") or tracks.get("tv:production"):
+            raise SystemExit("Production has changed.")
+        phone, = tracks["beta"]
+        if phone.get("versionCodes") != ["1701000504"]:
+            raise SystemExit("Phone open test has changed.")
+        regions = request("GET", edit + "/countryAvailability/production")
+        print("Production countries", len(regions.get("countries",[])), "rest of world", regions.get("restOfWorld",False))
+        for status in ("completed","draft"):
+            print("Preflight",status)
+            response = request("PUT", edit + "/tracks/production", optional=True,
+                               json={"track":"production","releases":[dict(phone,status=status)]})
+            if response:
+                print("Accepted for validation",status)
+                request("POST", edit + ":validate", optional=True)
+    finally:
+        request("DELETE", edit)
+        print("Preflight edit deleted. No release committed.")
+
 if __name__ == "__main__":
     credentials = service_account.Credentials.from_service_account_info(
         json.loads(os.environ.pop("PLAY_SA")),
         scopes=["https://www.googleapis.com/auth/androidpublisher"],
     )
     session = AuthorizedSession(credentials)
-    inspect()
+    validate_production_access()
