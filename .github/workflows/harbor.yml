@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Phone and TV open test v1.0.5-rc4'
+        description: 'Phone and TV signed builds v1.0.5'
         required: true
       play_open_testing_tag:
         description: 'Leave empty'
@@ -12,10 +12,10 @@ on:
         default: ''
 permissions:
   contents: read
-concurrency: harbor-open-rc4
+concurrency: harbor-final-play-105
 jobs:
   build:
-    if: github.ref == 'refs/heads/codex/harbor-open-1.0.5-rc4' && inputs.release_tag == 'v1.0.5-rc4' && inputs.play_open_testing_tag == ''
+    if: github.ref == 'refs/heads/codex/harbor-play-final-1.0.5' && inputs.release_tag == 'v1.0.5' && inputs.play_open_testing_tag == ''
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -86,15 +86,15 @@ jobs:
 
       - name: Test and sign ${{ matrix.target }} Play bundle
         env:
-          HARBOR_RELEASE_TAG: v1.0.5-rc4
+          HARBOR_RELEASE_TAG: v1.0.5
         run: |
           ./gradlew :sync-core:test ${{ matrix.task }}
-          cp ${{ matrix.directory }}/*.aab Harbor-${{ matrix.target }}-v1.0.5-rc4.aab
-          jarsigner -verify Harbor-${{ matrix.target }}-v1.0.5-rc4.aab
-          sha256sum Harbor-${{ matrix.target }}-v1.0.5-rc4.aab
+          cp ${{ matrix.directory }}/*.aab Harbor-${{ matrix.target }}-v1.0.5.aab
+          jarsigner -verify Harbor-${{ matrix.target }}-v1.0.5.aab
+          sha256sum Harbor-${{ matrix.target }}-v1.0.5.aab
       - uses: actions/upload-artifact@v7
         with:
-          name: Harbor-${{ matrix.target }}-v1.0.5-rc4
-          path: Harbor-${{ matrix.target }}-v1.0.5-rc4.aab
+          name: Harbor-${{ matrix.target }}-v1.0.5
+          path: Harbor-${{ matrix.target }}-v1.0.5.aab
           if-no-files-found: error
           retention-days: 14
