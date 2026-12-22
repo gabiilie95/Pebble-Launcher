@@ -17,7 +17,7 @@ def request(method, path, upload=False, optional=False, **kwargs):
         message = response.json().get("error", {}).get("message", "Request failed")[:350]
         if optional:
             print("Optional", method, path.split("/")[-1], response.status_code, message)
-            return {}
+            return None
         raise SystemExit(f"Play {method} {path.split('/')[-1]} ({response.status_code}): {message}")
     return response.json() if response.content else {}
 
@@ -26,8 +26,11 @@ def read_tracks(edit):
     return {t["track"]: t.get("releases", []) for t in tracks}
 
 def lifecycle():
-    for track in TRACKS:
+    for track in ("tv:beta",):
         data = request("GET", "/tracks/" + track + "/releases", optional=True)
+        if data is None:
+            print("Lifecycle unavailable", track)
+            continue
         states = [(r.get("releaseLifecycleState","").removeprefix("RELEASE_LIFECYCLE_STATE_"),
                    [a.get("versionCode") for a in r.get("activeArtifacts",[])]) for r in data.get("releases",[])]
         print("Lifecycle",track,states)
@@ -36,24 +39,33 @@ def inspect():
     lifecycle()
     edit = "/edits/" + request("POST", "/edits", json={})["id"]
     try:
-        for track, releases in read_tracks(edit).items():
+        tracks = read_tracks(edit)
+        for track, releases in tracks.items():
             if track in TRACKS or releases:
                 print("Play track",track,[(r.get("status"),r.get("versionCodes")) for r in releases])
-        for track in TRACKS:
-            countries = request("GET", edit + "/countryAvailability/" + track, optional=True)
+        markets = {}
+        for track in ("beta", "production"):
+            countries = request("GET", edit + "/countryAvailability/" + track)
+            codes = sorted({c["countryCode"] for c in countries.get("countries", [])})
+            markets[track] = (codes, countries.get("restOfWorld", False))
+            print("Markets", track, len(codes), "rest of world", markets[track][1])
             if track == "beta":
-                codes = sorted({c["countryCode"] for c in countries["countries"]})
                 if len(codes) != 127 or not all(c.isalpha() and len(c) == 2 for c in codes):
                     raise SystemExit("Check mobile markets before matching production.")
-                Path("phone-open-testing-markets.txt").write_text("\n".join(codes) + "\n")
-                print("Phone market count", len(codes), "rest of world", countries.get("restOfWorld",False))
-            if countries:
-                print("Countries",track,len(countries.get("countries",[])), "US", any(c.get("countryCode")=="US" for c in countries.get("countries",[])))
-        for kind in ("phoneScreenshots","tvScreenshots","tvBanner"):
-            data = request("GET", edit + "/listings/en-US/" + kind, optional=True)
-            print("Listing",kind,len(data.get("images",[])))
+                Path("phone-open-testing-markets.txt").write_text("\n".join(codes)+"\n")
+        print("Production matches phone open test:", markets["beta"] == markets["production"])
+        bundles = request("GET", edit + "/bundles").get("bundles", [])
+        phone = any(str(b.get("versionCode")) == "1701000599" and b.get("sha256") == "cf15e5f2a6a13485e237cae3d0248d51885dafdbf739e125d0eed2528e6b15e9" for b in bundles)
+        print("Verified phone 1.0.5 bundle:", phone)
+        if phone and not tracks.get("production"):
+            # Only validate access. Never publish this edit or interrupt active review.
+            release = {"name":"1.0.5", "status":"completed", "versionCodes":["1701000599"]}
+            if request("PUT", edit + "/tracks/production", optional=True, json={"track":"production", "releases":[release]}) is not None:
+                result = request("POST", edit + ":validate", optional=True)
+                print("Production validation succeeded:", result is not None)
     finally:
-        request("DELETE", edit, optional=True)
+        request("DELETE", edit)
+        print("Inspection edit discarded.")
 
 if __name__ == "__main__":
     credentials = service_account.Credentials.from_service_account_info(
